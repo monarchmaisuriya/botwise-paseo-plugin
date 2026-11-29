@@ -1,0 +1,13 @@
+{
+  "id": "botwise",
+  "name": "Botwise",
+  "description": "Named agent roles with their own instructions and memory. Start chats from a bot, see what needs you, and bind Hub triggers to a bot.",
+  "icon": "assets/icon.png",
+  "media": [
+    "assets/screenshot-bots.jpg",
+    "assets/screenshot-bot.jpg"
+  ],
+  "requirements": {
+    "paseo": ">=0.18.1"
+  }
+}

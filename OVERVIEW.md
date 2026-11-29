@@ -1,0 +1,23 @@
+Botwise gives Paseo named, reusable agent roles. A bot has a name, a purpose, an agent and model, a working folder, and two plain Markdown files: instructions (`SOUL.md`) and memory (`MEMORY.md`). Every chat you start from a bot is a normal Paseo agent that already knows its job, so you can start a fresh conversation for each task without repeating yourself.
+
+## How it works
+
+When an agent bound to a bot opens, Botwise adds the bot's identity, instructions and memory to the agent's system instructions. This happens when the chat starts, when it resumes after a restart, and when it reloads. Edits to the files reach a conversation the next time it opens.
+
+Chats you start from the Botwise screen can save short facts with a `bot_remember` tool. Conversations started from outside Paseo read the memory but cannot write it, so text from other people cannot change what every later conversation reads.
+
+The bot page lists the bot's conversations and puts the ones waiting for your approval, or stopped with an error, under "Needs you". Selecting one opens it in Paseo.
+
+## Reach a bot from Slack, GitHub, Linear or a schedule
+
+Botwise does not connect to those services itself. Paseo Hub does. The bot page produces a Hub trigger file that starts agents with the environment value `PASEO_BOT` set to the bot's id. Botwise turns that value into the bot binding when the agent is created. You fill in the placeholders, such as the daemon name and the allowed users, and deploy the trigger with Hub.
+
+## Setup and limits
+
+- Requires Paseo 0.18.1 or later on the daemon and the app.
+- Supported agents: Claude Code and Codex. OpenCode can be selected but its instruction delivery has not been tested. ACP agents cannot be used, because they do not receive system instructions.
+- Bot files live in `plugin-data/botwise` under the daemon's Paseo home. Removing a bot moves its folder to `plugin-data/botwise/trash`. Nothing is deleted.
+- Instructions and memory are each limited to 32,000 characters, and a memory note to 1,000.
+- The bot list scans the newest 1,000 agents for conversations.
+- Turning a bot off blocks new conversations from the app and from Hub. Existing conversations keep their instructions. Hub triggers must be paused in Hub.
+- Botwise stores no credentials and makes no network requests of its own. Instructions, memory and conversation text go to the agent provider you choose for the bot, as with any Paseo agent.

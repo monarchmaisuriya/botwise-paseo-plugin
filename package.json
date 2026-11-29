@@ -1,0 +1,36 @@
+{
+  "name": "botwise",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Named, reusable agent roles for Paseo: instructions and memory in plain files, native chats, and Hub triggers.",
+  "files": [
+    "paseo-plugin.json",
+    "OVERVIEW.md",
+    "assets/",
+    "index.client.tsx",
+    "index.server.ts",
+    "client/",
+    "server/",
+    "shared/",
+    "!**/*.test.ts"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.client.json && tsc --noEmit -p tsconfig.server.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.18.1",
+    "@tanstack/react-query": "^5.90.11",
+    "@types/node": "^22.20.5",
+    "@types/react": "~19.2.0",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7",
+    "zod": "^4.4.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/monarchmaisuriya/botwise-paseo-plugin.git"
+  }
+}

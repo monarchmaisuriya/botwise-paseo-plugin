@@ -1,0 +1,137 @@
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+export const MAX_FILE_CHARS = 32_000;
+export const MAX_NOTE_CHARS = 1_000;
+export const MAX_NAME_CHARS = 60;
+export const MAX_PURPOSE_CHARS = 500;
+export const MAX_SCANNED_AGENTS = 1_000;
+
+// Agent metadata key and launch environment variable that bind an agent to a bot.
+export const BOT_METADATA_KEY = "botwise";
+export const BOT_ENV = "PASEO_BOT";
+
+// Providers that Paseo opens natively, so plugin instructions reach them. ACP providers do not
+// receive system instructions (https://paseo.sh/docs/plugins/hooks.md), and the provider snapshot
+// does not say which providers use ACP, so support is this explicit list.
+export const SUPPORTED_PROVIDERS = ["claude", "codex", "opencode"] as const;
+export const UNTESTED_PROVIDERS: readonly string[] = ["opencode"];
+
+export function isSupportedProvider(provider: string): boolean {
+  return (SUPPORTED_PROVIDERS as readonly string[]).includes(provider.split("/")[0]);
+}
+
+// Where a binding came from. "app": the owner started the chat in Paseo. "env": the agent was started
+// with PASEO_BOT, for example by a Hub trigger reading Slack or GitHub text; its memory is read-only.
+export type BindingSource = "app" | "env";
+
+export const botIdSchema = z.string().regex(/^[a-z0-9-]{1,40}-[a-z2-7]{6}$/, "Expected a bot id such as scout-k3m2xq");
+export const fileKindSchema = z.enum(["soul", "memory"]);
+export type FileKind = z.infer<typeof fileKindSchema>;
+
+export const botSchema = z.object({
+  id: botIdSchema,
+  name: z.string().trim().min(1, "Name is required").max(MAX_NAME_CHARS),
+  purpose: z.string().trim().max(MAX_PURPOSE_CHARS),
+  provider: z.string().min(1, "Pick a provider"),
+  model: z.string().min(1, "Pick a model"),
+  modeId: z.string().min(1).nullable(),
+  cwd: z.string().min(1, "Pick a working folder"),
+  enabled: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type Bot = z.infer<typeof botSchema>;
+
+export const botInputSchema = botSchema.pick({ name: true, purpose: true, provider: true, model: true, modeId: true, cwd: true, enabled: true }).extend({
+  id: botIdSchema.optional(),
+});
+export type BotInput = z.infer<typeof botInputSchema>;
+
+export const botFileSchema = z.object({ text: z.string(), revision: z.string() });
+export type BotFile = z.infer<typeof botFileSchema>;
+
+export const conversationSchema = z.object({
+  agentId: z.string(),
+  workspaceId: z.string().nullable(),
+  title: z.string().nullable(),
+  status: z.enum(["initializing", "idle", "running", "error", "closed"]),
+  needsYou: z.enum(["permission", "error"]).nullable(),
+  archived: z.boolean(),
+  updatedAt: z.string(),
+});
+export type Conversation = z.infer<typeof conversationSchema>;
+
+export const botSummarySchema = z.object({
+  bot: botSchema,
+  conversations: z.array(conversationSchema),
+});
+export type BotSummary = z.infer<typeof botSummarySchema>;
+
+export const listBotsRpc = defineRpc({
+  name: "botwise.list",
+  input: z.object({}),
+  output: z.object({ bots: z.array(botSummarySchema), scanTruncated: z.boolean() }),
+});
+
+export const getBotRpc = defineRpc({
+  name: "botwise.get",
+  input: z.object({ botId: botIdSchema }),
+  output: z.object({
+    bot: botSchema,
+    soul: botFileSchema,
+    memory: botFileSchema,
+    conversations: z.array(conversationSchema),
+    conversationsError: z.string().nullable(),
+  }),
+});
+
+export const saveBotRpc = defineRpc({
+  name: "botwise.save",
+  input: botInputSchema,
+  output: z.object({ bot: botSchema }),
+});
+
+export const saveFileRpc = defineRpc({
+  name: "botwise.file.save",
+  input: z.object({ botId: botIdSchema, file: fileKindSchema, text: z.string(), revision: z.string() }),
+  output: z.object({ revision: z.string() }),
+});
+
+export const removeBotRpc = defineRpc({
+  name: "botwise.remove",
+  input: z.object({ botId: botIdSchema }),
+  output: z.object({ trashedTo: z.string() }),
+});
+
+export const startChatRpc = defineRpc({
+  name: "botwise.chat.start",
+  input: z.object({ botId: botIdSchema, prompt: z.string().optional() }),
+  output: z.object({ agentId: z.string(), workspaceId: z.string().nullable() }),
+});
+
+export const providerOptionSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  supported: z.boolean(),
+  note: z.string().nullable(),
+  modes: z.array(z.object({ id: z.string(), label: z.string() })),
+  models: z.array(z.object({ id: z.string(), label: z.string() })),
+  defaultModel: z.string().nullable(),
+});
+export type ProviderOption = z.infer<typeof providerOptionSchema>;
+
+export const listProvidersRpc = defineRpc({
+  name: "botwise.providers",
+  input: z.object({}),
+  output: z.object({ providers: z.array(providerOptionSchema) }),
+});
+
+export const hubSourceSchema = z.enum(["slack", "github", "linear", "schedule", "webhook"]);
+export type HubSource = z.infer<typeof hubSourceSchema>;
+
+export const hubTriggerRpc = defineRpc({
+  name: "botwise.hub.trigger",
+  input: z.object({ botId: botIdSchema, source: hubSourceSchema }),
+  output: z.object({ fileName: z.string(), yaml: z.string() }),
+});
