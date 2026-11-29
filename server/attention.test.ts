@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { botsToShow, needingYou } from "../shared/bots";
+import { botsToShow, needingYou, sidebarState } from "../shared/bots";
 import { attentionFromConversations, AttentionFeed } from "./attention";
 
 const conversation = (agentId: string, needsYou: "permission" | "error" | null, updatedAt = "2026-11-29T10:00:00Z", archived = false) => ({
@@ -51,6 +51,31 @@ describe("botsToShow", () => {
 
   it("counts how many bots need you, in either mode", () => {
     expect(needingYou(bots)).toBe(1);
+  });
+});
+
+describe("sidebarState", () => {
+  const waiting = { botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1 };
+  const quiet = { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 2 };
+
+  it("is connecting until the first list arrives, whatever the mode", () => {
+    expect(sidebarState(null, "needs-you")).toEqual({ kind: "connecting" });
+    expect(sidebarState(null, "all")).toEqual({ kind: "connecting" });
+  });
+
+  it("is empty when there are no bots, in either mode", () => {
+    expect(sidebarState([], "needs-you")).toEqual({ kind: "empty" });
+    expect(sidebarState([], "all")).toEqual({ kind: "empty" });
+  });
+
+  it("is calm when bots exist but none needs you in the default mode", () => {
+    expect(sidebarState([quiet], "needs-you")).toEqual({ kind: "calm", bots: 1 });
+  });
+
+  it("lists bots that need you, or every bot in All bots mode", () => {
+    expect(sidebarState([waiting, quiet], "needs-you")).toEqual({ kind: "list", bots: [waiting] });
+    expect(sidebarState([waiting, quiet], "all")).toEqual({ kind: "list", bots: [waiting, quiet] });
+    expect(sidebarState([quiet], "all")).toEqual({ kind: "list", bots: [quiet] });
   });
 });
 

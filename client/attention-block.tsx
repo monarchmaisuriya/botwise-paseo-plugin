@@ -1,8 +1,8 @@
 import { type PluginSidebarItemProps, useSubscription } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { attentionSubscription, type BotAttention, botsToShow, needingYou } from "../shared/bots";
+import { attentionSubscription, type BotAttention, needingYou, sidebarState } from "../shared/bots";
 import { useSidebarMode } from "./sidebar-settings";
 
 const SHOWN = 5;
@@ -23,70 +23,99 @@ export function attentionSummary(bot: BotAttention): string {
 
 // The owner's bots in the sidebar, drawn the way Morphise draws due reminders: a heading with a count and fold
 // chevron, then two-line rows. Shows only bots that need the owner, or every bot, by the device setting. The list
-// comes from the daemon, which sees pending approvals. Renders nothing when there is nothing to show, while
-// connecting, and if the plugin's server is unavailable.
+// comes from the daemon, which sees pending approvals. While turned on it always draws at least one row, so the way
+// to Botwise never disappears: a quiet "Bots" row when there are no bots or nothing needs the owner.
 export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemProps) {
-  const [bots, setBots] = useState<BotAttention[]>([]);
+  const [bots, setBots] = useState<BotAttention[] | null>(null);
   useSubscription(attentionSubscription, {}, (event) => setBots(event.bots));
   const { mode } = useSidebarMode();
   const [folded, setFolded] = useState(foldedOnThisDevice);
   const [showAll, setShowAll] = useState(false);
 
-  const listed = botsToShow(bots, mode);
-  if (listed.length === 0) return null;
   const c = theme.colors;
-  const waiting = needingYou(bots);
+  const rowHeight = layout.compact ? 48 : 40;
+  const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
+  const openBots = () => openScreen({ screenId: "bots" });
+  const state = sidebarState(bots, mode);
+
+  // Every state renders inside this one marked block, so Morphise always sees a single full-width slot.
+  const block = (children: ReactNode) => (
+    <View {...BLOCK} testID="botwise-attention" style={{ paddingHorizontal: 8, paddingBottom: 4 }}>
+      {children}
+    </View>
+  );
+  const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={(pressState) => ({ flexDirection: "row", alignItems: "flex-start", gap: 8, minHeight: rowHeight, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : "transparent" })}
+    >
+      <View style={{ height: 20, justifyContent: "center" }}>
+        <Icon name="Bot" size={14} color={tone === "warning" ? c.statusWarning : c.foregroundMuted} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text style={{ color: c.foreground, fontSize: 14, lineHeight: 20 }} numberOfLines={1}>
+          {title}
+        </Text>
+        {detail ? (
+          <Text style={{ color: tone === "warning" ? c.statusWarning : c.foregroundMuted, fontSize: 12, lineHeight: 16 }} numberOfLines={1}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+
+  if (state.kind === "connecting") return block(row("bots", "Bots", null, "muted", "Open Botwise", openBots));
+  if (state.kind === "empty") return block(row("bots", "Bots", "Create your first bot", "muted", "Open Botwise to create your first bot", openBots));
+  if (state.kind === "calm") {
+    const detail = `Nothing needs you · ${state.bots} bot${state.bots === 1 ? "" : "s"}`;
+    return block(row("bots", "Bots", detail, "muted", `Open Botwise. ${detail}`, openBots));
+  }
+
+  const listed = state.bots;
+  const waiting = needingYou(listed);
   const shown = showAll ? listed : listed.slice(0, SHOWN);
   const toggle = () => {
     foldedOnThisDevice = !folded;
     setFolded(!folded);
   };
-  const rowHeight = layout.compact ? 48 : 40;
-  const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
   // The heading counts what matters: in "all" mode, how many bots need you (shown in the warning colour), else
   // the number of bots listed.
   const headingCount = mode === "all" ? waiting : listed.length;
   const headingLabel = mode === "all" ? `Bots, ${listed.length} listed, ${waiting} need${waiting === 1 ? "s" : ""} you` : `Bots that need you, ${listed.length}`;
 
-  return (
-    <View {...BLOCK} testID="botwise-attention" style={{ paddingHorizontal: 8, paddingBottom: 4 }}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: !folded }}
-        accessibilityLabel={`${folded ? "Expand" : "Collapse"} ${headingLabel}`}
-        onPress={toggle}
-        style={(state) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
-      >
-        <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600" }}>Bots</Text>
-        {headingCount > 0 ? <Text style={{ color: mode === "all" ? c.statusWarning : c.foregroundMuted, fontSize: 12 }}>{headingCount}</Text> : null}
-        <View style={{ flex: 1 }} />
-        <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
-      </Pressable>
+  return block(
+    <>
+      <View style={{ flexDirection: "row", alignItems: "center" }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !folded }}
+          accessibilityLabel={`${folded ? "Expand" : "Collapse"} ${headingLabel}`}
+          onPress={toggle}
+          style={(pressState) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
+        >
+          <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600" }}>Bots</Text>
+          {headingCount > 0 ? <Text style={{ color: mode === "all" ? c.statusWarning : c.foregroundMuted, fontSize: 12 }}>{headingCount}</Text> : null}
+          <View style={{ flex: 1 }} />
+          <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Open Botwise"
+          onPress={openBots}
+          style={(pressState) => ({ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
+        >
+          <Icon name="ArrowUpRight" size={12} color={c.foregroundMuted} />
+        </Pressable>
+      </View>
       {folded
         ? null
         : shown.map((bot) => {
             const needs = bot.permission + bot.error > 0;
-            return (
-              <Pressable
-                key={bot.botId}
-                accessibilityRole="button"
-                accessibilityLabel={`Open ${bot.name}: ${attentionSummary(bot)}`}
-                onPress={() => openScreen({ screenId: "bot", params: { botId: bot.botId } })}
-                style={(state) => ({ flexDirection: "row", alignItems: "flex-start", gap: 8, minHeight: rowHeight, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}
-              >
-                <View style={{ height: 20, justifyContent: "center" }}>
-                  <Icon name="Bot" size={14} color={needs ? c.statusWarning : c.foregroundMuted} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ color: c.foreground, fontSize: 14, lineHeight: 20 }} numberOfLines={1}>
-                    {bot.name}
-                  </Text>
-                  <Text style={{ color: needs ? c.statusWarning : c.foregroundMuted, fontSize: 12, lineHeight: 16 }} numberOfLines={1}>
-                    {attentionSummary(bot)}
-                  </Text>
-                </View>
-              </Pressable>
-            );
+            return row(bot.botId, bot.name, attentionSummary(bot), needs ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }));
           })}
       {!folded && listed.length > SHOWN ? (
         <Pressable accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8 }}>
@@ -95,6 +124,6 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
           {showAll ? null : <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{listed.length - SHOWN}</Text>}
         </Pressable>
       ) : null}
-    </View>
+    </>,
   );
 }

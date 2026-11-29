@@ -172,3 +172,15 @@ export function needingYou(bots: readonly BotAttention[]): number {
 export function botsToShow(bots: readonly BotAttention[], mode: SidebarMode): BotAttention[] {
   return mode === "all" ? [...bots] : bots.filter((bot) => bot.permission + bot.error > 0);
 }
+
+// What the sidebar item draws. Every state draws at least one row, so the item never disappears while it is
+// turned on: "connecting" before the first list, "empty" with no bots, "calm" when nothing needs you in the
+// default mode, "list" otherwise.
+export type SidebarState = { kind: "connecting" } | { kind: "empty" } | { kind: "calm"; bots: number } | { kind: "list"; bots: BotAttention[] };
+
+export function sidebarState(bots: readonly BotAttention[] | null, mode: SidebarMode): SidebarState {
+  if (bots === null) return { kind: "connecting" };
+  if (bots.length === 0) return { kind: "empty" };
+  const listed = botsToShow(bots, mode);
+  return listed.length === 0 ? { kind: "calm", bots: bots.length } : { kind: "list", bots: listed };
+}

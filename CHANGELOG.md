@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 - 2026-11-30
+
+- The sidebar's Bots item no longer disappears when it has nothing to list. With no bots it shows "Bots / Create your first bot"; when nothing needs you it shows "Bots / Nothing needs you · N bots". Both open the Botwise screen.
+- When the list shows, an arrow beside the "Bots" heading opens the Botwise screen.
+- Works the same with and without Morphise; with Morphise's Tiles layout, the tiles stay as they are.
+
 ## 1.2.0 - 2026-11-30
 
 - Choose what the sidebar's Bots list shows: only bots that need you (the default) or all bots. Set it in Settings > Plugins > Botwise > Sidebar, or with "Botwise: choose which bots the sidebar shows" in the Command Center. The choice is saved per device.
