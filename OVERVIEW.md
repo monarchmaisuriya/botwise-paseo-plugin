@@ -8,7 +8,7 @@ Chats you start from the Botwise screen can save short facts with a `bot_remembe
 
 The bot page lists the bot's conversations and puts the ones waiting for your approval, or stopped with an error, under "Needs you". Selecting one opens it in Paseo.
 
-When a bot has a conversation that needs you, a "Bots" list appears in the sidebar with one row per bot. It is hidden when nothing needs you. Open the Botwise screen from the Command Center with "Open Botwise".
+The sidebar has a "Bots" list. By default it shows only bots with a conversation that needs you, and it is hidden when nothing does. In Botwise's settings you can choose to list all bots instead; that choice is saved on each device. Open the Botwise screen from the Command Center with "Open Botwise".
 
 ## Reach a bot from Slack, GitHub, Linear or a schedule
 

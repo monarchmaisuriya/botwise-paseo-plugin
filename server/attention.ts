@@ -1,21 +1,25 @@
-import type { BotAttention, Conversation } from "../shared/bots";
+import type { Bot, BotAttention, Conversation } from "../shared/bots";
 
-export function attentionFromConversations(byBot: ReadonlyMap<string, readonly Conversation[]>, names: ReadonlyMap<string, string>): BotAttention[] {
-  const bots: Array<BotAttention & { newest: string }> = [];
-  for (const [botId, conversations] of byBot) {
-    const name = names.get(botId);
-    if (!name) continue;
-    const waiting = conversations.filter((conversation) => conversation.needsYou);
-    if (waiting.length === 0) continue;
-    bots.push({
-      botId,
-      name,
-      permission: waiting.filter((conversation) => conversation.needsYou === "permission").length,
-      error: waiting.filter((conversation) => conversation.needsYou === "error").length,
-      newest: waiting.reduce((latest, conversation) => (conversation.updatedAt > latest ? conversation.updatedAt : latest), ""),
+type BotFields = Pick<Bot, "id" | "name" | "enabled">;
+
+export function attentionFromConversations(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[]): BotAttention[] {
+  const rows = bots
+    .filter((bot) => bot.enabled)
+    .map((bot) => {
+      const open = (byBot.get(bot.id) ?? []).filter((conversation) => !conversation.archived);
+      const waiting = open.filter((conversation) => conversation.needsYou);
+      return {
+        botId: bot.id,
+        name: bot.name,
+        permission: waiting.filter((conversation) => conversation.needsYou === "permission").length,
+        error: waiting.filter((conversation) => conversation.needsYou === "error").length,
+        open: open.length,
+        newest: waiting.reduce((latest, conversation) => (conversation.updatedAt > latest ? conversation.updatedAt : latest), ""),
+      };
     });
-  }
-  return bots.sort((a, b) => b.newest.localeCompare(a.newest)).map(({ newest: _newest, ...bot }) => bot);
+  const waiting = rows.filter((row) => row.newest !== "").sort((a, b) => b.newest.localeCompare(a.newest));
+  const rest = rows.filter((row) => row.newest === "").sort((a, b) => a.name.localeCompare(b.name));
+  return [...waiting, ...rest].map(({ newest: _newest, ...bot }) => bot);
 }
 
 type Listener = (bots: BotAttention[]) => void;

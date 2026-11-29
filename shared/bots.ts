@@ -1,4 +1,4 @@
-import { defineRpc, defineSubscription } from "@getpaseo/plugin";
+import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const MAX_FILE_CHARS = 32_000;
@@ -141,12 +141,34 @@ export const botAttentionSchema = z.object({
   name: z.string(),
   permission: z.number().int().nonnegative(),
   error: z.number().int().nonnegative(),
+  // Conversations that are not archived, including the ones that need you.
+  open: z.number().int().nonnegative(),
 });
 export type BotAttention = z.infer<typeof botAttentionSchema>;
 
-// Bots with a conversation waiting on the owner. The daemon sees pending approvals; the app's agent cache does not.
+// Every turned-on bot with its conversation counts, bots that need the owner first. The daemon sees pending
+// approvals; the app's agent cache does not. The sidebar filters by the owner's setting.
 export const attentionSubscription = defineSubscription({
   name: "botwise.attention",
   input: z.object({}),
   event: z.object({ bots: z.array(botAttentionSchema) }),
 });
+
+export const sidebarModeSchema = z.enum(["needs-you", "all"]);
+export type SidebarMode = z.infer<typeof sidebarModeSchema>;
+
+// What the sidebar list shows. Per device, because it is a layout preference: a phone and a desktop can differ.
+export const sidebarSettings = defineSettings({
+  id: "sidebar",
+  scope: "device",
+  version: 1,
+  schema: z.object({ show: sidebarModeSchema.default("needs-you") }),
+});
+
+export function needingYou(bots: readonly BotAttention[]): number {
+  return bots.filter((bot) => bot.permission + bot.error > 0).length;
+}
+
+export function botsToShow(bots: readonly BotAttention[], mode: SidebarMode): BotAttention[] {
+  return mode === "all" ? [...bots] : bots.filter((bot) => bot.permission + bot.error > 0);
+}

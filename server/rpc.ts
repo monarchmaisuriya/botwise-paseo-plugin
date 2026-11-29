@@ -40,7 +40,7 @@ export function createAttentionFeed(server: PluginServerContext, getStore: () =>
   const feed = new AttentionFeed(async () => {
     if (!paseo) return [];
     const [bots, scan] = await Promise.all([(await getStore()).list(), conversations(paseo)]);
-    return attentionFromConversations(scan.byBot, new Map(bots.map((bot) => [bot.id, bot.name])));
+    return attentionFromConversations(scan.byBot, bots);
   });
   let timer: ReturnType<typeof setInterval> | null = null;
   const stopPolling = () => {

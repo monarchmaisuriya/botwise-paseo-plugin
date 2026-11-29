@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.0 - 2026-11-30
+
+- Choose what the sidebar's Bots list shows: only bots that need you (the default) or all bots. Set it in Settings > Plugins > Botwise > Sidebar, or with "Botwise: choose which bots the sidebar shows" in the Command Center. The choice is saved per device.
+- With All bots, bots that need you come first, then the rest by name; each row says how many conversations the bot has. The heading count shows how many bots need you.
+
 ## 1.1.1 - 2026-11-30
 
 - Fix the sidebar Bots list showing a conversation as waiting after it was answered, when the sidebar was opened again later. A newly opened sidebar now reads the current state from the daemon.
