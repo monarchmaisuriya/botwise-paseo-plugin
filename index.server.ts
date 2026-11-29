@@ -1,8 +1,8 @@
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
 import { BOT_ENV } from "./shared/bots";
 import { bindOnCreate, boundBotId, instructOnOpen, rememberTool } from "./server/hooks";
 import { resolveDataRoot } from "./server/paseo-home";
-import { registerRpcs } from "./server/rpc";
+import { createAttentionFeed, registerRpcs } from "./server/rpc";
 import { BotStore } from "./server/store";
 
 export default function contribute(server: PluginServerContext) {
@@ -18,6 +18,11 @@ export default function contribute(server: PluginServerContext) {
   let tool: ReturnType<typeof rememberTool> | null = null;
 
   registerRpcs(server, getStore);
+  const attention = createAttentionFeed(server, getStore);
+  // A bot conversation changed in a way the sidebar shows: refresh the list now instead of at the next poll.
+  const refreshFor = (agent: PluginHookAgent, paseo: Parameters<typeof attention.refresh>[0]) => {
+    if (boundBotId(agent.metadata)) void attention.refresh(paseo);
+  };
   // Both hooks run for every agent on the daemon. They check the binding before touching the data
   // folder, so a problem with bot data can only affect bot agents.
   const removers = [
@@ -31,8 +36,14 @@ export default function contribute(server: PluginServerContext) {
       tool ??= rememberTool(resolved);
       return instructOnOpen(resolved, request, log, tool);
     }),
+    server.addHook("agent.permission.before", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.permission.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.turn.before", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.turn.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.archive.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
   ];
   return () => {
+    attention.dispose();
     for (const remove of removers) remove();
   };
 }

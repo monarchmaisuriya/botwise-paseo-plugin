@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { BOT_METADATA_KEY, type BotInput, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, saveBotRpc, saveFileRpc, startChatRpc } from "../shared/bots";
+import { attentionSubscription, BOT_METADATA_KEY, type BotInput, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, saveBotRpc, saveFileRpc, startChatRpc } from "../shared/bots";
+import { AttentionFeed, attentionFromConversations } from "./attention";
 import { collectConversations } from "./conversations";
 import { hubTrigger } from "./hub";
 import { providerOptions } from "./providers";
@@ -27,6 +28,42 @@ async function validateBot(paseo: PaseoApi, input: BotInput): Promise<void> {
   if (!provider.supported) throw new Error(`${provider.label}: ${provider.note}`);
   if (!provider.models.some((model) => model.id === input.model)) throw new Error(`${provider.label} has no model ${input.model}.`);
   if (input.modeId && !provider.modes.some((mode) => mode.id === input.modeId)) throw new Error(`${provider.label} has no mode ${input.modeId}.`);
+}
+
+const ATTENTION_REFRESH_MS = 15_000;
+
+// Bots that need the owner, for the sidebar. Polls only while a client is subscribed; lifecycle hooks call
+// `refresh` so a new approval shows without waiting for the next poll.
+export function createAttentionFeed(server: PluginServerContext, getStore: () => Promise<BotStore>) {
+  // The daemon connection from the latest subscription or hook; every one of them is the same daemon.
+  let paseo: PaseoApi | null = null;
+  const feed = new AttentionFeed(async () => {
+    if (!paseo) return [];
+    const [bots, scan] = await Promise.all([(await getStore()).list(), conversations(paseo)]);
+    return attentionFromConversations(scan.byBot, new Map(bots.map((bot) => [bot.id, bot.name])));
+  });
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const stopPolling = () => {
+    if (timer) clearInterval(timer);
+    timer = null;
+  };
+  // The handler must not return a promise: the SDK closes a subscription when its handler's promise settles.
+  server.handle(attentionSubscription, (_input, context) => {
+    paseo = context.paseo;
+    const stop = feed.subscribe((bots) => void context.push({ bots }));
+    timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
+    context.signal.addEventListener("abort", () => {
+      void stop.then((unsubscribe) => unsubscribe());
+      if (feed.size <= 1) stopPolling();
+    });
+  });
+  return {
+    refresh(connection: PaseoApi): Promise<void> {
+      paseo = connection;
+      return feed.size > 0 ? feed.refresh() : Promise.resolve();
+    },
+    dispose: stopPolling,
+  };
 }
 
 export function registerRpcs(server: PluginServerContext, getStore: () => Promise<BotStore>): void {

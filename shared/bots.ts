@@ -1,4 +1,4 @@
-import { defineRpc } from "@getpaseo/plugin";
+import { defineRpc, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const MAX_FILE_CHARS = 32_000;
@@ -134,4 +134,19 @@ export const hubTriggerRpc = defineRpc({
   name: "botwise.hub.trigger",
   input: z.object({ botId: botIdSchema, source: hubSourceSchema }),
   output: z.object({ fileName: z.string(), yaml: z.string() }),
+});
+
+export const botAttentionSchema = z.object({
+  botId: botIdSchema,
+  name: z.string(),
+  permission: z.number().int().nonnegative(),
+  error: z.number().int().nonnegative(),
+});
+export type BotAttention = z.infer<typeof botAttentionSchema>;
+
+// Bots with a conversation waiting on the owner. The daemon sees pending approvals; the app's agent cache does not.
+export const attentionSubscription = defineSubscription({
+  name: "botwise.attention",
+  input: z.object({}),
+  event: z.object({ bots: z.array(botAttentionSchema) }),
 });

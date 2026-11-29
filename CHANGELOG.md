@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0 - 2026-11-29
+
+- The sidebar shows a "Bots" list only when a bot has a conversation that needs you: waiting for approval or stopped with an error. It replaces the always-visible Botwise sidebar button; open the Botwise screen from the Command Center.
+- The list comes from the daemon, which sees pending approvals, and updates when a bot conversation starts, ends, asks for permission or gets an answer, with a 15-second check while the sidebar is open.
+- With Morphise 0.81.1 or later, the list sits above Morphise's sidebar toolbar without changing its tile layout.
+
 ## 1.0.1 - 2026-11-29
 
 - Fix installation from GitHub and the registry: server code no longer imports types from `@getpaseo/client`, which is not available when Paseo builds a managed checkout.
