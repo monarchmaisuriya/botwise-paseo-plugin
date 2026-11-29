@@ -34,7 +34,9 @@ Hub is not connected on this daemon today (`paseo hub status` reports `not_conne
 2. `paseo hub permissions grant hub.execute`. This lets Hub start agents anywhere on this daemon, not only for bots.
 3. On the bot page, pick a source, copy the trigger into `.paseo/triggers/` of a repository, and replace every `REPLACE_WITH` value. Keep `from_users` to people you trust at your keyboard.
 4. `paseo hub deploy --dry-run`, then `paseo hub deploy`.
-5. Trigger it once, then open the bot page: the run should appear under Conversations. If it does not, run `paseo plugin logs botwise` and look for `bound new agent to <botId> via PASEO_BOT`. No such line means Hub did not pass `run.env` to agent creation, which this plugin relies on and has not yet been tested against a live Hub.
+5. Trigger it once, then open the bot page: the run should appear under Conversations. If it does not, run `paseo plugin logs botwise` and look for `bound new agent to <botId> via PASEO_BOT`.
+
+Tested on 2026-11-29 with a self-hosted Hub (`@getpaseo/hub` 0.12.0), Paseo 0.18.1 and Codex, using the generated webhook trigger with only the daemon name filled in. Hub validated and deployed it; a webhook delivery started an agent bound to the bot with read-only memory; the agent answered from the bot's instructions and memory; the run appeared on the bot page; webhook text asking it to save a rule did not change memory; with the bot turned off, Hub's run failed with "Bot <name> is turned off". Slack, GitHub and Linear triggers use the same `run.env` binding but were not run, because they need those apps connected to Hub.
 
 ## Remove
 
