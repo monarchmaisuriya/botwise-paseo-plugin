@@ -39,9 +39,13 @@ export class AttentionFeed {
   }
 
   async subscribe(listener: Listener): Promise<() => void> {
+    // With no other subscriber, nothing has refreshed the list since the last one left, so it may be stale.
+    const fresh = this.listeners.size === 0 || this.last === null;
     this.listeners.add(listener);
-    if (this.last === null) await this.refresh();
-    else listener(this.last);
+    if (fresh) {
+      this.last = null;
+      await this.refresh();
+    } else listener(this.last!);
     return () => {
       this.listeners.delete(listener);
     };

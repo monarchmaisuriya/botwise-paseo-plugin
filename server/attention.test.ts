@@ -47,6 +47,17 @@ describe("AttentionFeed", () => {
     expect(seen).toHaveLength(2);
   });
 
+  it("reads fresh for a subscriber that arrives after everyone left, instead of sending the old list", async () => {
+    let result = [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0 }];
+    const feed = new AttentionFeed(async () => result);
+    const stop = await feed.subscribe(() => {});
+    stop();
+    result = [];
+    const seen: unknown[] = [];
+    await feed.subscribe((bots) => seen.push(bots));
+    expect(seen).toEqual([[]]);
+  });
+
   it("keeps the last list and reports the error when a refresh fails", async () => {
     let fail = false;
     const errors: string[] = [];

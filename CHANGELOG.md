@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 - 2026-11-30
+
+- Fix the sidebar Bots list showing a conversation as waiting after it was answered, when the sidebar was opened again later. A newly opened sidebar now reads the current state from the daemon.
+- Verified with and without Morphise: on plain Paseo the list sits at the end of the top navigation, above Workspaces.
+
 ## 1.1.0 - 2026-11-29
 
 - The sidebar shows a "Bots" list only when a bot has a conversation that needs you: waiting for approval or stopped with an error. It replaces the always-visible Botwise sidebar button; open the Botwise screen from the Command Center.
