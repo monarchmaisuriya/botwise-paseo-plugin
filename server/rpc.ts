@@ -1,11 +1,12 @@
 import { stat } from "node:fs/promises";
-import type { PaseoApi } from "@getpaseo/client";
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 import { BOT_METADATA_KEY, type BotInput, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, saveBotRpc, saveFileRpc, startChatRpc } from "../shared/bots";
 import { collectConversations } from "./conversations";
 import { hubTrigger } from "./hub";
 import { providerOptions } from "./providers";
 import type { BotStore } from "./store";
+
+type PaseoApi = PluginHandlerContext["paseo"];
 
 async function conversations(paseo: PaseoApi) {
   return collectConversations((options) => paseo.agents.list(options), MAX_SCANNED_AGENTS);
