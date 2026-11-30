@@ -10,6 +10,9 @@ const conversation = (agentId: string, needsYou: "permission" | "error" | null, 
   needsYou,
   archived,
   updatedAt,
+  source: "app" as const,
+  requests: [],
+  lastError: null,
 });
 
 describe("attentionFromConversations", () => {

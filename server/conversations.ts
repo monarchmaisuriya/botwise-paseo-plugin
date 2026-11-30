@@ -1,13 +1,57 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 
 type PaseoApi = PluginHandlerContext["paseo"];
-import type { Conversation } from "../shared/bots";
-import { boundBotId } from "./hooks";
+import { type Conversation, MAX_DETAIL_CHARS, MAX_REQUESTS_SHOWN, type PermissionSummary } from "../shared/bots";
+import { binding, boundBotId } from "./hooks";
 
 type AgentList = PaseoApi["agents"]["list"];
 type ListResult = Awaited<ReturnType<AgentList>>;
 type Agent = ListResult["entries"][number]["agent"];
 type ListOptions = { page: { limit: number; cursor?: string }; filter: { includeArchived: boolean; includeBackground: boolean }; sort: Array<{ key: "updated_at"; direction: "desc" }> };
+
+type Request = Agent["pendingPermissions"][number];
+
+function clip(text: string | undefined | null): string | null {
+  const value = text?.trim();
+  if (!value) return null;
+  return value.length > MAX_DETAIL_CHARS ? `${value.slice(0, MAX_DETAIL_CHARS - 1)}…` : value;
+}
+
+// Botwise's own memory tool, as providers name it (claude: "mcp__paseo__bot_remember").
+function rememberedNote(request: Request): string | null {
+  const name = request.name ?? "";
+  if (name !== "bot_remember" && !name.endsWith("__bot_remember")) return null;
+  const note = request.input?.note;
+  return typeof note === "string" ? note : null;
+}
+
+function shownText(request: Request): string | null {
+  const detail = request.detail;
+  return rememberedNote(request) ?? (detail?.type === "shell" ? detail.command : detail?.type === "fetch" ? detail.url : detail?.type === "search" ? detail.query : null);
+}
+
+// A request can be answered from a card only when the card shows all of what it approves: a tool call whose
+// whole command, URL, query or memory note fits, with no file change (a diff the card does not show). Questions, plans and
+// mode switches need the chat. The respond RPC applies the same rule, so a client cannot widen it.
+export function isAnswerable(request: Request): boolean {
+  if (request.kind !== "tool") return false;
+  const what = shownText(request)?.trim();
+  return what !== undefined && what.length > 0 && what.length <= MAX_DETAIL_CHARS;
+}
+
+// What a card shows for one request: the command or file it touches when the provider says, else its description.
+export function summarizeRequest(request: Request): PermissionSummary {
+  const detail = request.detail;
+  const what = shownText(request) ?? (detail && "filePath" in detail ? detail.filePath : request.description);
+  return {
+    id: request.id,
+    kind: request.kind,
+    title: rememberedNote(request) !== null ? "Save to memory" : (clip(request.title) ?? request.name),
+    detail: clip(what),
+    actions: (request.actions ?? []).map(({ id, label, behavior }) => ({ id, label, behavior })),
+    answerable: isAnswerable(request),
+  };
+}
 
 export function toConversation(agent: Agent): Conversation {
   const archived = Boolean(agent.archivedAt);
@@ -20,6 +64,9 @@ export function toConversation(agent: Agent): Conversation {
     needsYou,
     archived,
     updatedAt: agent.updatedAt,
+    source: binding(agent.metadata)?.source ?? "app",
+    requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest),
+    lastError: needsYou === "error" ? clip(agent.lastError) : null,
   };
 }
 

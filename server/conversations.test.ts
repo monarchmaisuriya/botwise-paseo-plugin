@@ -24,6 +24,35 @@ describe("toConversation", () => {
     expect(toConversation(agent("a", { status: "running" }) as never).needsYou).toBeNull();
   });
 
+  it("summarizes pending requests with the command or file they touch", () => {
+    const requests = [
+      { id: "p1", kind: "tool", name: "Bash", detail: { type: "shell", command: "npm test" } },
+      { id: "p2", kind: "tool", name: "Edit", title: "Edit a file", detail: { type: "edit", filePath: "/repo/a.ts" } },
+      { id: "p3", kind: "question", name: "AskUser", description: "Which branch?" },
+      { id: "p4", kind: "tool", name: "Bash", detail: { type: "shell", command: "x".repeat(900) } },
+    ];
+    const conversation = toConversation(agent("a", { pendingPermissions: requests, metadata: { botwise: { botId: "scout-aaaaaa", source: "env" } } }) as never);
+    expect(conversation.source).toBe("env");
+    expect(conversation.requests).toHaveLength(3);
+    expect(conversation.requests[0]).toEqual({ id: "p1", kind: "tool", title: "Bash", detail: "npm test", actions: [], answerable: true });
+    expect(conversation.requests[1]).toMatchObject({ title: "Edit a file", detail: "/repo/a.ts", answerable: false });
+    expect(conversation.requests[2]).toMatchObject({ kind: "question", detail: "Which branch?", answerable: false });
+  });
+
+  it("shows a memory note the bot wants to save, and lets the owner answer it", () => {
+    const request = { id: "m", kind: "tool", name: "mcp__paseo__bot_remember", input: { note: "main is the default branch" }, detail: { type: "unknown" } };
+    expect(toConversation(agent("a", { pendingPermissions: [request] }) as never).requests[0]).toMatchObject({ title: "Save to memory", detail: "main is the default branch", answerable: true });
+  });
+
+  it("clips long details and keeps the last error only for errored agents", () => {
+    const long = toConversation(agent("a", { pendingPermissions: [{ id: "p", kind: "tool", name: "Bash", detail: { type: "shell", command: "x".repeat(900) } }] }) as never);
+    expect(long.requests[0].detail).toHaveLength(500);
+    expect(long.requests[0].answerable).toBe(false);
+    expect(long.source).toBe("app");
+    expect(toConversation(agent("a", { status: "error", lastError: "boom" }) as never).lastError).toBe("boom");
+    expect(toConversation(agent("a", { status: "idle", lastError: "old" }) as never).lastError).toBeNull();
+  });
+
   it("does not report an archived agent as needing the owner", () => {
     expect(toConversation(agent("a", { status: "error", archivedAt: "2026-11-29" }) as never)).toMatchObject({ needsYou: null, archived: true });
   });

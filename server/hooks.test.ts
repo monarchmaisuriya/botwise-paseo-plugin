@@ -148,7 +148,9 @@ describe("bot_remember", () => {
     const agent = { id: "a", workspaceId: null, parentAgentId: null, provider: "codex", cwd: "/tmp", title: null, background: false, metadata: { botwise: { botId: bot.id } } };
     const result = await tool.execute({ note: "Deploys need a green CI" }, { agent, paseo: {} as never, signal: new AbortController().signal });
     expect(result.isError).toBeUndefined();
-    expect((await store.readFile(bot.id, "memory")).text).toContain("Deploys need a green CI");
+    expect((await store.readFile(bot.id, "memory")).text).toContain("Deploys need a green CI (from chat a)");
+    await tool.execute({ note: "Second" }, { agent: { ...agent, title: "Fix login" }, paseo: {} as never, signal: new AbortController().signal });
+    expect((await store.readFile(bot.id, "memory")).text).toContain("Second (from Fix login)");
   });
 
   it("refuses an agent started from outside even if it reaches the tool", async () => {

@@ -86,6 +86,55 @@ describe("BotStore", () => {
     expect(lines).toHaveLength(20);
   });
 
+  it("records which conversation saved a memory note", async () => {
+    const bot = await store.save(input);
+    await store.appendMemory(bot.id, "Staging deploys on Fridays", new Date("2026-11-30T10:00:00Z"), "Fix login");
+    expect((await store.readFile(bot.id, "memory")).text).toBe("- 2026-11-30: Staging deploys on Fridays (from Fix login)\n");
+  });
+
+  it("keeps the replaced text as a version and can read it back", async () => {
+    const bot = await store.save(input);
+    const first = await store.readFile(bot.id, "soul");
+    await store.saveFile(bot.id, "soul", "# Scout v2\n", first.revision, new Date("2026-11-30T10:00:00Z"));
+    const versions = await store.history(bot.id, "soul");
+    expect(versions).toHaveLength(1);
+    expect(versions[0].savedAt).toBe("2026-11-30T10:00:00.000Z");
+    expect(versions[0].chars).toBe(first.text.length);
+    expect(await store.version(bot.id, "soul", versions[0].id)).toBe(first.text);
+    expect(await store.history(bot.id, "memory")).toEqual([]);
+  });
+
+  it("restoring a version is a normal save, so it becomes a version too", async () => {
+    const bot = await store.save(input);
+    const first = await store.readFile(bot.id, "soul");
+    const second = await store.saveFile(bot.id, "soul", "# changed\n", first.revision, new Date("2026-11-30T10:00:00Z"));
+    const [old] = await store.history(bot.id, "soul");
+    await store.saveFile(bot.id, "soul", await store.version(bot.id, "soul", old.id), second, new Date("2026-11-30T10:01:00Z"));
+    expect((await store.readFile(bot.id, "soul")).text).toBe(first.text);
+    expect(await store.history(bot.id, "soul")).toHaveLength(2);
+  });
+
+  it("keeps the newest 20 versions per file", async () => {
+    const bot = await store.save(input);
+    for (let i = 0; i < 25; i++) await store.appendMemory(bot.id, `note ${i}`, new Date(Date.UTC(2026, 10, 30, 10, i)));
+    const versions = await store.history(bot.id, "memory");
+    expect(versions).toHaveLength(20);
+    expect(await store.version(bot.id, "memory", versions[0].id)).toContain("note 23");
+  });
+
+  it("refuses version ids that are malformed or belong to the other file", async () => {
+    const bot = await store.save(input);
+    await expect(store.version(bot.id, "soul", "../bot")).rejects.toThrow();
+    await expect(store.version(bot.id, "soul", "memory-2026-11-30T10-00-00-000Z-ab12")).rejects.toThrow("another file");
+    await expect(store.version(bot.id, "soul", "soul-2026-11-30T10-00-00-000Z-ab12")).rejects.toThrow("no longer exists");
+  });
+
+  it("starts a new bot from given instructions", async () => {
+    const bot = await store.save({ ...input, soul: "# Reviewer\n\nReview pull requests." });
+    expect((await store.readFile(bot.id, "soul")).text).toBe("# Reviewer\n\nReview pull requests.\n");
+    expect(JSON.parse(await readFile(join(root, "bots", bot.id, "bot.json"), "utf8"))).not.toHaveProperty("soul");
+  });
+
   it("moves a removed bot to trash instead of deleting it", async () => {
     const bot = await store.save(input);
     const trashedTo = await store.remove(bot.id, new Date("2026-11-29T10:00:00Z"));

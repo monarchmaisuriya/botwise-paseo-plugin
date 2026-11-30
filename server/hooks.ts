@@ -64,7 +64,7 @@ export function rememberTool(store: BotStore) {
       if (!bound) return { isError: true, text: "This agent is not bound to a bot, so it has no bot memory." };
       if (bound.source === "env") return { isError: true, text: "This conversation was started from outside Paseo, so its bot memory is read-only." };
       try {
-        const saved = await store.appendMemory(bound.botId, note);
+        const saved = await store.appendMemory(bound.botId, note, new Date(), agent.title?.trim() || `chat ${agent.id.slice(0, 8)}`);
         return { text: `Saved to memory: ${saved}` };
       } catch (error) {
         return { isError: true, text: error instanceof Error ? error.message : String(error) };

@@ -1,6 +1,7 @@
 import type { PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
 import { BOT_ENV } from "./shared/bots";
 import { bindOnCreate, boundBotId, instructOnOpen, rememberTool } from "./server/hooks";
+import { notifyIfBackground } from "./server/notify";
 import { resolveDataRoot } from "./server/paseo-home";
 import { createAttentionFeed, registerRpcs } from "./server/rpc";
 import { BotStore } from "./server/store";
@@ -17,8 +18,8 @@ export default function contribute(server: PluginServerContext) {
   };
   let tool: ReturnType<typeof rememberTool> | null = null;
 
-  registerRpcs(server, getStore);
   const attention = createAttentionFeed(server, getStore);
+  registerRpcs(server, getStore, (paseo) => attention.refresh(paseo));
   // A bot conversation changed in a way the sidebar shows: refresh the list now instead of at the next poll.
   const refreshFor = (agent: PluginHookAgent, paseo: Parameters<typeof attention.refresh>[0]) => {
     if (boundBotId(agent.metadata)) void attention.refresh(paseo);
@@ -36,10 +37,16 @@ export default function contribute(server: PluginServerContext) {
       tool ??= rememberTool(resolved);
       return instructOnOpen(resolved, request, log, tool);
     }),
-    server.addHook("agent.permission.before", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.permission.before", async ({ agent }, { paseo }) => {
+      refreshFor(agent, paseo);
+      await notifyIfBackground(server.notifications, agent, "permission", log);
+    }),
     server.addHook("agent.permission.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
     server.addHook("agent.turn.before", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
-    server.addHook("agent.turn.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.turn.after", async ({ agent, outcome }, { paseo }) => {
+      refreshFor(agent, paseo);
+      if (outcome.kind === "failed") await notifyIfBackground(server.notifications, agent, "error", log);
+    }),
     server.addHook("agent.archive.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
   ];
   return () => {

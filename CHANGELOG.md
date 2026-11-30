@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 - 2026-11-30
+
+- Redesigned screens. The Bots screen opens with "Needs you" across all bots, then your bots as a list. Each bot page has Activity, Instructions, Memory, Triggers and Settings tabs, and the chosen tab survives a reload.
+- Answer approvals from Botwise: a card shows the command, URL, search or memory note and offers Allow and Deny (or the provider's own choices). Requests the card cannot show in full (file edits, plans, questions, long commands) open the chat instead; the server enforces the same rule.
+- Pick a bot in any new chat: the composer has a "Bot" menu that binds the chat to the bot and applies its agent, model and permissions.
+- Sidebar workspace rows name the bot working in them.
+- Memory notes record which chat saved them. Every save of instructions or memory keeps the replaced text; the last 20 versions of each file can be loaded back from the "Earlier versions" list.
+- New bots can start from a template: PR reviewer, Bug triager, CI fixer, Release notes writer. "Botwise: new bot" is in the Command Center.
+- Background bot conversations notify you when they need approval or fail.
+- Chats started from Hub are marked "From Hub" and listed under Triggers, which also states what Botwise enforces for them.
+- Chats started from a bot page now get Paseo's own title instead of the bot's name.
+
 ## 1.2.1 - 2026-11-30
 
 - The sidebar's Bots item no longer disappears when it has nothing to list. With no bots it shows "Bots / Create your first bot"; when nothing needs you it shows "Bots / Nothing needs you · N bots". Both open the Botwise screen.

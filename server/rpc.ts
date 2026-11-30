@@ -1,11 +1,13 @@
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { attentionSubscription, BOT_METADATA_KEY, type BotInput, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, saveBotRpc, saveFileRpc, startChatRpc } from "../shared/bots";
+import { attentionSubscription, BOT_METADATA_KEY, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, templatesRpc } from "../shared/bots";
 import { AttentionFeed, attentionFromConversations } from "./attention";
 import { collectConversations } from "./conversations";
 import { hubTrigger } from "./hub";
+import { respondToRequest } from "./permissions";
 import { providerOptions } from "./providers";
 import type { BotStore } from "./store";
+import { TEMPLATES } from "./templates";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -66,12 +68,15 @@ export function createAttentionFeed(server: PluginServerContext, getStore: () =>
   };
 }
 
-export function registerRpcs(server: PluginServerContext, getStore: () => Promise<BotStore>): void {
+// `afterAnswer` refreshes the sidebar feed, so an approval answered from Botwise leaves the list at once.
+export function registerRpcs(server: PluginServerContext, getStore: () => Promise<BotStore>, afterAnswer: (paseo: PaseoApi) => Promise<void> = async () => undefined): void {
   server.handle(listBotsRpc, async (_input, { paseo }) => {
     const store = await getStore();
     const [bots, scan] = await Promise.all([store.list(), conversations(paseo)]);
     return { bots: bots.map((bot) => ({ bot, conversations: scan.byBot.get(bot.id) ?? [] })), scanTruncated: scan.truncated };
   });
+
+  server.handle(botsOnlyRpc, async () => ({ bots: await (await getStore()).list() }));
 
   server.handle(getBotRpc, async ({ botId }, { paseo }) => {
     const store = await getStore();
@@ -101,12 +106,24 @@ export function registerRpcs(server: PluginServerContext, getStore: () => Promis
     const agent = await paseo.agents.create({
       config: { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) },
       cwd: bot.cwd,
-      title: bot.name,
       metadata: { [BOT_METADATA_KEY]: { botId: bot.id } },
       ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
     });
     return { agentId: agent.id, workspaceId: agent.workspaceId };
   });
+
+  server.handle(respondPermissionRpc, async ({ agentId, ...input }, { paseo }) => {
+    await respondToRequest(paseo.agents.ref(agentId), input);
+    console.log(`botwise: answered ${input.requestId} on ${agentId} (${input.behavior})`);
+    void afterAnswer(paseo);
+    return { ok: true as const };
+  });
+
+  server.handle(fileHistoryRpc, async ({ botId, file }) => ({ versions: await (await getStore()).history(botId, file) }));
+
+  server.handle(fileVersionRpc, async ({ botId, file, id }) => ({ text: await (await getStore()).version(botId, file, id) }));
+
+  server.handle(templatesRpc, async () => ({ templates: [...TEMPLATES] }));
 
   server.handle(hubTriggerRpc, async ({ botId, source }) => hubTrigger(await (await getStore()).get(botId), source));
 }

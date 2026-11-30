@@ -45,11 +45,28 @@ export type Bot = z.infer<typeof botSchema>;
 
 export const botInputSchema = botSchema.pick({ name: true, purpose: true, provider: true, model: true, modeId: true, cwd: true, enabled: true }).extend({
   id: botIdSchema.optional(),
+  // First instructions, used only when creating a bot (for example from a template).
+  soul: z.string().max(MAX_FILE_CHARS).optional(),
 });
 export type BotInput = z.infer<typeof botInputSchema>;
 
 export const botFileSchema = z.object({ text: z.string(), revision: z.string() });
 export type BotFile = z.infer<typeof botFileSchema>;
+
+export const MAX_REQUESTS_SHOWN = 3;
+export const MAX_DETAIL_CHARS = 500;
+
+// One pending permission, trimmed to what a card needs. `detail` is the command, file path or description.
+export const permissionSummarySchema = z.object({
+  id: z.string(),
+  kind: z.enum(["tool", "plan", "question", "mode", "other"]),
+  title: z.string(),
+  detail: z.string().nullable(),
+  actions: z.array(z.object({ id: z.string(), label: z.string(), behavior: z.enum(["allow", "deny"]) })),
+  // True only when the card shows everything the approval covers; otherwise the owner answers in the chat.
+  answerable: z.boolean(),
+});
+export type PermissionSummary = z.infer<typeof permissionSummarySchema>;
 
 export const conversationSchema = z.object({
   agentId: z.string(),
@@ -59,6 +76,9 @@ export const conversationSchema = z.object({
   needsYou: z.enum(["permission", "error"]).nullable(),
   archived: z.boolean(),
   updatedAt: z.string(),
+  source: z.enum(["app", "env"]),
+  requests: z.array(permissionSummarySchema),
+  lastError: z.string().nullable(),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 
@@ -72,6 +92,13 @@ export const listBotsRpc = defineRpc({
   name: "botwise.list",
   input: z.object({}),
   output: z.object({ bots: z.array(botSummarySchema), scanTruncated: z.boolean() }),
+});
+
+// Bots only, without scanning agents: cheap enough for every composer and sidebar row.
+export const botsOnlyRpc = defineRpc({
+  name: "botwise.bots",
+  input: z.object({}),
+  output: z.object({ bots: z.array(botSchema) }),
 });
 
 export const getBotRpc = defineRpc({
@@ -125,6 +152,36 @@ export const listProvidersRpc = defineRpc({
   name: "botwise.providers",
   input: z.object({}),
   output: z.object({ providers: z.array(providerOptionSchema) }),
+});
+
+export const respondPermissionRpc = defineRpc({
+  name: "botwise.permission.respond",
+  input: z.object({ agentId: z.string().min(1), requestId: z.string().min(1), behavior: z.enum(["allow", "deny"]), actionId: z.string().optional() }),
+  output: z.object({ ok: z.literal(true) }),
+});
+
+export const MAX_HISTORY_VERSIONS = 20;
+export const historyIdSchema = z.string().regex(/^(soul|memory)-[0-9TZ-]+(-[a-z0-9]{4})?$/, "Unknown version");
+
+export const fileHistoryRpc = defineRpc({
+  name: "botwise.file.history",
+  input: z.object({ botId: botIdSchema, file: fileKindSchema }),
+  output: z.object({ versions: z.array(z.object({ id: historyIdSchema, savedAt: z.string(), chars: z.number().int().nonnegative() })) }),
+});
+
+export const fileVersionRpc = defineRpc({
+  name: "botwise.file.version",
+  input: z.object({ botId: botIdSchema, file: fileKindSchema, id: historyIdSchema }),
+  output: z.object({ text: z.string() }),
+});
+
+export const templateSchema = z.object({ id: z.string(), name: z.string(), purpose: z.string(), soul: z.string() });
+export type BotTemplate = z.infer<typeof templateSchema>;
+
+export const templatesRpc = defineRpc({
+  name: "botwise.templates",
+  input: z.object({}),
+  output: z.object({ templates: z.array(templateSchema) }),
 });
 
 export const hubSourceSchema = z.enum(["slack", "github", "linear", "schedule", "webhook"]);
