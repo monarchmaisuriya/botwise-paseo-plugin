@@ -1,0 +1,253 @@
+import { useRpc } from "@getpaseo/plugin/client";
+import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { Text, TextInput, View } from "react-native";
+import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
+import { BotForm } from "./bot-form";
+import { FileEditor } from "./file-editor";
+import { Button, errorText, relativeTime, type Styles } from "./ui";
+
+type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
+
+// Saves one setting: the server applies only the fields named, on top of the bot as it is now, so a save from a
+// screen that has not refreshed yet never puts back older values.
+function useSave(bot: Bot) {
+  const patchBot = useRpc(patchBotRpc);
+  const queryClient = useQueryClient();
+  return useMutation({ mutationFn: (patch: BotPatch) => patchBot({ botId: bot.id, patch }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+}
+
+function MemoryHistory({ bot, styles }: { bot: Bot; styles: Styles }) {
+  const history = useRpc(memoryHistoryRpc);
+  const edit = useRpc(memoryEditRpc);
+  const queryClient = useQueryClient();
+  const rows = useQuery({ queryKey: ["bots", "memory-history", bot.id], queryFn: () => history({ botId: bot.id }) });
+  const undo = useMutation({ mutationFn: (rowId: string) => edit({ botId: bot.id, action: "undo", rowId }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  const who: Record<string, string> = { chat: "A chat", owner: "You", "tidy-up": "Tidy memory", undo: "Undo" };
+  if (rows.isPending) return <Text style={styles.muted}>Loading history…</Text>;
+  if (rows.error) return <Text style={styles.danger}>Couldn't load history: {errorText(rows.error)}</Text>;
+  if (rows.data.rows.length === 0) return <Text style={styles.muted}>No changes yet.</Text>;
+  return (
+    <View style={{ gap: 0 }}>
+      {rows.data.rows.slice(0, 30).map((row) => (
+        <View key={row.id} style={[styles.listRow, { flexDirection: "row", gap: 12, alignItems: "flex-start" }]}>
+          <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+            <Text style={styles.small}>
+              {row.by === "chat" && row.source ? `From ${row.source}` : who[row.by]} · {relativeTime(row.at)}
+            </Text>
+            {row.added.map((line) => (
+              <Text key={`+${line}`} style={[styles.body, { color: styles.colors.statusSuccess }]} numberOfLines={3}>
+                + {line.replace(/^- /, "")}
+              </Text>
+            ))}
+            {row.removed.map((line) => (
+              <Text key={`-${line}`} style={[styles.muted, { textDecorationLine: "line-through" }]} numberOfLines={3}>
+                − {line.replace(/^- /, "")}
+              </Text>
+            ))}
+          </View>
+          <Button kind="quiet" size="small" icon="Undo2" label="Undo" disabled={undo.isPending} hint="Puts MEMORY.md back to how it was before this change" styles={styles} onPress={() => undo.mutate(row.id)} />
+        </View>
+      ))}
+      {undo.error ? <Text style={styles.danger}>{errorText(undo.error)}</Text> : null}
+    </View>
+  );
+}
+
+function SoulAndMemory({ bot, styles }: { bot: Bot; styles: Styles }) {
+  const getBot = useRpc(getBotRpc);
+  const edit = useRpc(memoryEditRpc);
+  const queryClient = useQueryClient();
+  const files = useQuery({ queryKey: ["bots", "bot", bot.id], queryFn: () => getBot({ botId: bot.id }) });
+  const [view, setView] = useState<"facts" | "history" | "file">("facts");
+  const [fact, setFact] = useState("");
+  const add = useMutation({
+    mutationFn: () => edit({ botId: bot.id, action: "add", fact }),
+    onSuccess: async () => {
+      setFact("");
+      await queryClient.invalidateQueries({ queryKey: ["bots"] });
+    },
+  });
+  const forget = useMutation({ mutationFn: (line: string) => edit({ botId: bot.id, action: "forget", fact: line }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  if (files.isPending) return <Text style={styles.muted}>Loading…</Text>;
+  if (files.error) return <Text style={styles.danger}>{errorText(files.error)}</Text>;
+  const facts = files.data.memory.text.split("\n").filter((line) => line.trim());
+  return (
+    <View style={{ gap: 24 }}>
+      <FileEditor botId={bot.id} kind="soul" file={files.data.soul} styles={styles} />
+      <View style={{ gap: 10 }}>
+        <View style={styles.spread}>
+          <Text style={styles.section}>Memory</Text>
+          <Text style={styles.small}>MEMORY.md</Text>
+        </View>
+        <Text style={styles.muted}>Facts {bot.name} saved or you added. Chats read them as notes, not orders. Chats started by Hub triggers can read memory but not change it.</Text>
+        <View style={[styles.row, { gap: 4 }]} accessibilityRole="tablist">
+          {(["facts", "history", "file"] as const).map((id) => (
+            <Button key={id} kind={view === id ? "secondary" : "quiet"} size="small" label={id === "facts" ? "What it knows" : id === "history" ? "History" : "Edit file"} styles={styles} onPress={() => setView(id)} />
+          ))}
+        </View>
+        {view === "facts" ? (
+          <View style={{ gap: 0 }}>
+            {facts.length === 0 ? <Text style={styles.muted}>No facts saved yet.</Text> : null}
+            {facts.map((line) => (
+              <View key={line} style={[styles.listRow, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+                <Text style={[styles.body, { flex: 1 }]}>{line.replace(/^- /, "")}</Text>
+                <Button kind="quiet" size="small" label="Forget" disabled={forget.isPending} styles={styles} onPress={() => forget.mutate(line)} />
+              </View>
+            ))}
+            <View style={[styles.row, { marginTop: 10 }]}>
+              <TextInput accessibilityLabel="Add memory" style={[styles.input, { flex: 1, minWidth: 220 }]} value={fact} onChangeText={setFact} placeholder="Remember something new…" onSubmitEditing={() => fact.trim() && add.mutate()} />
+              <Button kind="secondary" label={add.isPending ? "Adding…" : "Add memory"} disabled={!fact.trim() || add.isPending} styles={styles} onPress={() => add.mutate()} />
+            </View>
+            {add.error ? <Text style={styles.danger}>{errorText(add.error)}</Text> : null}
+            {forget.error ? <Text style={styles.danger}>{errorText(forget.error)}</Text> : null}
+          </View>
+        ) : null}
+        {view === "history" ? <MemoryHistory bot={bot} styles={styles} /> : null}
+        {view === "file" ? <FileEditor botId={bot.id} kind="memory" file={files.data.memory} styles={styles} /> : null}
+      </View>
+    </View>
+  );
+}
+
+function WhoCanAsk({ bot, styles }: { bot: Bot; styles: Styles }) {
+  const save = useSave(bot);
+  const [handle, setHandle] = useState("");
+  const list = bot.whoCanAsk;
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.muted}>By default, only you can ask {bot.name}. People you add here are written into new Hub triggers as the allowed senders (Slack member IDs, GitHub logins or Linear user IDs). Their requests run on your access, on this computer, so add only people you'd trust at your keyboard.</Text>
+      <View style={[styles.listRow, { flexDirection: "row", justifyContent: "space-between" }]}>
+        <Text style={styles.body}>You</Text>
+        <Text style={styles.small}>Owner</Text>
+      </View>
+      {list.map((person) => (
+        <View key={person} style={[styles.listRow, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
+          <Text style={styles.body}>{person}</Text>
+          <Button kind="quiet" size="small" label="Remove" styles={styles} onPress={() => save.mutate({ whoCanAsk: list.filter((other) => other !== person) })} />
+        </View>
+      ))}
+      <View style={styles.row}>
+        <TextInput accessibilityLabel="Person to add" style={[styles.input, { flex: 1, minWidth: 220 }]} value={handle} onChangeText={setHandle} placeholder="Slack member ID, GitHub login or Linear user ID" autoCapitalize="none" autoCorrect={false} />
+        <Button
+          kind="secondary"
+          label="Add"
+          disabled={!handle.trim() || list.includes(handle.trim())}
+          styles={styles}
+          onPress={() => {
+            save.mutate({ whoCanAsk: [...list, handle.trim()] });
+            setHandle("");
+          }}
+        />
+      </View>
+      {list.length ? <Button kind="quiet" size="small" label="Keep only me" styles={styles} onPress={() => save.mutate({ whoCanAsk: [] })} /> : null}
+      {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
+    </View>
+  );
+}
+
+function LookFor({ value, disabled, styles, onSave }: { value: string; disabled: boolean; styles: Styles; onSave(text: string): void }) {
+  const [text, setText] = useState(value);
+  return (
+    <View style={{ gap: 6, marginTop: 10 }}>
+      <Text style={styles.label}>Look for</Text>
+      <View style={styles.row}>
+        <TextInput accessibilityLabel="Look for" editable={!disabled} style={[styles.input, { flex: 1, minWidth: 220 }]} value={text} onChangeText={setText} placeholder="Anything waiting on you" maxLength={500} />
+        <Button kind="secondary" label={text === value ? "Saved" : "Save"} disabled={disabled || text === value} styles={styles} onPress={() => onSave(text.trim())} />
+      </View>
+    </View>
+  );
+}
+
+export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Styles; openScreen: OpenScreen }) {
+  const save = useSave(bot);
+  const removeBot = useRpc(removeBotRpc);
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => removeBot({ botId: bot.id }),
+    onSuccess: async ({ trashedTo }) => {
+      toast.show(`${bot.name} deleted. Its folder was moved to ${trashedTo}`, { variant: "success" });
+      await queryClient.invalidateQueries({ queryKey: ["bots"] });
+      openScreen({ screenId: "bots" });
+    },
+  });
+  const look = (patch: Partial<LookAround>) => save.mutate({ lookAround: { ...bot.lookAround, ...patch } });
+  const tidy = (patch: Partial<TidyUp>) => save.mutate({ tidyUp: { ...bot.tidyUp, ...patch } });
+  const background = bot.provider.startsWith("claude");
+
+  return (
+    <View style={{ gap: 28 }}>
+      <SettingsSection title="Bot">
+        <BotForm key={bot.updatedAt} bot={bot} styles={styles} onSaved={() => undefined} />
+      </SettingsSection>
+
+      <SettingsSection title="Notifications">
+        <SettingsCard>
+          <SettingsSwitch label="Needs you" hint="An item needs your decision, or a background chat waits for approval." value={bot.notifications.needsPermission} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, needsPermission: value } })} />
+          <SettingsSwitch label="Task complete" hint="An item is done." value={bot.notifications.taskComplete} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, taskComplete: value } })} />
+          <SettingsSwitch label="Couldn't finish" hint="An automation run or a chat fails." value={bot.notifications.couldNotFinish} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, couldNotFinish: value } })} />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Look around">
+        <SettingsCard>
+          <SettingsSwitch label="Look around" hint={background ? "A few times a day it reads what's waiting for you and lists next steps under Suggestions. Read-only: anything that would write, run or send is refused. Uses your agent plan." : "Needs Claude Code."} disabled={!background} value={bot.lookAround.on} onValueChange={(on) => look({ on })} />
+          <SettingsSelect label="How often" disabled={!bot.lookAround.on} value={bot.lookAround.every} options={(Object.keys(LOOK_AROUND_LABELS) as Array<keyof typeof LOOK_AROUND_LABELS>).map((value) => ({ value, label: LOOK_AROUND_LABELS[value] }))} onValueChange={(every) => look({ every })} />
+          <SettingsSwitch label="Weekdays only" disabled={!bot.lookAround.on} value={bot.lookAround.weekdaysOnly} onValueChange={(weekdaysOnly) => look({ weekdaysOnly })} />
+        </SettingsCard>
+        <LookFor value={bot.lookAround.focus} disabled={!bot.lookAround.on} styles={styles} onSave={(focus) => look({ focus })} />
+      </SettingsSection>
+
+      <SettingsSection title="Tidy memory">
+        <SettingsCard>
+          <SettingsSwitch label="Tidy memory" hint={background ? "After a day with new chats it merges and drops memory lines overnight, with no tools. Each change shows in Memory history with Undo." : "Needs Claude Code."} disabled={!background} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
+          <SettingsSelect label="When" disabled={!bot.tidyUp.on} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Items">
+        <SettingsCard>
+          <SettingsSelect label="Mark items stale after" value={bot.itemsStaleDays === null ? "never" : String(bot.itemsStaleDays)} options={[...STALE_CHOICES.map((days) => ({ value: String(days), label: `${days} days` })), { value: "never", label: "Never" }]} onValueChange={(value) => save.mutate({ itemsStaleDays: value === "never" ? null : Number(value) })} />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title="Soul and memory">
+        <SoulAndMemory bot={bot} styles={styles} />
+      </SettingsSection>
+
+      <SettingsSection title="Who can ask">
+        <WhoCanAsk bot={bot} styles={styles} />
+      </SettingsSection>
+
+      <SettingsSection title={bot.enabled ? "Pause" : "Paused"}>
+        <View style={{ gap: 8 }}>
+          <Text style={styles.muted}>{bot.enabled ? "Pausing stops new chats, automations, look around and memory upkeep. Chats already open keep working." : "Nothing runs for you until you turn it back on."}</Text>
+          <View style={styles.row}>
+            <Button kind={bot.enabled ? "secondary" : "primary"} label={save.isPending ? "Saving…" : bot.enabled ? "Pause bot" : "Resume bot"} disabled={save.isPending} styles={styles} onPress={() => save.mutate({ enabled: !bot.enabled })} />
+          </View>
+        </View>
+      </SettingsSection>
+
+      <SettingsSection title="Delete">
+        <View style={{ gap: 8 }}>
+          <Text style={styles.muted}>Moves {bot.name}'s folder (instructions, memory, items, automations) to Botwise's trash folder. Its chats stay in Paseo but stop receiving its instructions.</Text>
+          <View style={styles.row}>
+            {confirmDelete ? (
+              <>
+                <Button kind="danger" label={remove.isPending ? "Deleting…" : `Delete ${bot.name}`} disabled={remove.isPending} styles={styles} onPress={() => remove.mutate()} />
+                <Button kind="quiet" label="Keep it" styles={styles} onPress={() => setConfirmDelete(false)} />
+              </>
+            ) : (
+              <Button kind="danger" label="Delete bot…" styles={styles} onPress={() => setConfirmDelete(true)} />
+            )}
+          </View>
+          {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
+        </View>
+      </SettingsSection>
+      {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
+    </View>
+  );
+}

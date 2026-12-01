@@ -1,16 +1,28 @@
 # botwise-paseo-plugin
 
-Botwise is a Paseo plugin that ports Orca's "Bots" idea: named agent roles with plain-file instructions and memory, native Paseo chats, a "Needs you" list, and Hub triggers bound to a bot. What it does for the user is in `OVERVIEW.md`.
+Botwise is a Paseo plugin that replicates Orca Bots (https://orca.dev/bots): named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and Hub triggers bound to a bot. What it does for the user is in `OVERVIEW.md`.
+
+Mascot pictures (`client/mascots.ts`), the 24 template definitions (`shared/templates.ts`), the template skills (`server/template-skills.ts`) and the adapted bot rules (`server/prompt.ts`) come from Orca, MIT licensed; the licence is in `assets/orca/LICENSE`.
 
 ## Ownership
 
 | Owner | Owns |
 | --- | --- |
-| This plugin | Bot records and files, the instruction hook, the `bot_remember` tool, the Botwise screens, the trigger template |
+| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the trigger template |
 | Paseo | Agents, chats, permissions, workspaces and worktrees |
 | Paseo Hub | Slack, GitHub, Linear, schedule and webhook events, sender allowlists, replies |
 
-An agent is bound to a bot by agent metadata `botwise: { botId, source? }`. The app sets it when you start a chat. A Hub trigger sets the launch environment value `PASEO_BOT=<botId>`, and the `agent.create.before` hook turns it into metadata with `source: "env"`. Env-bound agents get read-only memory.
+An agent is bound to a bot by agent metadata `botwise: { botId, source? }`. The source decides what it gets (`shared/bots.ts`, `BINDING_SOURCES`):
+
+| Source | Started by | Instructions | Tools |
+| --- | --- | --- | --- |
+| `app` (or none) | You, an automation, the composer picker | bot rules, SOUL.md, MEMORY.md | items, memory, automations, workers, instructions |
+| `env` | Hub trigger (`PASEO_BOT`) | bot rules, read-only memory | items only |
+| `look` | Look around | read-only look around | `bot_suggest`; provider read-only mode; any write request is denied |
+| `tidy` | Tidy memory | tidy framing | none; output validated before it is written |
+| `worker` | `bot_worker_start` | none | none |
+
+The scheduler runs inside the plugin server process. It takes the daemon connection the plugin process shares with every handler, from the first hook, RPC or subscription call; the sidebar pings it when the app opens.
 
 ## Develop
 

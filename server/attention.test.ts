@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { botsToShow, needingYou, sidebarState } from "../shared/bots";
 import { attentionFromConversations, AttentionFeed } from "./attention";
 
+const avatar = { mascot: "B1" as const, color: "#b3dbf4" };
+
 const conversation = (agentId: string, needsYou: "permission" | "error" | null, updatedAt = "2026-11-29T10:00:00Z", archived = false) => ({
   agentId,
   workspaceId: null,
@@ -27,24 +29,24 @@ describe("attentionFromConversations", () => {
       ["quiet-cccccc", [conversation("c1", null), conversation("c2", null, "2026-11-29T10:00:00Z", true)]],
     ]);
     expect(attentionFromConversations(byBot, [quiet, scout, reviewer])).toEqual([
-      { botId: "reviewer-bbbbbb", name: "Reviewer", permission: 1, error: 1, open: 2 },
-      { botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 2 },
-      { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 1 },
+      { botId: "reviewer-bbbbbb", name: "Reviewer", permission: 1, error: 1, open: 2, items: 0, avatar },
+      { botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 2, items: 0, avatar },
+      { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 1, items: 0, avatar },
     ]);
   });
 
   it("includes bots with no conversations and leaves out turned-off bots and unknown ids", () => {
     const byBot = new Map([["gone-dddddd", [conversation("d1", "permission")]]]);
     expect(attentionFromConversations(byBot, [{ id: "off-eeeeee", name: "Off", enabled: false }, { id: "new-ffffff", name: "New", enabled: true }])).toEqual([
-      { botId: "new-ffffff", name: "New", permission: 0, error: 0, open: 0 },
+      { botId: "new-ffffff", name: "New", permission: 0, error: 0, open: 0, items: 0, avatar },
     ]);
   });
 });
 
 describe("botsToShow", () => {
   const bots = [
-    { botId: "reviewer-bbbbbb", name: "Reviewer", permission: 1, error: 0, open: 1 },
-    { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 3 },
+    { botId: "reviewer-bbbbbb", name: "Reviewer", permission: 1, error: 0, open: 1, items: 0, avatar },
+    { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 3, items: 0, avatar },
   ];
 
   it("shows only bots that need you by default, and every bot when chosen", () => {
@@ -58,8 +60,8 @@ describe("botsToShow", () => {
 });
 
 describe("sidebarState", () => {
-  const waiting = { botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1 };
-  const quiet = { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 2 };
+  const waiting = { botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1, items: 0, avatar };
+  const quiet = { botId: "quiet-cccccc", name: "Quiet", permission: 0, error: 0, open: 2, items: 0, avatar };
 
   it("is connecting until the first list arrives, whatever the mode", () => {
     expect(sidebarState(null, "needs-you")).toEqual({ kind: "connecting" });
@@ -84,22 +86,22 @@ describe("sidebarState", () => {
 
 describe("AttentionFeed", () => {
   it("sends the current list to a new subscriber and pushes only changes", async () => {
-    let result = [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1 }];
+    let result = [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1, items: 0, avatar }];
     const feed = new AttentionFeed(async () => result);
     const seen: unknown[] = [];
     const stop = await feed.subscribe((bots) => seen.push(bots));
     await feed.refresh();
     result = [];
     await feed.refresh();
-    expect(seen).toEqual([[{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1 }], []]);
+    expect(seen).toEqual([[{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1, items: 0, avatar }], []]);
     stop();
-    result = [{ botId: "x-aaaaaa", name: "X", permission: 0, error: 1, open: 1 }];
+    result = [{ botId: "x-aaaaaa", name: "X", permission: 0, error: 1, open: 1, items: 0, avatar }];
     await feed.refresh();
     expect(seen).toHaveLength(2);
   });
 
   it("reads fresh for a subscriber that arrives after everyone left, instead of sending the old list", async () => {
-    let result = [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1 }];
+    let result = [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1, items: 0, avatar }];
     const feed = new AttentionFeed(async () => result);
     const stop = await feed.subscribe(() => {});
     stop();
@@ -114,7 +116,7 @@ describe("AttentionFeed", () => {
     const errors: string[] = [];
     const feed = new AttentionFeed(async () => {
       if (fail) throw new Error("daemon busy");
-      return [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1 }];
+      return [{ botId: "scout-aaaaaa", name: "Scout", permission: 1, error: 0, open: 1, items: 0, avatar }];
     }, (message) => errors.push(message));
     const seen: unknown[] = [];
     await feed.subscribe((bots) => seen.push(bots));

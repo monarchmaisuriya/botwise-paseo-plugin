@@ -1,55 +1,187 @@
-import type { PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
-import { BOT_ENV } from "./shared/bots";
-import { bindOnCreate, boundBotId, instructOnOpen, rememberTool } from "./server/hooks";
-import { notifyIfBackground } from "./server/notify";
+import type { PluginHandlerContext, PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
+import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot } from "./shared/bots";
+import { type Automation, isOpen } from "./shared/items";
+import { AutomationStore } from "./server/automations";
+import { lookAround, tidyUp } from "./server/background";
+import { bindOnCreate, binding, boundBotId, instructOnOpen } from "./server/hooks";
+import { ItemStore } from "./server/items";
+import { notifyIfBackground, notifyItem } from "./server/notify";
 import { resolveDataRoot } from "./server/paseo-home";
-import { createAttentionFeed, registerRpcs } from "./server/rpc";
+import { createAttentionFeed, registerRpcs, type Services } from "./server/rpc";
+import { ensureHomeChat, registerHomeRpcs, sendWhenIdle } from "./server/rpc-home";
+import { Scheduler } from "./server/scheduler";
 import { BotStore } from "./server/store";
+import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, type Stores, suggestTool, workerTool } from "./server/tools";
+
+type PaseoApi = PluginHandlerContext["paseo"];
 
 export default function contribute(server: PluginServerContext) {
   const log = (line: string) => console.log(line);
-  let store: Promise<BotStore> | null = null;
-  const getStore = () => {
-    store ??= resolveDataRoot().then((root) => {
+  let stores: Promise<Stores> | null = null;
+  const getStores = () => {
+    stores ??= resolveDataRoot().then((root) => {
       console.log(`botwise: data folder ${root}`);
-      return new BotStore(root);
+      const bots = new BotStore(root);
+      return { bots, items: new ItemStore(bots), automations: new AutomationStore(bots) };
     });
-    return store;
+    return stores;
   };
-  let tool: ReturnType<typeof rememberTool> | null = null;
+  const getStore = async () => (await getStores()).bots;
 
-  const attention = createAttentionFeed(server, getStore);
-  registerRpcs(server, getStore, (paseo) => attention.refresh(paseo));
+  // Tool sets by binding source (see BINDING_SOURCES in shared/bots.ts). Built once the stores exist.
+  const perRunSuggestions = new Map<string, number>();
+  let toolSets: Record<BindingSource, ReturnType<typeof itemTools>> | null = null;
+  const toolsFor = async (source: BindingSource) => {
+    if (!toolSets) {
+      const resolved = await getStores();
+      const items = itemTools(resolved, (botId, item) => {
+        void resolved.bots.get(botId).then(async (bot) => {
+          if (item.status === "needs_you" && bot.notifications.needsPermission) {
+            const ask = item.questions.find((question) => question.answer === null)?.text;
+            await notifyItem(server.notifications, bot, "needs you", `#${item.number} ${item.title}${ask ? `: ${ask}` : ""}`, `item:${item.number}:needs`, log);
+          } else if (item.status === "done" && bot.notifications.taskComplete) {
+            await notifyItem(server.notifications, bot, "done", `#${item.number} ${item.title}`, `item:${item.number}:done`, log);
+          }
+        }).catch(() => undefined);
+      });
+      toolSets = {
+        app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved)] as never,
+        env: items,
+        look: [suggestTool(resolved, perRunSuggestions)] as never,
+        tidy: [],
+        worker: [],
+      };
+    }
+    return toolSets[source];
+  };
+
+  const attention = createAttentionFeed(server, getStores, (paseo) => scheduler.connect(paseo));
+
+  async function deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean> {
+    try {
+      await sendWhenIdle(paseo, agentId, text);
+      return true;
+    } catch (error) {
+      log(`botwise: could not deliver to ${agentId}: ${error instanceof Error ? error.message : String(error)}`);
+      return false;
+    }
+  }
+
+  // One automation run: the prompt goes to the Home Chat or a new chat, and the run is recorded. The slot is
+  // claimed before anything starts, so a reload never runs it twice.
+  async function runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date, manual = false): Promise<void> {
+    const { automations } = await getStores();
+    const at = new Date().toISOString();
+    const run = { at, status: "running" as const, agentId: null, note: manual ? "Run now" : null };
+    if (manual) await automations.record(bot.id, automation.id, run);
+    else if (!(await automations.claim(bot.id, automation.id, slot.toISOString(), run))) return;
+    const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${automation.prompt}`;
+    try {
+      let agentId: string;
+      if (automation.runIn === "home") agentId = await ensureHomeChat(services, paseo, await (await getStore()).get(bot.id), prompt);
+      else {
+        const agent = await paseo.agents.create({
+          config: { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) },
+          cwd: bot.cwd,
+          title: `${bot.name} · ${automation.name}`,
+          prompt,
+          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id } },
+        });
+        agentId = agent.id;
+      }
+      await automations.finish(bot.id, automation.id, at, { status: "succeeded", agentId });
+      log(`botwise: automation ${automation.id} ran -> started ${agentId}`);
+    } catch (error) {
+      const note = error instanceof Error ? error.message : String(error);
+      await automations.finish(bot.id, automation.id, at, { status: "failed", note });
+      log(`botwise: automation ${automation.id} ran -> failed: ${note}`);
+      if (bot.notifications.couldNotFinish) await notifyItem(server.notifications, bot, `${automation.name} couldn't run`, note, `run:${automation.id}`, log);
+    }
+  }
+
+  const scheduler = new Scheduler({
+    listBots: async () => (await getStore()).list(),
+    automations: { list: async (botId: string) => (await getStores()).automations.list(botId) } as AutomationStore,
+    runAutomation,
+    lookAround: async (paseo, bot) => {
+      const { bots, automations, items } = await getStores();
+      return lookAround(paseo, bots, automations, bot, new Date(), (await items.list(bot.id)).filter((item) => isOpen(item.status)));
+    },
+    tidyUp: async (paseo, bot) => tidyUp(paseo, await getStore(), bot),
+    log,
+  });
+
+  const services: Services = {
+    getStore,
+    getStores,
+    scheduler,
+    connect: (paseo) => scheduler.connect(paseo),
+    afterAnswer: (paseo) => attention.refresh(paseo),
+    deliver,
+    // A manual run is its own slot; it never takes the place of a scheduled one.
+    runAutomationNow: (paseo, bot, automation) => scheduler.start(`automation:${bot.id}:${automation.id}`, () => runAutomation(paseo, bot, automation, new Date(), true)),
+  };
+  registerRpcs(server, services);
+  registerHomeRpcs(server, services);
+
   // A bot conversation changed in a way the sidebar shows: refresh the list now instead of at the next poll.
-  const refreshFor = (agent: PluginHookAgent, paseo: Parameters<typeof attention.refresh>[0]) => {
+  const refreshFor = (agent: PluginHookAgent, paseo: PaseoApi) => {
+    scheduler.connect(paseo);
     if (boundBotId(agent.metadata)) void attention.refresh(paseo);
   };
-  // Both hooks run for every agent on the daemon. They check the binding before touching the data
-  // folder, so a problem with bot data can only affect bot agents.
+  // Hooks run for every agent on the daemon. They check the binding before touching the data folder, so a
+  // problem with bot data can only affect bot agents.
   const removers = [
-    server.addHook("agent.create.before", async ({ request }) => {
+    server.addHook("agent.create.before", async ({ request }, { paseo }) => {
+      scheduler.connect(paseo);
       if (!request.env?.[BOT_ENV] && !boundBotId(request.metadata)) return undefined;
       return bindOnCreate(await getStore(), request, log);
     }),
-    server.addHook("agent.open.before", async ({ request }) => {
+    server.addHook("agent.open.before", async ({ request }, { paseo }) => {
+      scheduler.connect(paseo);
       if (request.purpose !== "interactive" || !boundBotId(request.metadata)) return undefined;
-      const resolved = await getStore();
-      tool ??= rememberTool(resolved);
-      return instructOnOpen(resolved, request, log, tool);
+      const source = binding(request.metadata)?.source ?? "app";
+      const tools = await toolsFor(source);
+      return instructOnOpen(await getStore(), request, log, () => tools as never);
     }),
-    server.addHook("agent.permission.before", async ({ agent }, { paseo }) => {
+    server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
       refreshFor(agent, paseo);
+      const bound = binding(agent.metadata);
+      // A bot's own bookkeeping (its items, reading its automations, suggestions) never waits on the owner:
+      // it touches nothing outside the bot. Memory, instructions, automations and workers still ask.
+      if (bound && isOwnBookkeeping(request.name)) {
+        await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } }).catch((error: unknown) => log(`botwise: could not approve ${request.name}: ${error instanceof Error ? error.message : String(error)}`));
+        return;
+      }
+      if (bound && (bound.source === "look" || bound.source === "tidy")) return;
+      const bot = bound ? await (await getStore()).get(bound.botId).catch(() => null) : null;
+      if (bot && !bot.notifications.needsPermission) return;
       await notifyIfBackground(server.notifications, agent, "permission", log);
     }),
     server.addHook("agent.permission.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
     server.addHook("agent.turn.before", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
     server.addHook("agent.turn.after", async ({ agent, outcome }, { paseo }) => {
       refreshFor(agent, paseo);
-      if (outcome.kind === "failed") await notifyIfBackground(server.notifications, agent, "error", log);
+      const bound = binding(agent.metadata);
+      if (!bound || bound.source === "look" || bound.source === "tidy") return;
+      const bots = await getStore();
+      const bot = await bots.get(bound.botId).catch(() => null);
+      if (!bot) return;
+      // A chat with the bot happened today (memory upkeep runs after such a day), and its first run is over.
+      if (bound.source === "app" || bound.source === "env") await bots.mark(bot.id, { lastChatAt: new Date().toISOString(), ...(bot.firstRun && bound.source === "app" && outcome.kind === "completed" ? { firstRun: false } : {}) });
+      if (outcome.kind === "failed" && bot.notifications.couldNotFinish) await notifyIfBackground(server.notifications, agent, "error", log);
     }),
-    server.addHook("agent.archive.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
+    server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {
+      refreshFor(agent, paseo);
+      const bound = binding(agent.metadata);
+      if (!bound) return;
+      const bots = await getStore();
+      const bot = await bots.get(bound.botId).catch(() => null);
+      if (bot?.homeChatId === agent.id) await bots.mark(bot.id, { homeChatId: null });
+    }),
   ];
   return () => {
+    scheduler.stop();
     attention.dispose();
     for (const remove of removers) remove();
   };

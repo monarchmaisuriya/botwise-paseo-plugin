@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.0.0 - 2026-12-01
+
+Botwise now works like Orca Bots.
+
+- **Items.** Each bot tracks its work as numbered items: Needs you, In progress, Waiting (with what it waits on), Planned, Done and Canceled. The bot adds and moves them with new tools (`bot_item_add`, `bot_item_set`, `bot_item_comment`, `bot_item_done`, `bot_item_cancel`, `bot_item_list`, `bot_item_show`).
+- **Questions with suggested replies.** A bot asks on an item with options and one marked **Recommended**; your answer goes to its chat and moves the item to In progress.
+- **Bot Home** with Needs you, In progress, Waiting, Planned, Closed, Suggestions, Automations and Up next, plus **Chats**, **Connectors** and **Settings** tabs.
+- **Automations** per bot: hourly, daily, weekdays, weekly or cron, in the Home Chat or a new chat each run, with Pause, Turn on and Run now. Bots can create them when you ask in chat; ones you did not ask for start paused.
+- **Look around** (Suggestions with Start and Dismiss, Look now) and **Tidy memory** overnight, both read-only and limited to Claude Code bots (Codex in Paseo has no selectable read-only mode).
+- **Memory history** with Undo for every change, plus What it knows with Add memory and Forget.
+- **Workers**: `bot_worker_start` hands code work to a new agent in its own worktree, linked to the item.
+- **New bot** like Orca's: picture (20 mascots, 11 colors), name, identity, where it runs. The working folder is optional; a bot without one gets its own folder.
+- **24 templates** from Orca with categories, search and details; each brings its skills and its schedules turned off.
+- **Settings**: notifications (Needs you, Task complete, Couldn't finish), look around, tidy memory, stale items, soul and memory, who can ask, pause, delete.
+- First-run rules from Orca: a new bot greets you, does one small piece, then writes its instructions with `bot_set_instructions`.
+- The sidebar shows each bot's picture, and counts items that need you.
+- A bot's own bookkeeping tools never wait for your approval.
+- Bots made before 2.0 keep working; look around and tidy memory start off for them.
+
 ## 1.3.0 - 2026-11-30
 
 - Redesigned screens. The Bots screen opens with "Needs you" across all bots, then your bots as a list. Each bot page has Activity, Instructions, Memory, Triggers and Settings tabs, and the chosen tab survives a reload.

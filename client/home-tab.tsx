@@ -1,0 +1,276 @@
+import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { Pressable, Text, View } from "react-native";
+import { automationActionRpc, type AutomationView, type Conversation, homeChatRpc, LOOK_AROUND_LABELS, lookNowRpc, suggestionActionRpc, TIDY_UP_LABELS } from "../shared/bots";
+import type { HomeData } from "../shared/bots";
+import { isOpen, type Item, type ItemStatus, STATUS_NAMES, type Suggestion } from "../shared/items";
+import { StatusIcon } from "./avatar";
+import { AutomationEditor } from "./automation-editor";
+import { NeedsYouCard } from "./needs-you";
+import { Button, errorText, relativeTime, type Styles } from "./ui";
+
+const NEEDS_YOU_CAP = 5;
+const CLOSED_SHOWN = 3;
+
+function when(iso: string | null): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  const today = new Date();
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const time = date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (date.toDateString() === today.toDateString()) return `Today ${time}`;
+  if (date.toDateString() === tomorrow.toDateString()) return `Tomorrow ${time}`;
+  return `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
+}
+
+// A collapsible group with Orca's heading: title, count, chevron.
+function Group({ title, count, styles, children, open: initial = true, trailing }: { title: string; count: number; styles: Styles; children: ReactNode; open?: boolean; trailing?: ReactNode }) {
+  const [open, setOpen] = useState(initial);
+  const c = styles.colors;
+  return (
+    <View>
+      <View style={styles.spread}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}, ${count}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, flexShrink: 1 }}>
+          <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+          <Text style={styles.groupTitle}>{title}</Text>
+          <Text style={styles.small}>{count}</Text>
+        </Pressable>
+        {trailing}
+      </View>
+      {open ? <View>{children}</View> : null}
+    </View>
+  );
+}
+
+export function ItemRow({ item, styles, onOpen, stale }: { item: Item; styles: Styles; onOpen(): void; stale: boolean }) {
+  const ask = item.questions.find((question) => question.answer === null)?.text;
+  const sub = item.status === "waiting" && item.wait ? item.wait : item.status === "needs_you" && ask ? ask : stale ? "Stale: no activity lately" : item.closeNote && !isOpen(item.status) ? item.closeNote : null;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`Item ${item.number}, ${item.title}, ${STATUS_NAMES[item.status]}`} onPress={onOpen} style={(state) => [styles.itemRow, (state as { hovered?: boolean }).hovered || state.pressed ? { backgroundColor: styles.colors.surface1 } : null]}>
+      <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
+        <StatusIcon status={item.status} styles={styles} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={styles.title} numberOfLines={1}>
+          <Text style={styles.number}>#{item.number} </Text>
+          {item.title}
+        </Text>
+        {sub ? (
+          <Text style={[styles.small, item.status === "needs_you" ? { color: styles.colors.statusWarning } : null]} numberOfLines={1}>
+            {sub}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={styles.small}>{relativeTime(item.updatedAt)}</Text>
+    </Pressable>
+  );
+}
+
+function SuggestionRow({ suggestion, botId, styles, navigation, compact }: { suggestion: Suggestion; botId: string; styles: Styles; navigation: PluginScreenProps["navigation"]; compact: boolean }) {
+  const act = useRpc(suggestionActionRpc);
+  const queryClient = useQueryClient();
+  const run = useMutation({
+    mutationFn: (action: "start" | "dismiss") => act({ botId, id: suggestion.id, action }),
+    onSuccess: async ({ agentId }) => {
+      await queryClient.invalidateQueries({ queryKey: ["bots"] });
+      if (agentId && navigation) navigation.openAgent({ agentId });
+    },
+  });
+  const actions = (
+    <View style={styles.row}>
+      <Button kind="secondary" size="small" label={run.isPending && run.variables === "start" ? "Starting…" : "Start"} disabled={run.isPending} styles={styles} onPress={() => run.mutate("start")} />
+      <Button kind="quiet" size="small" label="Dismiss" disabled={run.isPending} styles={styles} onPress={() => run.mutate("dismiss")} />
+    </View>
+  );
+  return (
+    <View style={[styles.itemRow, { alignItems: "flex-start" }]}>
+      <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
+        <Icon name="Lightbulb" size={14} color={styles.colors.accent} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={styles.title}>{suggestion.title}</Text>
+        <Text style={styles.small}>{suggestion.why}</Text>
+        {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
+        {compact ? <View style={{ marginTop: 6 }}>{actions}</View> : null}
+      </View>
+      {compact ? null : actions}
+    </View>
+  );
+}
+
+function AutomationRow({ automation, botId, styles, onEdit, compact }: { automation: AutomationView; botId: string; styles: Styles; onEdit(): void; compact: boolean }) {
+  const act = useRpc(automationActionRpc);
+  const queryClient = useQueryClient();
+  const run = useMutation({ mutationFn: (action: "pause" | "resume" | "run") => act({ botId, id: automation.id, action }), onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  const last = automation.runs[0];
+  const c = styles.colors;
+  const actions = (
+    <View style={styles.row}>
+      <Button kind="quiet" size="small" label={automation.active ? "Pause" : "Turn on"} disabled={run.isPending} styles={styles} onPress={() => run.mutate(automation.active ? "pause" : "resume")} />
+      <Button kind="quiet" size="small" label="Run now" disabled={run.isPending} styles={styles} onPress={() => run.mutate("run")} />
+    </View>
+  );
+  return (
+    <View style={[styles.itemRow, { alignItems: "flex-start" }]}>
+      <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
+        <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} onPress={onEdit} style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={[styles.title, !automation.active && { color: c.foregroundMuted }]} numberOfLines={1}>
+          {automation.name}
+        </Text>
+        <Text style={styles.small} numberOfLines={1}>
+          {automation.when}
+          {automation.active ? (automation.next ? ` · next ${when(automation.next)}` : "") : " · Paused"}
+          {last ? ` · last ${last.status === "failed" ? "failed" : last.status === "running" ? "running" : "ran"} ${relativeTime(last.at)}` : ""}
+        </Text>
+        {last?.status === "failed" && last.note ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
+        {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
+        {compact ? <View style={{ marginTop: 4 }}>{actions}</View> : null}
+      </Pressable>
+      {compact ? null : actions}
+    </View>
+  );
+}
+
+export function HomeTab({ data, styles, navigation, openItem, openSettings, compact }: { data: HomeData; styles: Styles; navigation: PluginScreenProps["navigation"]; openItem(number: number): void; openSettings(): void; compact: boolean }) {
+  const { bot, items, conversations } = data;
+  const [showAllNeeds, setShowAllNeeds] = useState(false);
+  const [showClosed, setShowClosed] = useState(false);
+  const [editing, setEditing] = useState<AutomationView | "new" | null>(null);
+  const lookNow = useRpc(lookNowRpc);
+  const homeChat = useRpc(homeChatRpc);
+  const queryClient = useQueryClient();
+  const look = useMutation({ mutationFn: () => lookNow({ botId: bot.id }), onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  const sayHi = useMutation({ mutationFn: () => homeChat({ botId: bot.id }), onSuccess: ({ agentId }) => navigation?.openAgent({ agentId }) });
+  const stale = new Set(data.stale);
+  const by = (status: ItemStatus) => items.filter((item) => item.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const closed = items.filter((item) => !isOpen(item.status)).sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
+  // Approvals first and never hidden, then items that need the owner, five shown (Orca's Needs you fold).
+  const approvals: Conversation[] = conversations.filter((conversation) => conversation.needsYou && !conversation.archived);
+  const needs = by("needs_you");
+  const needsCount = approvals.length + needs.length;
+  const needsShown = showAllNeeds ? needs : needs.slice(0, Math.max(0, NEEDS_YOU_CAP - approvals.length));
+  const open = (number: number) => () => openItem(number);
+  const row = (item: Item) => <ItemRow key={item.number} item={item} styles={styles} onOpen={open(item.number)} stale={stale.has(item.number)} />;
+  const empty = items.length === 0 && approvals.length === 0;
+
+  return (
+    <View style={{ gap: 20 }}>
+      {!bot.enabled ? (
+        <View style={[styles.banner, styles.spread]}>
+          <Text style={[styles.body, { flexShrink: 1 }]}>Paused. Nothing runs for you until you turn it back on.</Text>
+          <Button kind="secondary" size="small" label="Resume" styles={styles} onPress={openSettings} />
+        </View>
+      ) : null}
+
+      {empty ? (
+        <View style={styles.emptyState}>
+          <Text style={styles.section}>No items yet</Text>
+          <Text style={[styles.muted, { textAlign: "center", maxWidth: 420 }]}>
+            {bot.name} keeps one item for each thing it does for you, and asks here when it needs a decision. Tell it what to work on.
+          </Text>
+          {navigation ? <Button kind="primary" icon="MessageSquare" label={sayHi.isPending ? "Opening…" : `Say hi to ${bot.name}`} disabled={sayHi.isPending || !bot.enabled} styles={styles} onPress={() => sayHi.mutate()} /> : null}
+          {sayHi.error ? <Text style={styles.danger}>{errorText(sayHi.error)}</Text> : null}
+        </View>
+      ) : (
+        <View style={{ gap: 8 }}>
+          <Group title="Needs you" count={needsCount} styles={styles}>
+            {needsCount === 0 ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Nothing needs you.</Text> : null}
+            {approvals.map((conversation) => (
+              <View key={conversation.agentId} style={{ paddingVertical: 4 }}>
+                <NeedsYouCard item={{ botId: bot.id, botName: bot.name, conversation }} styles={styles} navigation={navigation} showBot={false} />
+              </View>
+            ))}
+            {needsShown.map(row)}
+            {needs.length > needsShown.length ? (
+              <Pressable accessibilityRole="button" onPress={() => setShowAllNeeds(true)} style={styles.moreRow}>
+                <Text style={styles.link}>Show {needs.length - needsShown.length} more</Text>
+              </Pressable>
+            ) : null}
+          </Group>
+          {by("working").length ? (
+            <Group title="In progress" count={by("working").length} styles={styles}>
+              {by("working").map(row)}
+            </Group>
+          ) : null}
+          {by("waiting").length ? (
+            <Group title="Waiting" count={by("waiting").length} styles={styles}>
+              {by("waiting").map(row)}
+            </Group>
+          ) : null}
+          {by("planned").length ? (
+            <Group title="Planned" count={by("planned").length} styles={styles}>
+              {by("planned").map(row)}
+            </Group>
+          ) : null}
+          {closed.length ? (
+            <Group title="Closed" count={closed.length} styles={styles} open={false}>
+              {(showClosed ? closed : closed.slice(0, CLOSED_SHOWN)).map(row)}
+              {closed.length > CLOSED_SHOWN && !showClosed ? (
+                <Pressable accessibilityRole="button" onPress={() => setShowClosed(true)} style={styles.moreRow}>
+                  <Text style={styles.link}>Show {closed.length - CLOSED_SHOWN} more</Text>
+                </Pressable>
+              ) : null}
+            </Group>
+          ) : null}
+        </View>
+      )}
+
+      {data.suggestions.length || data.upNext.lookAround.supported ? (
+        <Group
+          title="Suggestions"
+          count={data.suggestions.length}
+          styles={styles}
+          trailing={
+            data.upNext.lookAround.supported ? (
+              <Button kind="quiet" size="small" icon="Telescope" label={data.upNext.lookAround.running || look.isPending ? "Looking around…" : "Look now"} disabled={data.upNext.lookAround.running || look.isPending || !bot.enabled} styles={styles} onPress={() => look.mutate()} />
+            ) : null
+          }
+        >
+          {data.suggestions.length === 0 ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>{bot.lookAround.on ? "Next steps from looking around show here." : "Look around is off. Turn it on in Settings, or Look now."}</Text> : null}
+          {data.suggestions.map((suggestion) => (
+            <SuggestionRow key={suggestion.id} suggestion={suggestion} botId={bot.id} styles={styles} navigation={navigation} compact={compact} />
+          ))}
+          {look.error ? <Text style={[styles.danger, { paddingLeft: 24 }]}>{errorText(look.error)}</Text> : null}
+        </Group>
+      ) : null}
+
+      <Group title="Automations" count={data.automations.length} styles={styles} trailing={<Button kind="quiet" size="small" icon="Plus" label="New automation" styles={styles} onPress={() => setEditing("new")} />}>
+        {editing ? <AutomationEditor botId={bot.id} automation={editing === "new" ? null : editing} styles={styles} onDone={() => setEditing(null)} /> : null}
+        {data.automations.length === 0 && !editing ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Ask {bot.name} in chat to do something on a schedule ("every weekday at 9"), or add one here.</Text> : null}
+        {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} compact={compact} />))}
+      </Group>
+
+      <Group title="Up next" count={[data.upNext.lookAround.next, data.upNext.tidyUp.next].filter(Boolean).length} styles={styles}>
+        <View style={styles.itemRow}>
+          <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
+            <Icon name="Telescope" size={14} color={styles.colors.foregroundMuted} />
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Look around settings" onPress={openSettings} style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.title}>Look around</Text>
+            <Text style={styles.small}>
+              {!data.upNext.lookAround.supported ? `Needs Claude Code` : !bot.lookAround.on ? "Off" : `${LOOK_AROUND_LABELS[bot.lookAround.every]}${bot.lookAround.weekdaysOnly ? ", weekdays" : ""}${data.upNext.lookAround.next ? ` · next ${when(data.upNext.lookAround.next)}` : ""}`}
+              {data.upNext.lookAround.last ? ` · last ${relativeTime(data.upNext.lookAround.last)}` : ""}
+            </Text>
+          </Pressable>
+        </View>
+        <View style={styles.itemRow}>
+          <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
+            <Icon name="Sparkles" size={14} color={styles.colors.foregroundMuted} />
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tidy memory settings" onPress={openSettings} style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.title}>Tidy memory</Text>
+            <Text style={styles.small}>
+              {!data.upNext.tidyUp.supported ? "Needs Claude Code" : !bot.tidyUp.on ? "Off" : `${TIDY_UP_LABELS[bot.tidyUp.every]}, after a day with new chats`}
+              {data.upNext.tidyUp.last ? ` · last ${relativeTime(data.upNext.tidyUp.last)}` : ""}
+            </Text>
+          </Pressable>
+        </View>
+      </Group>
+    </View>
+  );
+}

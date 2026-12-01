@@ -1,13 +1,16 @@
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { attentionSubscription, BOT_METADATA_KEY, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, templatesRpc } from "../shared/bots";
+import { attentionSubscription, BOT_METADATA_KEY, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
+import { type Automation, isOpen } from "../shared/items";
+import type { ItemStore } from "./items";
 import { AttentionFeed, attentionFromConversations } from "./attention";
 import { collectConversations } from "./conversations";
 import { hubTrigger } from "./hub";
 import { respondToRequest } from "./permissions";
 import { providerOptions } from "./providers";
 import type { BotStore } from "./store";
-import { TEMPLATES } from "./templates";
+import type { Scheduler } from "./scheduler";
+import type { Stores } from "./tools";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -22,8 +25,10 @@ async function readyProviders(paseo: PaseoApi) {
 }
 
 async function validateBot(paseo: PaseoApi, input: BotInput): Promise<void> {
-  const folder = await stat(input.cwd).catch(() => null);
-  if (!folder?.isDirectory()) throw new Error(`Folder ${input.cwd} does not exist on this computer.`);
+  if (input.cwd?.trim()) {
+    const folder = await stat(input.cwd).catch(() => null);
+    if (!folder?.isDirectory()) throw new Error(`Folder ${input.cwd} does not exist on this computer.`);
+  }
   const options = await readyProviders(paseo);
   const provider = options.find((option) => option.id === input.provider);
   if (!provider) throw new Error(`Provider ${input.provider} is not available on this computer.`);
@@ -36,13 +41,32 @@ const ATTENTION_REFRESH_MS = 15_000;
 
 // Bots that need the owner, for the sidebar. Polls only while a client is subscribed; lifecycle hooks call
 // `refresh` so a new approval shows without waiting for the next poll.
-export function createAttentionFeed(server: PluginServerContext, getStore: () => Promise<BotStore>) {
+// Items that need the owner, per bot, for the sidebar and the Bots list.
+export async function itemNeeds(items: ItemStore, bots: readonly Bot[]) {
+  const counts = new Map<string, { count: number; working: number; open: number; latest: string }>();
+  await Promise.all(
+    bots.map(async (bot) => {
+      const list = await items.list(bot.id).catch(() => []);
+      const asking = list.filter((item) => item.status === "needs_you");
+      counts.set(bot.id, {
+        count: asking.length,
+        working: list.filter((item) => item.status === "working").length,
+        open: list.filter((item) => isOpen(item.status)).length,
+        latest: list.reduce((latest, item) => (item.updatedAt > latest ? item.updatedAt : latest), ""),
+      });
+    }),
+  );
+  return counts;
+}
+
+export function createAttentionFeed(server: PluginServerContext, getStores: () => Promise<Stores>, connect: (paseo: PaseoApi) => void = () => undefined) {
   // The daemon connection from the latest subscription or hook; every one of them is the same daemon.
   let paseo: PaseoApi | null = null;
   const feed = new AttentionFeed(async () => {
     if (!paseo) return [];
-    const [bots, scan] = await Promise.all([(await getStore()).list(), conversations(paseo)]);
-    return attentionFromConversations(scan.byBot, bots);
+    const stores = await getStores();
+    const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
+    return attentionFromConversations(scan.byBot, bots, await itemNeeds(stores.items, bots));
   });
   let timer: ReturnType<typeof setInterval> | null = null;
   const stopPolling = () => {
@@ -52,6 +76,7 @@ export function createAttentionFeed(server: PluginServerContext, getStore: () =>
   // The handler must not return a promise: the SDK closes a subscription when its handler's promise settles.
   server.handle(attentionSubscription, (_input, context) => {
     paseo = context.paseo;
+    connect(context.paseo);
     const stop = feed.subscribe((bots) => void context.push({ bots }));
     timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
     context.signal.addEventListener("abort", () => {
@@ -68,17 +93,49 @@ export function createAttentionFeed(server: PluginServerContext, getStore: () =>
   };
 }
 
-// `afterAnswer` refreshes the sidebar feed, so an approval answered from Botwise leaves the list at once.
-export function registerRpcs(server: PluginServerContext, getStore: () => Promise<BotStore>, afterAnswer: (paseo: PaseoApi) => Promise<void> = async () => undefined): void {
-  server.handle(listBotsRpc, async (_input, { paseo }) => {
-    const store = await getStore();
-    const [bots, scan] = await Promise.all([store.list(), conversations(paseo)]);
-    return { bots: bots.map((bot) => ({ bot, conversations: scan.byBot.get(bot.id) ?? [] })), scanTruncated: scan.truncated };
+// Everything the handlers share. `connect` hands the daemon connection to the scheduler from any call that has
+// one; `afterAnswer` refreshes the sidebar feed, so an approval answered from Botwise leaves the list at once.
+export type Services = {
+  getStore: () => Promise<BotStore>;
+  getStores: () => Promise<Stores>;
+  scheduler: Scheduler;
+  connect(paseo: PaseoApi): void;
+  afterAnswer(paseo: PaseoApi): Promise<void>;
+  // Sends the owner's text to a bot's chat; true when it was delivered.
+  deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean>;
+  // False when a run of it is already going.
+  runAutomationNow(paseo: PaseoApi, bot: Bot, automation: Automation): boolean;
+};
+
+// server.handle, passing each call's daemon connection to `connect` first (the scheduler needs one).
+export function withConnection(server: PluginServerContext, connect: (paseo: PaseoApi) => void): PluginServerContext["handle"] {
+  const raw = server.handle.bind(server) as (contract: unknown, handler: (input: unknown, context: { paseo: PaseoApi }) => unknown) => void;
+  return ((contract: unknown, handler: (input: unknown, context: { paseo: PaseoApi }) => unknown) =>
+    raw(contract, (input, context) => {
+      connect(context.paseo);
+      return handler(input, context);
+    })) as PluginServerContext["handle"];
+}
+
+export function registerRpcs(server: PluginServerContext, services: Services): void {
+  const { getStore, getStores } = services;
+  const handle = withConnection(server, services.connect);
+  handle(listBotsRpc, async (_input, { paseo }) => {
+    const stores = await getStores();
+    const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
+    const needs = await itemNeeds(stores.items, bots);
+    return {
+      bots: bots.map((bot) => {
+        const counts = needs.get(bot.id);
+        return { bot, conversations: scan.byBot.get(bot.id) ?? [], items: { needsYou: counts?.count ?? 0, working: counts?.working ?? 0, open: counts?.open ?? 0, latest: counts?.latest || null } };
+      }),
+      scanTruncated: scan.truncated,
+    };
   });
 
-  server.handle(botsOnlyRpc, async () => ({ bots: await (await getStore()).list() }));
+  handle(botsOnlyRpc, async () => ({ bots: await (await getStore()).list() }));
 
-  server.handle(getBotRpc, async ({ botId }, { paseo }) => {
+  handle(getBotRpc, async ({ botId }, { paseo }) => {
     const store = await getStore();
     const [bot, soul, memory] = await Promise.all([store.get(botId), store.readFile(botId, "soul"), store.readFile(botId, "memory")]);
     try {
@@ -89,20 +146,20 @@ export function registerRpcs(server: PluginServerContext, getStore: () => Promis
     }
   });
 
-  server.handle(saveBotRpc, async (input, { paseo }) => {
+  handle(saveBotRpc, async (input, { paseo }) => {
     await validateBot(paseo, input);
     return { bot: await (await getStore()).save(input) };
   });
 
-  server.handle(saveFileRpc, async ({ botId, file, text, revision }) => ({ revision: await (await getStore()).saveFile(botId, file, text, revision) }));
+  handle(saveFileRpc, async ({ botId, file, text, revision }) => ({ revision: await (await getStore()).saveFile(botId, file, text, revision) }));
 
-  server.handle(removeBotRpc, async ({ botId }) => ({ trashedTo: await (await getStore()).remove(botId) }));
+  handle(removeBotRpc, async ({ botId }) => ({ trashedTo: await (await getStore()).remove(botId) }));
 
-  server.handle(listProvidersRpc, async (_input, { paseo }) => ({ providers: await readyProviders(paseo) }));
+  handle(listProvidersRpc, async (_input, { paseo }) => ({ providers: await readyProviders(paseo) }));
 
-  server.handle(startChatRpc, async ({ botId, prompt }, { paseo }) => {
+  handle(startChatRpc, async ({ botId, prompt }, { paseo }) => {
     const bot = await (await getStore()).get(botId);
-    if (!bot.enabled) throw new Error(`Bot ${bot.name} is turned off. Turn it on to start a chat.`);
+    if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start a chat.`);
     const agent = await paseo.agents.create({
       config: { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) },
       cwd: bot.cwd,
@@ -112,18 +169,16 @@ export function registerRpcs(server: PluginServerContext, getStore: () => Promis
     return { agentId: agent.id, workspaceId: agent.workspaceId };
   });
 
-  server.handle(respondPermissionRpc, async ({ agentId, ...input }, { paseo }) => {
+  handle(respondPermissionRpc, async ({ agentId, ...input }, { paseo }) => {
     await respondToRequest(paseo.agents.ref(agentId), input);
     console.log(`botwise: answered ${input.requestId} on ${agentId} (${input.behavior})`);
-    void afterAnswer(paseo);
+    void services.afterAnswer(paseo);
     return { ok: true as const };
   });
 
-  server.handle(fileHistoryRpc, async ({ botId, file }) => ({ versions: await (await getStore()).history(botId, file) }));
+  handle(fileHistoryRpc, async ({ botId, file }) => ({ versions: await (await getStore()).history(botId, file) }));
 
-  server.handle(fileVersionRpc, async ({ botId, file, id }) => ({ text: await (await getStore()).version(botId, file, id) }));
+  handle(fileVersionRpc, async ({ botId, file, id }) => ({ text: await (await getStore()).version(botId, file, id) }));
 
-  server.handle(templatesRpc, async () => ({ templates: [...TEMPLATES] }));
-
-  server.handle(hubTriggerRpc, async ({ botId, source }) => hubTrigger(await (await getStore()).get(botId), source));
+  handle(hubTriggerRpc, async ({ botId, source }) => hubTrigger(await (await getStore()).get(botId), source));
 }

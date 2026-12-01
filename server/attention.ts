@@ -1,20 +1,26 @@
-import type { Bot, BotAttention, Conversation } from "../shared/bots";
+import { type Bot, type BotAttention, type Conversation, DEFAULT_AVATAR_COLOR } from "../shared/bots";
 
-type BotFields = Pick<Bot, "id" | "name" | "enabled">;
+type BotFields = Pick<Bot, "id" | "name" | "enabled"> & Partial<Pick<Bot, "avatar">>;
+// Per bot: how many items need the owner and when the newest of them last changed.
+export type ItemNeeds = ReadonlyMap<string, { count: number; latest: string }>;
 
-export function attentionFromConversations(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[]): BotAttention[] {
+export function attentionFromConversations(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], items: ItemNeeds = new Map()): BotAttention[] {
   const rows = bots
     .filter((bot) => bot.enabled)
     .map((bot) => {
       const open = (byBot.get(bot.id) ?? []).filter((conversation) => !conversation.archived);
       const waiting = open.filter((conversation) => conversation.needsYou);
+      const asked = items.get(bot.id);
+      const newestChat = waiting.reduce((latest, conversation) => (conversation.updatedAt > latest ? conversation.updatedAt : latest), "");
       return {
         botId: bot.id,
         name: bot.name,
         permission: waiting.filter((conversation) => conversation.needsYou === "permission").length,
         error: waiting.filter((conversation) => conversation.needsYou === "error").length,
         open: open.length,
-        newest: waiting.reduce((latest, conversation) => (conversation.updatedAt > latest ? conversation.updatedAt : latest), ""),
+        items: asked?.count ?? 0,
+        avatar: bot.avatar ?? { mascot: "B1" as const, color: DEFAULT_AVATAR_COLOR },
+        newest: asked && asked.count > 0 && asked.latest > newestChat ? asked.latest : newestChat,
       };
     });
   const waiting = rows.filter((row) => row.newest !== "").sort((a, b) => b.newest.localeCompare(a.newest));

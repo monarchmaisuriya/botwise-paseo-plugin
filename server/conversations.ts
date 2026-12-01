@@ -3,6 +3,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 type PaseoApi = PluginHandlerContext["paseo"];
 import { type Conversation, MAX_DETAIL_CHARS, MAX_REQUESTS_SHOWN, type PermissionSummary } from "../shared/bots";
 import { binding, boundBotId } from "./hooks";
+import { isOwnBookkeeping } from "./tools";
 
 type AgentList = PaseoApi["agents"]["list"];
 type ListResult = Awaited<ReturnType<AgentList>>;
@@ -35,6 +36,8 @@ function shownText(request: Request): string | null {
 // mode switches need the chat. The respond RPC applies the same rule, so a client cannot widen it.
 export function isAnswerable(request: Request): boolean {
   if (request.kind !== "tool") return false;
+  // The bot's own bookkeeping touches only its items and listings; nothing outside the bot to show.
+  if (isOwnBookkeeping(request.name ?? "")) return true;
   const what = shownText(request)?.trim();
   return what !== undefined && what.length > 0 && what.length <= MAX_DETAIL_CHARS;
 }
@@ -64,7 +67,7 @@ export function toConversation(agent: Agent): Conversation {
     needsYou,
     archived,
     updatedAt: agent.updatedAt,
-    source: binding(agent.metadata)?.source ?? "app",
+    source: binding(agent.metadata)?.source === "env" ? "env" : "app",
     requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest),
     lastError: needsYou === "error" ? clip(agent.lastError) : null,
   };

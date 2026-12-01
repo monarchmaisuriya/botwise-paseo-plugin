@@ -1,75 +1,192 @@
-import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { Icon, Loading } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
-import { Pressable, ScrollView, Text, View } from "react-native";
-import { templatesRpc } from "../shared/bots";
+import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
+import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { CATEGORY_LABELS, SKILL_LINES, TEMPLATE_CATEGORIES, TEMPLATES, type BotTemplate, type TemplateCategory } from "../shared/templates";
+import { BotAvatar } from "./avatar";
 import { BotForm } from "./bot-form";
-import { Button, errorText, type Styles, useStyles } from "./ui";
+import { Button, Chip, type Styles, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
-function useTemplates() {
-  const templates = useRpc(templatesRpc);
-  return useQuery({ queryKey: ["bots", "templates"], queryFn: () => templates({}), staleTime: Infinity });
+const avatarOf = (template: BotTemplate) => ({ mascot: template.mascot as never, color: "#b3dbf4" });
+
+// Orca's new-bot screen: a name, a picture, who it is, where it runs, Create. Templates are one tap away.
+export function NewBotScreen({ theme, layout, params, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
+  const styles = useStyles(theme, layout.compact);
+  const template = TEMPLATES.find((candidate) => candidate.id === params.template);
+  return (
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { maxWidth: 640 }]}>
+      <View style={{ gap: 6 }}>
+        <View style={styles.row}>
+          <Button kind="quiet" size="small" icon="ChevronLeft" label={template ? "Templates" : "Bots"} styles={styles} onPress={() => openScreen({ screenId: template ? "templates" : "bots" })} />
+        </View>
+        <Text accessibilityRole="header" style={styles.heading}>
+          {template ? `New bot from ${template.name}` : "New bot"}
+        </Text>
+        {template ? <Text style={styles.muted}>{template.firstChat}</Text> : null}
+      </View>
+      <BotForm key={template?.id ?? "scratch"} template={template} styles={styles} onCancel={() => openScreen({ screenId: "bots" })} onSaved={(bot) => openScreen({ screenId: "bot", params: { botId: bot.id } })} />
+      {!template ? (
+        <Pressable accessibilityRole="button" onPress={() => openScreen({ screenId: "templates" })} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+          <Icon name="LayoutTemplate" size={18} color={styles.colors.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.title}>Browse templates</Text>
+            <Text style={styles.small}>24 jobs to start from: pull request review, CI failures, standup notes and more.</Text>
+          </View>
+          <Icon name="ChevronRight" size={16} color={styles.colors.foregroundMuted} />
+        </Pressable>
+      ) : null}
+    </ScrollView>
+  );
 }
 
-// Starting points, each named for its job. Picking one fills the new-bot form; nothing is created until Create.
-export function TemplateList({ styles, onPick, selected }: { styles: Styles; onPick(id: string): void; selected?: string }) {
-  const templates = useTemplates();
-  const c = styles.colors;
-  if (templates.isPending) return <Text style={styles.muted}>Loading templates...</Text>;
-  if (templates.error) return <Text style={styles.danger}>Could not load templates: {errorText(templates.error)}</Text>;
-  const options = [{ id: "", name: "Blank", purpose: "Write the name, purpose and instructions yourself" }, ...templates.data.templates];
+function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; styles: Styles; onUse(): void }) {
   return (
-    <View accessibilityRole="radiogroup" style={styles.list}>
-      {options.map((template) => {
-        const on = selected !== undefined && selected === template.id;
-        return (
-          <Pressable key={template.id || "blank"} accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={`${template.name}. ${template.purpose}`} onPress={() => onPick(template.id)} style={(state) => ({ opacity: state.pressed ? 0.7 : 1 })}>
-            <View style={[styles.listRow, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
-              <Icon name={template.id ? "Sparkles" : "Plus"} size={16} color={on ? c.accent : c.foregroundMuted} />
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={[styles.title, on && { color: c.accent }]}>{template.name}</Text>
-                <Text style={styles.muted} numberOfLines={2}>
-                  {template.purpose}
-                </Text>
-              </View>
-              {on ? <Icon name="Check" size={16} color={c.accent} /> : null}
-            </View>
-          </Pressable>
-        );
-      })}
+    <View style={{ gap: 16 }}>
+      <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
+        <BotAvatar avatar={avatarOf(template)} size={56} styles={styles} />
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.heading}>{template.name}</Text>
+          <Text style={styles.small}>Official Orca template · {CATEGORY_LABELS[template.category]}</Text>
+        </View>
+      </View>
+      <Text style={styles.body}>{template.line}</Text>
+      <View style={styles.fields}>
+        {[
+          ["Watches", template.watches],
+          ["Does", template.does],
+          ["Reports", template.reports],
+        ].map(([label, value]) => (
+          <View key={label} style={styles.fieldRow}>
+            <Text style={styles.fieldLabel}>{label}</Text>
+            <Text style={[styles.body, { flex: 1 }]}>{value}</Text>
+          </View>
+        ))}
+      </View>
+      <View style={{ gap: 6 }}>
+        <Text style={styles.groupTitle}>What it does first</Text>
+        <Text style={styles.body}>{template.firstChat}</Text>
+      </View>
+      {template.example.length ? (
+        <View style={{ gap: 6 }}>
+          <Text style={styles.groupTitle}>Example</Text>
+          <View style={styles.code}>
+            {template.example.map((line) => (
+              <Text key={line} style={[styles.body, { fontSize: 13 }]}>
+                {line}
+              </Text>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      <View style={{ gap: 6 }}>
+        <Text style={styles.groupTitle}>Comes with</Text>
+        {template.schedules.map((schedule) => (
+          <View key={schedule.id} style={[styles.row, { flexWrap: "nowrap" }]}>
+            <Icon name="CalendarClock" size={14} color={styles.colors.foregroundMuted} />
+            <Text style={[styles.body, { flex: 1 }]}>
+              {schedule.what}: {schedule.when}
+            </Text>
+            <Text style={styles.small}>Off</Text>
+          </View>
+        ))}
+        {template.events.map((event) => (
+          <View key={event.id} style={[styles.row, { flexWrap: "nowrap" }]}>
+            <Icon name="Zap" size={14} color={styles.colors.foregroundMuted} />
+            <Text style={[styles.body, { flex: 1 }]}>{event.name}</Text>
+            <Text style={styles.small}>Set up in Connectors</Text>
+          </View>
+        ))}
+        {template.skills.map((skill) => (
+          <View key={skill} style={[styles.row, { flexWrap: "nowrap" }]}>
+            <Icon name="BookOpen" size={14} color={styles.colors.foregroundMuted} />
+            <Text style={[styles.body, { flex: 1 }]}>
+              {skill}: <Text style={styles.muted}>{SKILL_LINES[skill]}</Text>
+            </Text>
+          </View>
+        ))}
+        {template.schedules.length + template.events.length + template.skills.length === 0 ? <Text style={styles.muted}>Its purpose. Set up schedules in its first chat.</Text> : null}
+        {template.connectors.length ? <Text style={styles.small}>Works best with: {template.connectors.join(", ")}.</Text> : null}
+      </View>
+      <View style={styles.row}>
+        <Button kind="primary" label="Use template" styles={styles} onPress={onUse} />
+      </View>
     </View>
   );
 }
 
-export function NewBotScreen({ theme, layout, params, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
+// Orca's template browser: categories, search, a list, and the chosen template's details.
+export function TemplatesScreen({ theme, layout, params, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
   const styles = useStyles(theme, layout.compact);
-  const templates = useTemplates();
-  const templateId = params.template ?? "";
-  const pick = (id: string) => openScreen({ screenId: "new-bot", params: id ? { template: id } : {} });
-  if (templates.isPending) return <Loading />;
-  const template = templates.data?.templates.find((candidate) => candidate.id === templateId);
+  const [category, setCategory] = useState<TemplateCategory | "all">("all");
+  const [query, setQuery] = useState("");
+  const selected = TEMPLATES.find((candidate) => candidate.id === params.template) ?? null;
+  const q = query.trim().toLowerCase();
+  const list = TEMPLATES.filter((template) => (category === "all" || template.category === category) && (!q || `${template.name} ${template.line} ${template.does}`.toLowerCase().includes(q)));
+  const pick = (template: BotTemplate) => openScreen({ screenId: "templates", params: { template: template.id } });
+  const use = (template: BotTemplate) => openScreen({ screenId: "new-bot", params: { template: template.id } });
+  const wide = !layout.compact;
+  const c = styles.colors;
+
+  const listView = (
+    <View style={{ gap: 12, flex: wide ? 1 : undefined, minWidth: 0 }}>
+      <TextInput accessibilityLabel="Search templates" style={styles.input} value={query} onChangeText={setQuery} placeholder="Search templates" autoCorrect={false} />
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="radiogroup" contentContainerStyle={{ gap: 6 }}>
+        <Chip label="All" on={category === "all"} styles={styles} onPress={() => setCategory("all")} />
+        {TEMPLATE_CATEGORIES.map((id) => (
+          <Chip key={id} label={CATEGORY_LABELS[id]} on={category === id} styles={styles} onPress={() => setCategory(id)} />
+        ))}
+      </ScrollView>
+      <View>
+        {list.map((template) => {
+          const on = selected?.id === template.id;
+          return (
+            <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} accessibilityState={{ selected: on }} onPress={() => (wide ? pick(template) : pick(template))} style={(state) => [styles.itemRow, { minHeight: 56 }, on ? { backgroundColor: c.surface2 } : (state as { hovered?: boolean }).hovered ? { backgroundColor: c.surface1 } : null]}>
+              <BotAvatar avatar={avatarOf(template)} size={36} styles={styles} />
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={styles.title} numberOfLines={1}>
+                  {template.name}
+                </Text>
+                <Text style={styles.small} numberOfLines={2}>
+                  {template.line}
+                </Text>
+              </View>
+              {template.schedules.length ? <Icon name="CalendarClock" size={13} color={c.foregroundMuted} /> : null}
+            </Pressable>
+          );
+        })}
+        {list.length === 0 ? (
+          <View style={{ gap: 10, paddingVertical: 16 }}>
+            <Text style={styles.muted}>No templates match "{query}".</Text>
+            <Button kind="secondary" label={`Blank bot for "${query}"`} styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
+          </View>
+        ) : null}
+      </View>
+    </View>
+  );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <View style={styles.stack}>
+    <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { maxWidth: 1080 }]}>
+      <View style={{ gap: 6 }}>
         <View style={styles.row}>
-          <Button kind="quiet" icon="ChevronLeft" label="Bots" styles={styles} onPress={() => openScreen({ screenId: "bots" })} />
+          <Button kind="quiet" size="small" icon="ChevronLeft" label={selected && !wide ? "All templates" : "New bot"} styles={styles} onPress={() => (selected && !wide ? openScreen({ screenId: "templates" }) : openScreen({ screenId: "new-bot" }))} />
         </View>
         <Text accessibilityRole="header" style={styles.heading}>
-          New bot
+          Bot templates
         </Text>
-        <Text style={styles.muted}>Start from a template or a blank bot. You can change everything later.</Text>
+        <Text style={styles.muted}>Each reports first and acts once you say so. Its schedules start turned off.</Text>
       </View>
-      <TemplateList styles={styles} onPick={pick} selected={templateId} />
-      <BotForm
-        key={templateId || "blank"}
-        styles={styles}
-        initial={template ? { name: template.name, purpose: template.purpose, soul: template.soul } : undefined}
-        onCancel={() => openScreen({ screenId: "bots" })}
-        onSaved={(bot) => openScreen({ screenId: "bot", params: { botId: bot.id } })}
-      />
+      {wide ? (
+        <View style={{ flexDirection: "row", gap: 28, alignItems: "flex-start" }}>
+          {listView}
+          <View style={{ flex: 1.2, minWidth: 0 }}>{selected ? <TemplateDetail template={selected} styles={styles} onUse={() => use(selected)} /> : <View style={styles.emptyState}><Text style={styles.muted}>Pick a template to see what it does.</Text></View>}</View>
+        </View>
+      ) : selected ? (
+        <TemplateDetail template={selected} styles={styles} onUse={() => use(selected)} />
+      ) : (
+        listView
+      )}
     </ScrollView>
   );
 }

@@ -1,8 +1,10 @@
-import { type PluginSidebarItemProps, useSubscription } from "@getpaseo/plugin/client";
+import { type PluginSidebarItemProps, useRpc, useSubscription } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { attentionSubscription, type BotAttention, needingYou, sidebarState } from "../shared/bots";
+import { attentionSubscription, type BotAttention, schedulerPingRpc, needingYou, needs, sidebarState } from "../shared/bots";
+import { BotAvatar } from "./avatar";
+import { useStyles } from "./ui";
 import { useSidebarMode } from "./sidebar-settings";
 
 const SHOWN = 5;
@@ -15,10 +17,10 @@ let foldedOnThisDevice = false;
 const BLOCK = { dataSet: { morphiseNavBlock: "" } } as object;
 
 export function attentionSummary(bot: BotAttention): string {
-  const count = bot.permission + bot.error;
-  if (count === 0) return bot.open === 0 ? "No conversations" : `${bot.open} conversation${bot.open === 1 ? "" : "s"}`;
-  const reasons = [bot.permission ? "Waiting for approval" : null, bot.error ? "Stopped with an error" : null].filter(Boolean).join(" · ");
-  return `${count} need${count === 1 ? "s" : ""} you · ${reasons}`;
+  const count = needs(bot);
+  if (count === 0) return bot.open === 0 ? "Idle" : `${bot.open} chat${bot.open === 1 ? "" : "s"}`;
+  const reasons = [bot.items ? (bot.items === 1 ? "A decision" : `${bot.items} decisions`) : null, bot.permission ? "Waiting for approval" : null, bot.error ? "Stopped with an error" : null].filter(Boolean).join(" · ");
+  return `${count} needs you · ${reasons}`;
 }
 
 // The owner's bots in the sidebar, drawn the way Morphise draws due reminders: a heading with a count and fold
@@ -28,11 +30,18 @@ export function attentionSummary(bot: BotAttention): string {
 export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemProps) {
   const [bots, setBots] = useState<BotAttention[] | null>(null);
   useSubscription(attentionSubscription, {}, (event) => setBots(event.bots));
+  // The subscription itself hands the daemon connection to Botwise's scheduler; this ping covers a sidebar
+  // that mounts while the subscription is still connecting.
+  const ping = useRpc(schedulerPingRpc);
+  useEffect(() => {
+    void ping({}).catch(() => undefined);
+  }, [ping]);
   const { mode } = useSidebarMode();
   const [folded, setFolded] = useState(foldedOnThisDevice);
   const [showAll, setShowAll] = useState(false);
 
   const c = theme.colors;
+  const avatarStyles = useStyles(theme, layout.compact);
   const rowHeight = layout.compact ? 48 : 40;
   const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
   const openBots = () => openScreen({ screenId: "bots" });
@@ -44,7 +53,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
       {children}
     </View>
   );
-  const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void) => (
+  const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void, avatar?: BotAttention["avatar"]) => (
     <Pressable
       key={key}
       accessibilityRole="button"
@@ -52,9 +61,15 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
       onPress={onPress}
       style={(pressState) => ({ flexDirection: "row", alignItems: "flex-start", gap: 8, minHeight: rowHeight, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : "transparent" })}
     >
-      <View style={{ height: 20, justifyContent: "center" }}>
-        <Icon name="Bot" size={14} color={tone === "warning" ? c.statusWarning : c.foregroundMuted} />
-      </View>
+      {avatar ? (
+        <View style={{ paddingTop: 2 }}>
+          <BotAvatar avatar={avatar} size={28} dot={tone === "warning" ? "needs" : null} styles={avatarStyles} />
+        </View>
+      ) : (
+        <View style={{ height: 20, justifyContent: "center" }}>
+          <Icon name="Bot" size={14} color={tone === "warning" ? c.statusWarning : c.foregroundMuted} />
+        </View>
+      )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text style={{ color: c.foreground, fontSize: 14, lineHeight: 20 }} numberOfLines={1}>
           {title}
@@ -114,8 +129,8 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
       {folded
         ? null
         : shown.map((bot) => {
-            const needs = bot.permission + bot.error > 0;
-            return row(bot.botId, bot.name, attentionSummary(bot), needs ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }));
+            const waiting = needs(bot) > 0;
+            return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar);
           })}
       {!folded && listed.length > SHOWN ? (
         <Pressable accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8 }}>

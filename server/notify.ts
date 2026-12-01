@@ -21,3 +21,12 @@ export async function notifyIfBackground(notifications: PluginNotifications, age
     .catch((error: unknown) => ({ status: `failed: ${error instanceof Error ? error.message : String(error)}` }));
   log(`botwise: notified ${agent.id} ${reason} -> ${result.status}`);
 }
+
+// A notification about a bot's own work (an item that needs the owner, a finished item, a run that failed),
+// opening the bot. Paseo knows nothing of items, so these come only from Botwise.
+export async function notifyItem(notifications: PluginNotifications, bot: { id: string; name: string }, title: string, body: string, key: string, log: (line: string) => void): Promise<void> {
+  const result = await notifications
+    .send({ title: `${bot.name}: ${title}`.slice(0, 160), body: body.slice(0, 500), key: `${bot.id}:${key}`.slice(0, 128), open: { type: "screen", screenId: "bot", params: { botId: bot.id } } })
+    .catch((error: unknown) => ({ status: `failed: ${error instanceof Error ? error.message : String(error)}` }));
+  log(`botwise: notified ${bot.id} ${key} -> ${result.status}`);
+}

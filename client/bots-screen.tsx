@@ -3,69 +3,59 @@ import { Icon, Loading } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { type BotSummary, listBotsRpc, MAX_SCANNED_AGENTS } from "../shared/bots";
+import { TEMPLATES } from "../shared/templates";
+import { BotAvatar } from "./avatar";
 import { needsYouItems, NeedsYouCard, useLiveBots } from "./needs-you";
-import { TemplateList } from "./new-bot-screen";
-import { Button, errorText, Section, type Styles, useStyles } from "./ui";
+import { Button, errorText, relativeTime, type Styles, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
 export function botStatusLine(summary: BotSummary): string {
-  if (!summary.bot.enabled) return "Off";
+  if (!summary.bot.enabled) return "Paused";
   const open = summary.conversations.filter((conversation) => !conversation.archived);
   const needs = open.filter((conversation) => conversation.needsYou).length;
   const working = open.filter((conversation) => conversation.status === "running" && !conversation.needsYou).length;
-  const parts = [needs ? `${needs} need${needs === 1 ? "s" : ""} you` : null, working ? `${working} working` : null, `${open.length} chat${open.length === 1 ? "" : "s"}`];
-  return parts.filter(Boolean).join(" · ");
+  const parts = [needs ? `${needs} needs you` : null, working ? `${working} working` : null];
+  return parts.filter(Boolean).join(" · ") || summary.bot.purpose || "Idle";
 }
 
 function BotRow({ summary, styles, onPress }: { summary: BotSummary; styles: Styles; onPress(): void }) {
   const { bot } = summary;
   const c = styles.colors;
-  const needs = summary.conversations.some((conversation) => !conversation.archived && conversation.needsYou);
+  const open = summary.conversations.filter((conversation) => !conversation.archived);
+  const needs = open.some((conversation) => conversation.needsYou);
+  const working = open.some((conversation) => conversation.status === "running");
+  const latest = summary.conversations[0]?.updatedAt;
   const status = botStatusLine(summary);
-  const folder = bot.cwd.split("/").filter(Boolean).pop() ?? bot.cwd;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${bot.name}. ${status}`} onPress={onPress} style={(state) => ({ opacity: state.pressed ? 0.7 : 1 })}>
-      <View style={[styles.listRow, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
-        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-          <Icon name="Bot" size={16} color={bot.enabled ? c.foreground : c.foregroundMuted} />
-        </View>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={styles.spread}>
-            <Text style={[styles.title, { flexShrink: 1 }, !bot.enabled && { color: c.foregroundMuted }]} numberOfLines={1}>
-              {bot.name}
-            </Text>
-            <Text style={[styles.small, needs && { color: c.statusWarning, fontWeight: "600" }]} numberOfLines={1}>
-              {status}
-            </Text>
-          </View>
-          {bot.purpose ? (
-            <Text style={styles.muted} numberOfLines={1}>
-              {bot.purpose}
-            </Text>
-          ) : null}
-          <Text style={styles.small} numberOfLines={1}>
-            {bot.provider} · {bot.model} · {folder}
-          </Text>
-        </View>
-        <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${bot.name}. ${status}`} onPress={onPress} style={(state) => [styles.itemRow, { minHeight: 60, gap: 12 }, (state as { hovered?: boolean }).hovered || state.pressed ? { backgroundColor: c.surface1 } : null]}>
+      <BotAvatar avatar={bot.avatar} size={40} dot={needs ? "needs" : working ? "working" : null} styles={styles} />
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <Text style={[styles.title, !bot.enabled && { color: c.foregroundMuted }]} numberOfLines={1}>
+          {bot.name}
+        </Text>
+        <Text style={[styles.small, needs ? { color: c.statusWarning } : null]} numberOfLines={1}>
+          {status}
+        </Text>
       </View>
+      {latest ? <Text style={styles.small}>{relativeTime(latest)}</Text> : null}
+      <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />
     </Pressable>
   );
 }
 
-// Home: what needs the owner across every bot first, then the bots themselves.
+// Bots: what needs you across every bot first (approvals you can answer here), then your bots.
 export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
   const styles = useStyles(theme, layout.compact);
   const listBots = useRpc(listBotsRpc);
   useLiveBots();
   const bots = useQuery({ queryKey: ["bots", "list"], queryFn: () => listBots({}), refetchInterval: 15_000 });
   const openBot = (botId: string) => openScreen({ screenId: "bot", params: { botId } });
-  const newBot = (template?: string) => openScreen({ screenId: "new-bot", params: template ? { template } : {} });
 
   if (bots.isPending) return <Loading />;
   const summaries = bots.data?.bots ?? [];
   const items = needsYouItems(summaries.map((summary) => ({ botId: summary.bot.id, botName: summary.bot.name, conversations: summary.conversations })));
+  const c = styles.colors;
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -73,45 +63,72 @@ export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScre
         <Text accessibilityRole="header" style={styles.heading}>
           Bots
         </Text>
-        {summaries.length > 0 ? <Button kind="primary" icon="Plus" label="New bot" styles={styles} onPress={() => newBot()} /> : null}
+        {summaries.length > 0 ? (
+          <View style={styles.row}>
+            <Button kind="quiet" icon="LayoutTemplate" label="Templates" styles={styles} onPress={() => openScreen({ screenId: "templates" })} />
+            <Button kind="primary" icon="Plus" label="New bot" styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
+          </View>
+        ) : null}
       </View>
 
       {bots.error ? (
-        <View style={styles.panel}>
-          <Text style={styles.danger}>Could not load bots: {errorText(bots.error)}</Text>
-          <View style={styles.row}>
-            <Button label="Try again" styles={styles} onPress={() => void bots.refetch()} />
-          </View>
+        <View style={styles.banner}>
+          <Text style={styles.danger}>Couldn't load bots: {errorText(bots.error)}</Text>
+          <Button kind="secondary" label="Try again" styles={styles} onPress={() => void bots.refetch()} />
         </View>
       ) : null}
 
       {bots.data && summaries.length === 0 ? (
-        <View style={styles.stack}>
-          <Text style={styles.body}>A bot is a named job with its own instructions and memory. Every chat you start from it is a normal Paseo agent that already knows the job, and Botwise gathers what its chats need from you here.</Text>
-          <Section title="Start from a template" styles={styles}>
-            <TemplateList styles={styles} onPick={(id) => newBot(id)} />
-          </Section>
+        <View style={{ gap: 24 }}>
+          <View style={[styles.emptyState, { borderStyle: "solid", backgroundColor: c.surface1 }]}>
+            <BotAvatar avatar={{ mascot: "B1", color: "#b3dbf4" }} size={64} styles={styles} />
+            <Text style={styles.section}>Your AI teammate</Text>
+            <Text style={[styles.muted, { textAlign: "center", maxWidth: 460 }]}>
+              A bot takes jobs from its chat, Hub triggers or a schedule, works on this computer with your own agent, and waits for you here when it needs a decision.
+            </Text>
+            <View style={styles.row}>
+              <Button kind="primary" icon="Plus" label="New bot" styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
+              <Button kind="secondary" icon="LayoutTemplate" label="Templates" styles={styles} onPress={() => openScreen({ screenId: "templates" })} />
+            </View>
+          </View>
+          <View style={{ gap: 8 }}>
+            <Text style={styles.groupTitle}>Start with one job</Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
+              {TEMPLATES.filter((template) => ["bug-investigation", "pr-review", "ci-failures", "meeting-prep"].includes(template.id)).map((template) => (
+                <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} onPress={() => openScreen({ screenId: "templates", params: { template: template.id } })} style={[styles.card, { flexBasis: layout.compact ? "100%" : "47%", flexGrow: 1, flexDirection: "row", gap: 12, alignItems: "center" }]}>
+                  <BotAvatar avatar={{ mascot: template.mascot as never, color: "#b3dbf4" }} size={40} styles={styles} />
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.title}>{template.name}</Text>
+                    <Text style={styles.small} numberOfLines={2}>
+                      {template.line}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          </View>
         </View>
       ) : null}
 
       {items.length > 0 ? (
-        <Section title="Needs you" count={items.length} styles={styles} live>
+        <View style={{ gap: 10 }}>
+          <Text style={styles.groupTitle} accessibilityLiveRegion="polite">
+            Needs you · {items.length}
+          </Text>
           {items.map((item) => (
             <NeedsYouCard key={item.conversation.agentId} item={item} styles={styles} navigation={navigation} showBot />
           ))}
-        </Section>
+        </View>
       ) : null}
 
       {summaries.length > 0 ? (
-        <Section title="Your bots" count={summaries.length} styles={styles}>
-          {items.length === 0 ? <Text style={styles.muted}>Nothing needs you right now.</Text> : null}
-          <View style={styles.list}>
-            {summaries.map((summary) => (
-              <BotRow key={summary.bot.id} summary={summary} styles={styles} onPress={() => openBot(summary.bot.id)} />
-            ))}
-          </View>
+        <View style={{ gap: 4 }}>
+          <Text style={styles.groupTitle}>Your bots · {summaries.length}</Text>
+          {summaries.map((summary) => (
+            <BotRow key={summary.bot.id} summary={summary} styles={styles} onPress={() => openBot(summary.bot.id)} />
+          ))}
           {bots.data?.scanTruncated ? <Text style={styles.small}>Counts cover the newest {MAX_SCANNED_AGENTS.toLocaleString()} agents.</Text> : null}
-        </Section>
+        </View>
       ) : null}
     </ScrollView>
   );

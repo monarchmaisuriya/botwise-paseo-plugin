@@ -47,6 +47,32 @@ export function useStyles(theme: Theme, compact: boolean) {
       badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: c.border },
       badgeText: { color: c.foregroundMuted, fontSize: 12 },
       label: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" as const },
+      groupTitle: { color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" as const },
+      number: { color: c.foregroundMuted, fontWeight: "400" as const },
+      link: { color: c.accent, fontSize: 13, lineHeight: 18 },
+      itemRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: compact ? 48 : 40, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8 },
+      moreRow: { minHeight: 32, justifyContent: "center" as const, paddingLeft: 30 },
+      banner: { borderRadius: 10, padding: 12, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border },
+      emptyState: { alignItems: "center" as const, gap: 10, paddingVertical: 36, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderStyle: "dashed" as const, borderColor: c.border },
+      optionButton: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center" as const, backgroundColor: c.surface1, gap: 2 },
+      recommended: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: c.accent },
+      recommendedText: { color: c.accentForeground, fontSize: 11, fontWeight: "600" as const },
+      statusPill: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 10, minHeight: 30 },
+      fields: { gap: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border, paddingVertical: 10 },
+      fieldRow: { flexDirection: "row" as const, gap: 12, alignItems: "flex-start" as const },
+      fieldLabel: { color: c.foregroundMuted, fontSize: 13, lineHeight: 20, width: 96 },
+      chipLink: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 8, minHeight: 26, maxWidth: 260 },
+      markdown: { borderRadius: 8 },
+      activityRow: { flexDirection: "row" as const, gap: 10, paddingVertical: 6 },
+      activityDot: { width: 6, height: 6, borderRadius: 999, backgroundColor: c.border, marginTop: 7 },
+      tabBar: { flexDirection: "row" as const, gap: 4, borderBottomWidth: 1, borderColor: c.border },
+      tab: { paddingHorizontal: 12, minHeight: 38, justifyContent: "center" as const, borderBottomWidth: 2, borderColor: "transparent", flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
+      tabOn: { borderColor: c.accent },
+      tabText: { color: c.foregroundMuted, fontSize: 14 },
+      tabTextOn: { color: c.foreground, fontSize: 14, fontWeight: "600" as const },
+      countBadge: { minWidth: 18, height: 18, borderRadius: 999, paddingHorizontal: 5, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: c.statusWarning },
+      countBadgeText: { color: c.surface0, fontSize: 11, fontWeight: "700" as const },
+      card: { borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 14, gap: 8, backgroundColor: c.surface1 },
     };
   }, [theme, compact]);
 }
@@ -64,7 +90,7 @@ function hovered(state: object): boolean {
   return Boolean((state as { hovered?: boolean }).hovered);
 }
 
-export function Button({ label, onPress, styles, kind = "secondary", disabled = false, hint, icon }: { label: string; onPress(): void; styles: Styles; kind?: ButtonKind; disabled?: boolean; hint?: string; icon?: string }) {
+export function Button({ label, onPress, styles, kind = "secondary", disabled = false, hint, icon, size = "normal" }: { label: string; onPress(): void; styles: Styles; kind?: ButtonKind; disabled?: boolean; hint?: string; icon?: string; size?: "normal" | "small" }) {
   const look = BUTTON[kind];
   const textStyle = styles[look.text];
   return (
@@ -75,11 +101,11 @@ export function Button({ label, onPress, styles, kind = "secondary", disabled = 
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={(state) => [styles[look.box], hovered(state) && !disabled ? { opacity: 0.85 } : null, state.pressed ? { opacity: 0.7 } : null, disabled && styles.disabled]}
+      style={(state) => [styles[look.box], size === "small" ? { minHeight: 30, paddingHorizontal: kind === "quiet" ? 6 : 10 } : null, hovered(state) && !disabled ? { opacity: 0.85 } : null, state.pressed ? { opacity: 0.7 } : null, disabled && styles.disabled]}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        {icon ? <Icon name={icon} size={14} color={textStyle.color} /> : null}
-        <Text style={textStyle}>{label}</Text>
+        {icon ? <Icon name={icon} size={size === "small" ? 13 : 14} color={textStyle.color} /> : null}
+        <Text style={[textStyle, size === "small" ? { fontSize: 13 } : null]}>{label}</Text>
       </View>
     </Pressable>
   );
@@ -137,13 +163,24 @@ export function Section({ title, count, action, styles, children, live }: { titl
   );
 }
 
-// Tabs are chips in a scrolling row, so five fit on a phone. The selected tab lives in the screen URL.
+// Underlined tabs in a scrolling row (Orca's Home / Chats / Connectors / Settings). The selected tab lives in the
+// screen URL.
 export function Tabs<Id extends string>({ tabs, value, onChange, styles }: { tabs: ReadonlyArray<{ id: Id; label: string; count?: number }>; value: Id; onChange(id: Id): void; styles: Styles }) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
-      {tabs.map((tab) => (
-        <Chip key={tab.id} role="tab" label={tab.count ? `${tab.label} ${tab.count}` : tab.label} on={tab.id === value} styles={styles} onPress={() => onChange(tab.id)} />
-      ))}
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0 }} contentContainerStyle={styles.tabBar}>
+      {tabs.map((tab) => {
+        const on = tab.id === value;
+        return (
+          <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onPress={() => onChange(tab.id)} style={[styles.tab, on && styles.tabOn]}>
+            <Text style={on ? styles.tabTextOn : styles.tabText}>{tab.label}</Text>
+            {tab.count ? (
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>{tab.count}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+        );
+      })}
     </ScrollView>
   );
 }

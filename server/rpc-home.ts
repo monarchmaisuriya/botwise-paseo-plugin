@@ -1,0 +1,224 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
+import {
+  automationActionRpc,
+  automationSaveRpc,
+  type AutomationView,
+  BOT_METADATA_KEY,
+  type Bot,
+  createFromTemplateRpc,
+  homeChatRpc,
+  homeRpc,
+  itemAnswerRpc,
+  itemShowRpc,
+  itemStatusRpc,
+  lookNowRpc,
+  MAX_SCANNED_AGENTS,
+  memoryEditRpc,
+  memoryHistoryRpc,
+  patchBotRpc,
+  schedulerPingRpc,
+  suggestionActionRpc,
+} from "../shared/bots";
+import { type Automation, isOpen } from "../shared/items";
+import { TEMPLATES } from "../shared/templates";
+import { backgroundSupported, lookAround } from "./background";
+import { collectConversations } from "./conversations";
+import { describeSchedule, nextRun, scheduleFromCron } from "./cron";
+import { ItemStore } from "./items";
+import { answerMessage } from "./prompt";
+import { type Services, withConnection } from "./rpc";
+import { nextLookAround, nextTidy } from "./scheduler";
+import { TEMPLATE_SKILLS } from "./template-skills";
+
+type PaseoApi = PluginHandlerContext["paseo"];
+
+export function automationView(automation: Automation, now = new Date()): AutomationView {
+  return { ...automation, next: automation.active ? (nextRun(automation.schedule, now)?.toISOString() ?? null) : null, when: describeSchedule(automation.schedule) };
+}
+
+function chatConfig(bot: Bot) {
+  return { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) };
+}
+
+// Sends Botwise's message (an answer, an automation's prompt) after the chat's running turn ends. A plugin's send
+// counts as the owner's, which would interrupt the turn; waiting keeps the bot's work whole.
+export async function sendWhenIdle(paseo: PaseoApi, agentId: string, text: string, timeoutMs = 10 * 60_000): Promise<void> {
+  const handle = paseo.agents.ref(agentId);
+  await handle.refresh();
+  if (handle.status === "running" || handle.status === "initializing") await handle.waitForFinish(timeoutMs);
+  await handle.send(text);
+}
+
+const homeChatLocks = new Map<string, Promise<string>>();
+
+// The bot's Home Chat: one agent per bot, reused until it is archived. Created on first use. Calls for the same
+// bot run one after another, so two callers never create two Home Chats. A paused bot's Home Chat can be
+// opened, but nothing is sent to it.
+export function ensureHomeChat(services: Services, paseo: PaseoApi, bot: Bot, prompt?: string): Promise<string> {
+  const previous = homeChatLocks.get(bot.id) ?? Promise.resolve("");
+  const next = previous.catch(() => "").then(() => openHomeChat(services, paseo, bot.id, prompt));
+  homeChatLocks.set(bot.id, next);
+  void next.finally(() => {
+    if (homeChatLocks.get(bot.id) === next) homeChatLocks.delete(bot.id);
+  }).catch(() => undefined);
+  return next;
+}
+
+async function openHomeChat(services: Services, paseo: PaseoApi, botId: string, prompt?: string): Promise<string> {
+  const { bots } = await services.getStores();
+  const bot = await bots.get(botId);
+  if (prompt?.trim() && !bot.enabled) throw new Error(`${bot.name} is paused. Resume it to send it work.`);
+  if (bot.homeChatId) {
+    const current = await paseo.agents.ref(bot.homeChatId).refresh().catch(() => null);
+    if (current && !current.agent.archivedAt) {
+      if (prompt?.trim()) await sendWhenIdle(paseo, bot.homeChatId, prompt.trim());
+      return bot.homeChatId;
+    }
+  }
+  if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start a chat.`);
+  const agent = await paseo.agents.create({
+    config: chatConfig(bot),
+    cwd: bot.cwd,
+    title: `${bot.name} · Home Chat`,
+    metadata: { [BOT_METADATA_KEY]: { botId: bot.id, home: true } },
+    ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
+  });
+  await bots.mark(bot.id, { homeChatId: agent.id });
+  return agent.id;
+}
+
+export function registerHomeRpcs(server: PluginServerContext, services: Services): void {
+  const handle = withConnection(server, services.connect);
+
+  handle(schedulerPingRpc, async () => ({ ok: true as const }));
+
+  handle(homeRpc, async ({ botId }, { paseo }) => {
+    const { bots, items, automations } = await services.getStores();
+    const bot = await bots.get(botId);
+    const [list, autos, suggestions] = await Promise.all([items.list(botId), automations.list(botId), automations.suggestions(botId)]);
+    let conversations: Awaited<ReturnType<typeof collectConversations>>["byBot"] extends Map<string, infer C> ? C : never = [];
+    let conversationsError: string | null = null;
+    try {
+      conversations = (await collectConversations((options) => paseo.agents.list(options), MAX_SCANNED_AGENTS)).byBot.get(botId) ?? [];
+    } catch (error) {
+      conversationsError = error instanceof Error ? error.message : String(error);
+    }
+    const now = new Date();
+    const supported = backgroundSupported(bot);
+    return {
+      bot,
+      items: list,
+      stale: [...ItemStore.stale(list, bot.itemsStaleDays)],
+      conversations,
+      conversationsError,
+      automations: autos.map((automation) => automationView(automation, now)),
+      suggestions,
+      upNext: {
+        lookAround: { supported, next: bot.enabled ? (nextLookAround(bot, now)?.toISOString() ?? null) : null, last: bot.lastLookAt, running: services.scheduler.isRunning(`look:${botId}`) },
+        tidyUp: { supported, next: bot.enabled ? (nextTidy(bot, now)?.toISOString() ?? null) : null, last: bot.lastTidyAt },
+      },
+    };
+  });
+
+  handle(patchBotRpc, async ({ botId, patch }) => ({ bot: await (await services.getStores()).bots.patch(botId, patch) }));
+
+  handle(itemShowRpc, async ({ botId, item }) => ({ item: await (await services.getStores()).items.get(botId, item) }));
+
+  handle(itemAnswerRpc, async ({ botId, item: number, questionId, answer }, { paseo }) => {
+    const { bots, items } = await services.getStores();
+    const before = await items.get(botId, number);
+    const question = questionId ? before.questions.find((candidate) => candidate.id === questionId) : null;
+    const item = await items.answer(botId, number, questionId, answer);
+    const bot = await bots.get(botId);
+    const chatId = item.chatId ?? bot.homeChatId;
+    const delivered = chatId ? await services.deliver(paseo, chatId, answerMessage(item.number, item.title, question?.text ?? null, answer.trim())) : false;
+    return { item, delivered };
+  });
+
+  handle(itemStatusRpc, async ({ botId, item, status, note }) => {
+    const { items } = await services.getStores();
+    const input = status === "waiting" ? { status, wait: note ?? "Set by you" } : status === "canceled" ? { status, reason: note ?? "Canceled by you" } : { status, comment: note };
+    return { item: await items.set(botId, item, input, "owner") };
+  });
+
+  handle(automationSaveRpc, async ({ botId, id, ...input }) => {
+    const { automations } = await services.getStores();
+    const automation = id ? await automations.update(botId, id, input) : await automations.create(botId, input);
+    return { automation: automationView(automation) };
+  });
+
+  handle(automationActionRpc, async ({ botId, id, action }, { paseo }) => {
+    const { bots, automations } = await services.getStores();
+    if (action === "delete") await automations.remove(botId, id);
+    else if (action === "pause" || action === "resume") await automations.update(botId, id, { active: action === "resume" });
+    else {
+      const automation = (await automations.list(botId)).find((candidate) => candidate.id === id);
+      if (!automation) throw new Error("That automation no longer exists.");
+      const bot = await bots.get(botId);
+      if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to run automations.`);
+      if (!services.runAutomationNow(paseo, bot, automation)) throw new Error(`${automation.name} is already running.`);
+    }
+    return { ok: true as const };
+  });
+
+  handle(suggestionActionRpc, async ({ botId, id, action }, { paseo }) => {
+    const { bots, automations } = await services.getStores();
+    const bot = await bots.get(botId);
+    if (action === "start" && !bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start this.`);
+    const suggestion = await automations.dismiss(botId, id);
+    if (!suggestion) throw new Error("That suggestion is gone.");
+    if (action === "dismiss") return { agentId: null };
+    return { agentId: await ensureHomeChat(services, paseo, bot, suggestion.ask) };
+  });
+
+  handle(lookNowRpc, async ({ botId }, { paseo }) => {
+    const { bots, automations, items } = await services.getStores();
+    const bot = await bots.get(botId);
+    if (!bot.enabled) throw new Error(`${bot.name} is paused.`);
+    const open = (await items.list(botId)).filter((item) => isOpen(item.status));
+    if (!backgroundSupported(bot)) throw new Error(`Look around needs Claude Code; ${bot.name} runs on ${bot.provider}.`);
+    if (services.scheduler.backgroundBusy()) throw new Error("Two bots are already running in the background. Try again in a few minutes.");
+    if (!services.scheduler.start(`look:${botId}`, () => lookAround(paseo, bots, automations, bot, new Date(), open))) throw new Error(`${bot.name} is already looking around.`);
+    return { ok: true as const };
+  });
+
+  handle(memoryHistoryRpc, async ({ botId }) => ({ rows: (await (await services.getStores()).bots.memoryHistory(botId)).map(({ before: _before, ...row }) => row) }));
+
+  handle(memoryEditRpc, async (input) => {
+    const { bots } = await services.getStores();
+    if (input.action === "add") await bots.appendMemory(input.botId, input.fact, new Date(), "you");
+    else if (input.action === "forget") {
+      const removed = await bots.forgetMemory(input.botId, input.fact, { by: "owner", source: null });
+      if (removed === 0) throw new Error("No line in memory states that.");
+    } else await bots.undoMemory(input.botId, input.rowId);
+    return { ok: true as const };
+  });
+
+  handle(homeChatRpc, async ({ botId, prompt }, { paseo }) => {
+    const { bots } = await services.getStores();
+    return { agentId: await ensureHomeChat(services, paseo, await bots.get(botId), prompt) };
+  });
+
+  // A bot made from one of Orca's templates: its purpose, its skills in skills/, and its schedules as paused
+  // automations (Orca's templates start with schedules off).
+  handle(createFromTemplateRpc, async ({ templateId, ...input }) => {
+    const template = TEMPLATES.find((candidate) => candidate.id === templateId);
+    if (!template) throw new Error("That template no longer exists.");
+    const { bots, automations } = await services.getStores();
+    const soul = [`# ${input.name}`, "", template.line, "", "## How I work", "", `- Watches: ${template.watches}`, `- Does: ${template.does}`, `- Reports: ${template.reports}`, ...(template.skills.length ? ["", `Use these skills from skills/: ${template.skills.join(", ")}.`] : [])].join("\n");
+    const bot = await bots.save({ name: input.name, purpose: template.line, provider: input.provider, model: input.model, modeId: input.modeId, cwd: input.cwd, enabled: true, avatar: input.avatar, soul, templateId });
+    for (const skill of template.skills) {
+      const text = TEMPLATE_SKILLS[skill];
+      if (!text) continue;
+      const dir = join(bots.dir(bot.id), "skills", skill);
+      await mkdir(dir, { recursive: true });
+      await bots.writeAtomic(join(dir, "SKILL.md"), text);
+    }
+    for (const schedule of template.schedules) {
+      await automations.create(bot.id, { name: schedule.what, prompt: schedule.prompt, schedule: scheduleFromCron(schedule.cron), runIn: "home", active: false });
+    }
+    return { bot };
+  });
+}

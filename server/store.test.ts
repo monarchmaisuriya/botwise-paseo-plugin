@@ -25,7 +25,7 @@ describe("BotStore", () => {
     const soul = await store.readFile(bot.id, "soul");
     expect(soul.text).toContain("Scout");
     expect((await store.readFile(bot.id, "memory")).text).toBe("");
-    expect(await readdir(join(root, "bots", bot.id))).toEqual(["MEMORY.md", "SOUL.md", "bot.json"]);
+    expect(await readdir(join(root, "bots", bot.id))).toEqual(["MEMORY.md", "SOUL.md", "bot.json", "home"]);
   });
 
   it("updates fields but keeps id and creation time", async () => {
@@ -148,5 +148,41 @@ describe("BotStore", () => {
     const bot = await store.save(input);
     await writeFile(join(root, "bots", bot.id, "bot.json"), "{ not json");
     await expect(store.list()).rejects.toThrow(join(root, "bots", bot.id, "bot.json"));
+  });
+});
+
+describe("BotStore 2.0 fields", () => {
+  it("gives a new bot its own home folder, Orca's background defaults and first run", async () => {
+    const { cwd: _cwd, ...noFolder } = input;
+    const bot = await store.save(noFolder);
+    expect(bot.cwd).toBe(join(root, "bots", bot.id, "home"));
+    expect(bot).toMatchObject({ firstRun: true, lookAround: { on: true, every: "every-4h", weekdaysOnly: true }, tidyUp: { on: true, every: "night" }, avatar: { mascot: "B1" } });
+  });
+
+  it("reads a 1.3 bot.json with background runs off and keeps its fields", async () => {
+    const bot = await store.save(input);
+    const old = { id: bot.id, name: "Scout", purpose: "Triage bugs", provider: "codex", model: "gpt-6-luna", modeId: null, cwd: "/tmp", enabled: true, createdAt: bot.createdAt, updatedAt: bot.updatedAt };
+    await writeFile(join(root, "bots", bot.id, "bot.json"), JSON.stringify(old));
+    const read = await store.get(bot.id);
+    expect(read).toMatchObject({ ...old, firstRun: false, lookAround: { on: false }, tidyUp: { on: false }, homeChatId: null, whoCanAsk: [] });
+  });
+
+  it("patches settings on top of the bot as it is now", async () => {
+    const bot = await store.save(input);
+    await store.save({ ...input, id: bot.id, name: "Renamed" });
+    const patched = await store.patch(bot.id, { enabled: false, whoCanAsk: ["U1"] });
+    expect(patched).toMatchObject({ name: "Renamed", enabled: false, whoCanAsk: ["U1"] });
+  });
+
+  it("records memory changes and undoes one", async () => {
+    const bot = await store.save(input);
+    await store.appendMemory(bot.id, "Fact one", new Date("2026-12-01T10:00:00Z"), "Chat A");
+    await store.forgetMemory(bot.id, "Fact one (from", { by: "owner", source: null }, new Date("2026-12-01T10:05:00Z"));
+    const rows = await store.memoryHistory(bot.id);
+    expect(rows.map((row) => row.by)).toEqual(["owner", "chat"]);
+    expect(rows[1]).toMatchObject({ source: "Chat A", added: ["- 2026-12-01: Fact one (from Chat A)"], removed: [] });
+    await store.undoMemory(bot.id, rows[0].id);
+    expect((await store.readFile(bot.id, "memory")).text).toContain("Fact one");
+    expect((await store.memoryHistory(bot.id))[0]).toMatchObject({ by: "undo", source: rows[0].id });
   });
 });

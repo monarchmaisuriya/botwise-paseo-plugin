@@ -1,0 +1,94 @@
+import { Icon } from "@getpaseo/plugin/client/ui";
+import { Pressable, View } from "react-native";
+import { AVATAR_COLORS, type BotAvatar, DEFAULT_AVATAR_COLOR, MASCOTS } from "../shared/bots";
+import type { ItemStatus } from "../shared/items";
+import { MASCOT_SVGS } from "./mascots";
+import type { Styles } from "./ui";
+
+// A bot's picture: one of Orca's mascots on a tile of the bot's color, with an optional status dot.
+export function BotAvatar({ avatar, size, dot, styles }: { avatar: BotAvatar | null | undefined; size: number; dot?: "needs" | "working" | null; styles: Styles }) {
+  const mascot = avatar?.mascot ?? "B1";
+  const c = styles.colors;
+  return (
+    <View style={{ width: size, height: size }} accessible={false}>
+      <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: avatar?.color ?? DEFAULT_AVATAR_COLOR, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
+        <Icon icon={{ svg: MASCOT_SVGS[mascot] }} size={size} color={c.foreground} />
+      </View>
+      {dot ? (
+        <View
+          style={{
+            position: "absolute",
+            right: -2,
+            bottom: -2,
+            width: Math.max(10, size * 0.3),
+            height: Math.max(10, size * 0.3),
+            borderRadius: 999,
+            borderWidth: 2,
+            borderColor: c.surface0,
+            backgroundColor: dot === "needs" ? c.statusWarning : c.accent,
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; onChange(avatar: BotAvatar): void; styles: Styles }) {
+  const c = styles.colors;
+  return (
+    <View style={{ gap: 12 }}>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Picture" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {MASCOTS.map((mascot) => {
+          const on = mascot === value.mascot;
+          return (
+            <Pressable
+              key={mascot}
+              accessibilityRole="radio"
+              accessibilityLabel={`Picture ${mascot}`}
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange({ ...value, mascot })}
+              style={{ borderRadius: 14, borderWidth: 2, borderColor: on ? c.accent : "transparent", padding: 2 }}
+            >
+              <BotAvatar avatar={{ mascot, color: value.color }} size={44} styles={styles} />
+            </Pressable>
+          );
+        })}
+      </View>
+      <View accessibilityRole="radiogroup" accessibilityLabel="Color" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {AVATAR_COLORS.map((color) => {
+          const on = color === value.color;
+          return (
+            <Pressable
+              key={color}
+              accessibilityRole="radio"
+              accessibilityLabel={`Color ${color}`}
+              accessibilityState={{ checked: on }}
+              onPress={() => onChange({ ...value, color })}
+              style={{ width: 28, height: 28, borderRadius: 999, backgroundColor: color, borderWidth: on ? 3 : 1, borderColor: on ? c.accent : c.border }}
+            />
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+// Orca's status icons: Needs you a filled dot, In progress a ring, Waiting a hollow ring, Planned a dashed
+// circle, Done a check, Canceled a slashed circle. Always shown with the status word nearby.
+export function StatusIcon({ status, styles, size = 14 }: { status: ItemStatus; styles: Styles; size?: number }) {
+  const c = styles.colors;
+  switch (status) {
+    case "needs_you":
+      return <View style={{ width: size - 4, height: size - 4, margin: 2, borderRadius: 999, backgroundColor: c.statusWarning }} />;
+    case "working":
+      return <Icon name="LoaderCircle" size={size} color={c.accent} />;
+    case "waiting":
+      return <Icon name="CircleDashed" size={size} color={c.statusWarning} />;
+    case "planned":
+      return <Icon name="CircleDotDashed" size={size} color={c.foregroundMuted} />;
+    case "done":
+      return <Icon name="CircleCheck" size={size} color={c.statusSuccess} />;
+    case "canceled":
+      return <Icon name="CircleSlash" size={size} color={c.foregroundMuted} />;
+  }
+}

@@ -1,12 +1,17 @@
 import { BOT_ENV, type Bot, type HubSource } from "../shared/bots";
 
-const EVENTS: Record<HubSource, string[]> = {
-  slack: ["  slack.mention:", "    filters:", "      from_users: [REPLACE_WITH_YOUR_SLACK_MEMBER_ID]", "      channels: [REPLACE_WITH_CHANNEL_ID]"],
-  github: ["  github.issue_comment_created:", "    filters:", "      repo: REPLACE_WITH_OWNER/REPO", "      from_users: [REPLACE_WITH_YOUR_GITHUB_LOGIN]", "      pattern: \"@bot\""],
-  linear: ["  linear.comment_created:", "    filters:", "      from_users: [REPLACE_WITH_YOUR_LINEAR_USER_ID]"],
+// The people who may start the bot: the owner plus "Who can ask". Hub enforces from_users before any agent starts.
+function fromUsers(owner: string, whoCanAsk: readonly string[]): string {
+  return `      from_users: [${[owner, ...whoCanAsk].map(scalar).join(", ")}]`;
+}
+
+const EVENTS = (who: readonly string[]): Record<HubSource, string[]> => ({
+  slack: ["  slack.mention:", "    filters:", fromUsers("REPLACE_WITH_YOUR_SLACK_MEMBER_ID", who), "      channels: [REPLACE_WITH_CHANNEL_ID]"],
+  github: ["  github.issue_comment_created:", "    filters:", "      repo: REPLACE_WITH_OWNER/REPO", fromUsers("REPLACE_WITH_YOUR_GITHUB_LOGIN", who), "      pattern: \"@bot\""],
+  linear: ["  linear.comment_created:", "    filters:", fromUsers("REPLACE_WITH_YOUR_LINEAR_USER_ID", who)],
   schedule: ["  schedule.tick:", "    recurrence:", "      start: \"2026-12-01T09:00:00\"", "      rule: \"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR\"", "      timezone: Asia/Kolkata"],
   webhook: ["  webhook.received: {}"],
-};
+});
 
 const REPLIES: Partial<Record<HubSource, string>> = { slack: "slack.reply", github: "github.reply", linear: "linear.reply" };
 
@@ -23,7 +28,7 @@ export function hubTrigger(bot: Bot, source: HubSource): { fileName: string; yam
   const lines = [
     `name: ${name}`,
     "on:",
-    ...EVENTS[source],
+    ...EVENTS(bot.whoCanAsk)[source],
     "run:",
     "  target:",
     "    daemon: REPLACE_WITH_DAEMON_SLUG",

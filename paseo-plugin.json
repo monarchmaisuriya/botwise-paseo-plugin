@@ -1,11 +1,12 @@
 {
   "id": "botwise",
   "name": "Botwise",
-  "description": "Named agent roles with their own instructions and memory. Start chats from a bot, see what needs you, and bind Hub triggers to a bot.",
+  "description": "Orca-style bots for Paseo: named bots with instructions and memory that track their work as items, ask you with suggested replies, run automations, look around for next steps and tidy their memory.",
   "icon": "assets/icon.png",
   "media": [
-    "assets/screenshot-bots.jpg",
-    "assets/screenshot-bot.jpg"
+    "assets/screenshot-bot.jpg",
+    "assets/screenshot-item.jpg",
+    "assets/screenshot-bots.jpg"
   ],
   "requirements": {
     "paseo": ">=0.18.1"

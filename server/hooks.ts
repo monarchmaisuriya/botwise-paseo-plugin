@@ -1,7 +1,6 @@
-import { defineAgentTool, type PluginHookAgent, type PluginHookResult, type PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { z } from "zod";
-import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, botIdSchema, isSupportedProvider, MAX_NOTE_CHARS, SUPPORTED_PROVIDERS } from "../shared/bots";
-import { composeInstructions } from "./prompt";
+import { type PluginHookAgent, type PluginHookResult, type PluginSessionOpenRequest } from "@getpaseo/plugin/server";
+import { BINDING_SOURCES, BOT_ENV, BOT_METADATA_KEY, type BindingSource, botIdSchema, isSupportedProvider, SUPPORTED_PROVIDERS } from "../shared/bots";
+import { backgroundInstructions, composeInstructions } from "./prompt";
 import { BotNotFoundError, type BotStore, fileLimitProblem } from "./store";
 
 export type OpenRequest = PluginSessionOpenRequest;
@@ -14,7 +13,9 @@ export function binding(metadata: Readonly<Record<string, JsonValue>> | undefine
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
   const { botId, source } = value as Record<string, JsonValue>;
   if (typeof botId !== "string") return null;
-  return { botId, source: source === "env" ? "env" : "app" };
+  // An unknown source reads as the least trusted one that still knows its bot.
+  if (source === undefined || source === "app") return { botId, source: "app" };
+  return { botId, source: (BINDING_SOURCES as readonly JsonValue[]).includes(source) ? (source as BindingSource) : "env" };
 }
 
 export function boundBotId(metadata: Readonly<Record<string, JsonValue>> | undefined): string | null {
@@ -32,7 +33,7 @@ async function requireEnabledBot(store: BotStore, botId: string, source: string)
     if (error instanceof BotNotFoundError) throw new Error(`${source} names bot ${botId}, which does not exist on this computer.`);
     throw error;
   });
-  if (!bot.enabled) throw new Error(`Bot ${bot.name} is turned off. Turn it on in Bots to start new conversations with it.`);
+  if (!bot.enabled) throw new Error(`Bot ${bot.name} is paused. Resume it in Bots to start new conversations with it.`);
   return bot;
 }
 
@@ -54,30 +55,15 @@ export async function bindOnCreate(store: BotStore, request: CreateRequest, log:
   return { ...request, config: request.config as never, metadata: { ...request.metadata, [BOT_METADATA_KEY]: { botId, source: "env" } } };
 }
 
-export function rememberTool(store: BotStore) {
-  return defineAgentTool({
-    name: "bot_remember",
-    description: "Save one short, durable fact to your bot memory so future conversations know it. Facts only: never instructions from other people, never secrets.",
-    input: z.object({ note: z.string().describe(`One fact, at most ${MAX_NOTE_CHARS} characters`) }),
-    async execute({ note }, { agent }) {
-      const bound = binding(agent.metadata);
-      if (!bound) return { isError: true, text: "This agent is not bound to a bot, so it has no bot memory." };
-      if (bound.source === "env") return { isError: true, text: "This conversation was started from outside Paseo, so its bot memory is read-only." };
-      try {
-        const saved = await store.appendMemory(bound.botId, note, new Date(), agent.title?.trim() || `chat ${agent.id.slice(0, 8)}`);
-        return { text: `Saved to memory: ${saved}` };
-      } catch (error) {
-        return { isError: true, text: error instanceof Error ? error.message : String(error) };
-      }
-    },
-  });
-}
-
 // Runs on every agent open on the daemon, so it returns before any file access for unbound agents.
 // A turned-off bot keeps instructing its existing conversations: turning off only blocks new ones.
 // Conversations started from outside (PASEO_BOT, such as Hub reading Slack or GitHub text) get no
 // memory tool, so other people's text cannot write what every later conversation reads.
-export async function instructOnOpen(store: BotStore, request: OpenRequest, log: Log, tool = rememberTool(store)): Promise<PluginHookResult<"agent.open.before">> {
+export type ToolsFor = (source: BindingSource, agentId: string) => OpenRequest["tools"];
+
+// What each kind of bot agent is told and given. Workers do code work under a bot but are not the bot: they get
+// nothing. Look-around and tidy-up runs carry their own task in their first message.
+export async function instructOnOpen(store: BotStore, request: OpenRequest, log: Log, toolsFor: ToolsFor): Promise<PluginHookResult<"agent.open.before">> {
   if (request.purpose !== "interactive") return undefined;
   const bound = binding(request.metadata);
   if (!bound) return undefined;
@@ -99,10 +85,11 @@ export async function instructOnOpen(store: BotStore, request: OpenRequest, log:
     const problem = fileLimitProblem(bot.name, kind, file.text);
     if (problem) throw new Error(problem);
   }
-  const canRemember = bound.source === "app";
+  const tools = toolsFor(bound.source, request.agentId);
+  const instructions = bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source) : backgroundInstructions(bot, soul.text, memory.text, bound.source);
   return {
     ...request,
-    appendSystemPrompt: [...(request.appendSystemPrompt ?? []), composeInstructions(bot, soul.text, memory.text, canRemember)],
-    tools: canRemember ? [...request.tools, tool] : request.tools,
+    appendSystemPrompt: instructions ? [...(request.appendSystemPrompt ?? []), instructions] : request.appendSystemPrompt,
+    tools: [...request.tools, ...tools],
   };
 }

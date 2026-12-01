@@ -1,94 +1,137 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
-import { type Bot, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
+import { Pressable, Text, TextInput, View } from "react-native";
+import { type Bot, type BotAvatar, createFromTemplateRpc, DEFAULT_AVATAR_COLOR, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
+import type { BotTemplate } from "../shared/templates";
+import { BotAvatar as Avatar, PicturePicker } from "./avatar";
 import { Button, Chip, errorText, Field, type Styles } from "./ui";
 
-// Creates a bot when `bot` is absent (optionally prefilled from a template); edits it otherwise.
-export function BotForm({ bot, initial, styles, onSaved, onCancel }: { bot?: Bot; initial?: { name: string; purpose: string; soul: string }; styles: Styles; onSaved(bot: Bot): void; onCancel?(): void }) {
+// Orca's new-bot form: picture and name, "Who it is and what it does", then where it runs with Change. Editing
+// a bot uses the same form with the run settings open.
+export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bot; template?: BotTemplate; styles: Styles; onSaved(bot: Bot): void; onCancel?(): void }) {
   const listProviders = useRpc(listProvidersRpc);
   const saveBot = useRpc(saveBotRpc);
+  const fromTemplate = useRpc(createFromTemplateRpc);
   const queryClient = useQueryClient();
   const providers = useQuery({ queryKey: ["bots", "providers"], queryFn: () => listProviders({}) });
-  const [name, setName] = useState(bot?.name ?? initial?.name ?? "");
-  const [purpose, setPurpose] = useState(bot?.purpose ?? initial?.purpose ?? "");
-  const [cwd, setCwd] = useState(bot?.cwd ?? "");
+  const [name, setName] = useState(bot?.name ?? template?.name ?? "");
+  const [purpose, setPurpose] = useState(bot?.purpose ?? template?.line ?? "");
+  const [avatar, setAvatar] = useState<BotAvatar>(bot?.avatar ?? { mascot: (template?.mascot as BotAvatar["mascot"]) ?? "B1", color: DEFAULT_AVATAR_COLOR });
+  const [picking, setPicking] = useState(false);
+  const [cwd, setCwd] = useState(bot && !bot.cwd.endsWith(`/bots/${bot.id}/home`) ? bot.cwd : "");
   const [provider, setProvider] = useState(bot?.provider ?? "");
   const [model, setModel] = useState(bot?.model ?? "");
   const [modeId, setModeId] = useState<string | null>(bot?.modeId ?? null);
+  const [changing, setChanging] = useState(Boolean(bot));
+  const options = providers.data?.providers ?? [];
+  // A new bot starts on the first supported agent and its default model, so Create works with just a name.
+  const firstUsable = options.find((option) => option.supported && option.note === null) ?? options.find((option) => option.supported);
+  const chosenProvider = provider || firstUsable?.id || "";
+  const selected = options.find((option) => option.id === chosenProvider);
+  const chosenModel = model || selected?.defaultModel || "";
+  const modelLabel = selected?.models.find((option) => option.id === chosenModel)?.label ?? chosenModel;
+  const modeLabel = modeId ? (selected?.modes.find((mode) => mode.id === modeId)?.label ?? modeId) : "Same as chats";
+
   const save = useMutation({
-    mutationFn: () =>
-      saveBot({ ...(bot ? { id: bot.id } : {}), ...(!bot && initial ? { soul: initial.soul } : {}), name, purpose, cwd: cwd.trim(), provider, model, modeId, enabled: bot?.enabled ?? true }),
-    onSuccess: async ({ bot: saved }) => {
+    mutationFn: async () => {
+      const input = { name: name.trim(), purpose: purpose.trim(), provider: chosenProvider, model: chosenModel, modeId, avatar, ...(cwd.trim() ? { cwd: cwd.trim() } : {}) };
+      if (!bot && template) return (await fromTemplate({ templateId: template.id, ...input })).bot;
+      return (await saveBot({ ...(bot ? { id: bot.id } : {}), ...input, enabled: bot?.enabled ?? true })).bot;
+    },
+    onSuccess: async (saved) => {
       await queryClient.invalidateQueries({ queryKey: ["bots"] });
       onSaved(saved);
     },
   });
-  const options = providers.data?.providers ?? [];
-  const selected = options.find((option) => option.id === provider);
-  const missing = !name.trim() ? "Add a name." : !cwd.trim() ? "Add a working folder." : !provider ? "Pick an agent." : !model ? "Pick a model." : null;
-  const changed = !bot || name !== bot.name || purpose !== bot.purpose || cwd.trim() !== bot.cwd || provider !== bot.provider || model !== bot.model || modeId !== bot.modeId;
+  const missing = !name.trim() ? "Add a name" : providers.isPending ? "Finding agents…" : !chosenProvider ? "No agents" : !chosenModel ? "Pick a model" : null;
+  const changed = !bot || name !== bot.name || purpose !== bot.purpose || chosenProvider !== bot.provider || chosenModel !== bot.model || modeId !== bot.modeId || avatar.mascot !== bot.avatar.mascot || avatar.color !== bot.avatar.color || (cwd.trim() || bot.cwd) !== bot.cwd;
+  const c = styles.colors;
 
   return (
     <View style={[styles.panel, { gap: 18 }]}>
-      <Field label="Name" styles={styles} help="Name it for its job, such as PR reviewer.">
-        <TextInput accessibilityLabel="Bot name" style={styles.input} value={name} onChangeText={setName} maxLength={MAX_NAME_CHARS} placeholder="PR reviewer" />
-      </Field>
-      <Field label="What it does" styles={styles} help="One or two sentences. Shown in lists and given to every chat.">
-        <TextInput accessibilityLabel="What the bot does" style={[styles.input, { minHeight: 64, textAlignVertical: "top" }]} multiline value={purpose} onChangeText={setPurpose} maxLength={MAX_PURPOSE_CHARS} placeholder="Reviews pull requests in acme/web and reports problems worth fixing" />
-      </Field>
-      <Field label="Working folder" styles={styles} help="An absolute path on the computer running Paseo. Chats start here.">
-        <TextInput accessibilityLabel="Working folder" style={styles.input} value={cwd} onChangeText={setCwd} autoCapitalize="none" autoCorrect={false} placeholder="/Users/you/code/web" />
-      </Field>
-      <Field label="Agent" styles={styles} error={providers.error ? `Could not load agents: ${errorText(providers.error)}` : null}>
-        {providers.isPending ? <Text style={styles.muted}>Loading agents...</Text> : null}
-        <View accessibilityRole="radiogroup" style={styles.row}>
-          {options.map((option) => (
-            <Chip
-              key={option.id}
-              label={option.label}
-              on={option.id === provider}
-              disabled={!option.supported}
-              styles={styles}
-              onPress={() => {
-                setProvider(option.id);
-                setModel(option.defaultModel ?? "");
-                setModeId(null);
-              }}
-            />
-          ))}
+      <View style={{ flexDirection: "row", gap: 14, alignItems: "flex-end" }}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Change picture" accessibilityState={{ expanded: picking }} onPress={() => setPicking(!picking)}>
+          <Avatar avatar={avatar} size={64} styles={styles} />
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          <Field label="Name" styles={styles}>
+            <TextInput accessibilityLabel="Bot name" style={styles.input} value={name} onChangeText={setName} maxLength={MAX_NAME_CHARS} placeholder="Scout" />
+          </Field>
         </View>
-        {options.filter((option) => option.note).map((option) => (
-          <Text key={option.id} style={styles.small}>
-            {option.label}: {option.note}
-          </Text>
-        ))}
+      </View>
+      {picking ? <PicturePicker value={avatar} onChange={setAvatar} styles={styles} /> : null}
+      <Field label="Identity" styles={styles} help={bot ? undefined : "Optional. You can also tell it in its first chat."}>
+        <TextInput accessibilityLabel="Who it is and what it does" style={[styles.input, { minHeight: 64, textAlignVertical: "top" }]} multiline value={purpose} onChangeText={setPurpose} maxLength={MAX_PURPOSE_CHARS} placeholder="Who it is and what it does" />
       </Field>
-      {selected && selected.models.length > 0 ? (
-        <Field label="Model" styles={styles}>
-          <View accessibilityRole="radiogroup" style={styles.row}>
-            {selected.models.map((option) => (
-              <Chip key={option.id} label={option.label} on={option.id === model} styles={styles} onPress={() => setModel(option.id)} />
-            ))}
-          </View>
-        </Field>
-      ) : null}
-      {selected && selected.modes.length > 0 ? (
-        <Field label="Permissions" styles={styles} help="For a bot that reads other people's messages (Slack, GitHub, Linear), pick a mode that asks before running commands.">
-          <View accessibilityRole="radiogroup" style={styles.row}>
-            <Chip label="Agent default" on={modeId === null} styles={styles} onPress={() => setModeId(null)} />
-            {selected.modes.map((mode) => (
-              <Chip key={mode.id} label={mode.label} on={mode.id === modeId} styles={styles} onPress={() => setModeId(mode.id)} />
-            ))}
-          </View>
-        </Field>
+
+      {!changing ? (
+        <View style={[styles.spread, { borderTopWidth: 1, borderColor: c.border, paddingTop: 12 }]}>
+          <Text style={[styles.muted, { flexShrink: 1 }]} numberOfLines={2}>
+            Runs on this computer · {selected?.label ?? "…"} · {modelLabel || "…"}
+          </Text>
+          <Button kind="quiet" size="small" label="Change" styles={styles} onPress={() => setChanging(true)} />
+        </View>
+      ) : (
+        <View style={{ gap: 16, borderTopWidth: 1, borderColor: c.border, paddingTop: 14 }}>
+          <Field label="Agent" styles={styles} error={providers.error ? `Couldn't load agents: ${errorText(providers.error)}` : null}>
+            {providers.isPending ? <Text style={styles.muted}>Finding agents…</Text> : null}
+            <View accessibilityRole="radiogroup" style={styles.row}>
+              {options.map((option) => (
+                <Chip
+                  key={option.id}
+                  label={option.label}
+                  on={option.id === chosenProvider}
+                  disabled={!option.supported}
+                  styles={styles}
+                  onPress={() => {
+                    setProvider(option.id);
+                    setModel(option.defaultModel ?? "");
+                    setModeId(null);
+                  }}
+                />
+              ))}
+            </View>
+            {selected?.note ? <Text style={styles.small}>{selected.note}</Text> : null}
+          </Field>
+          {selected && selected.models.length > 0 ? (
+            <Field label="Model" styles={styles}>
+              <View accessibilityRole="radiogroup" style={styles.row}>
+                {selected.models.map((option) => (
+                  <Chip key={option.id} label={option.label} on={option.id === chosenModel} styles={styles} onPress={() => setModel(option.id)} />
+                ))}
+              </View>
+            </Field>
+          ) : null}
+          {selected && selected.modes.length > 0 ? (
+            <Field label="Permissions" styles={styles} help="For a bot that reads other people's messages (Slack, GitHub, Linear), pick one that asks before running commands.">
+              <View accessibilityRole="radiogroup" style={styles.row}>
+                <Chip label="Same as chats" on={modeId === null} styles={styles} onPress={() => setModeId(null)} />
+                {selected.modes.map((mode) => (
+                  <Chip key={mode.id} label={mode.label} on={mode.id === modeId} styles={styles} onPress={() => setModeId(mode.id)} />
+                ))}
+              </View>
+            </Field>
+          ) : null}
+          <Field label="Working folder" styles={styles} help={`Optional. Where its chats start. Empty: its own folder${bot ? "" : ", made when you create it"}.`}>
+            <TextInput accessibilityLabel="Working folder" style={styles.input} value={cwd} onChangeText={setCwd} autoCapitalize="none" autoCorrect={false} placeholder="Its own folder" />
+          </Field>
+          {!bot ? <Text style={styles.small}>Permissions: {modeLabel}</Text> : null}
+        </View>
+      )}
+
+      {template && !bot ? (
+        <Text style={styles.small}>
+          Comes with {template.skills.length ? `${template.skills.length} skill${template.skills.length === 1 ? "" : "s"}` : "no skills"}
+          {template.schedules.length ? ` and ${template.schedules.length} schedule${template.schedules.length === 1 ? "" : "s"}, turned off until you turn them on` : ""}.
+        </Text>
       ) : null}
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
       <View style={styles.row}>
-        <Button kind="primary" label={save.isPending ? "Saving..." : bot ? (changed ? "Save changes" : "Saved") : "Create bot"} disabled={save.isPending || missing !== null || !changed} hint={missing ?? undefined} styles={styles} onPress={() => save.mutate()} />
+        <Button kind="primary" label={save.isPending ? (bot ? "Saving…" : "Creating…") : bot ? (changed ? "Save changes" : "Saved") : "Create"} disabled={save.isPending || missing !== null || !changed} hint={missing ?? undefined} styles={styles} onPress={() => save.mutate()} />
         {onCancel ? <Button kind="quiet" label="Cancel" styles={styles} onPress={onCancel} /> : null}
-        {missing ? <Text style={styles.muted}>{missing}</Text> : null}
+        {missing && name.trim() ? <Text style={styles.small}>{missing}</Text> : null}
+        {!bot ? <Text style={styles.small}>Nothing is created until you select Create.</Text> : null}
       </View>
     </View>
   );

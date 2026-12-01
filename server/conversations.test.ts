@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { botSchema } from "../shared/bots";
 import { collectConversations, toConversation } from "./conversations";
 import { providerOptions } from "./providers";
 import { hubTrigger } from "./hub";
@@ -111,7 +112,7 @@ describe("providerOptions", () => {
 });
 
 describe("hubTrigger", () => {
-  const bot = { id: "scout-aaaaaa", name: "Scout", purpose: "Triage", provider: "codex", model: "gpt-6-luna", modeId: "auto-review", cwd: "/Users/me/app", enabled: true, createdAt: "", updatedAt: "" };
+  const bot = botSchema.parse({ id: "scout-aaaaaa", name: "Scout", purpose: "Triage", provider: "codex", model: "gpt-6-luna", modeId: "auto-review", cwd: "/Users/me/app", enabled: true, createdAt: "", updatedAt: "" });
 
   it("binds the trigger to the bot through run.env and frames the event as untrusted", () => {
     const { fileName, yaml } = hubTrigger(bot, "slack");
@@ -133,6 +134,11 @@ describe("hubTrigger", () => {
 
   it("refuses a working folder that Hub cannot accept", () => {
     expect(() => hubTrigger({ ...bot, cwd: "C:\\work" }, "github")).toThrow(/absolute path starting with \//);
+  });
+
+  it("adds the people in Who can ask as allowed senders", () => {
+    const yaml = hubTrigger({ ...bot, whoCanAsk: ["U0AB12", "maya dev"] }, "slack").yaml;
+    expect(yaml).toContain('      from_users: [REPLACE_WITH_YOUR_SLACK_MEMBER_ID, U0AB12, "maya dev"]');
   });
 
   it("quotes values that would break YAML", () => {

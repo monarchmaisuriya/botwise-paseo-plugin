@@ -1,5 +1,10 @@
 import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
+import { automationSchema, itemSchema, itemStatusSchema, memoryHistoryRowSchema, scheduleSchema, suggestionSchema } from "./items";
+
+// An automation as screens show it: its record plus when it runs next and how its schedule reads.
+export const automationViewSchema = automationSchema.extend({ next: z.string().nullable(), when: z.string() });
+export type AutomationView = z.infer<typeof automationViewSchema>;
 
 export const MAX_FILE_CHARS = 32_000;
 export const MAX_NOTE_CHARS = 1_000;
@@ -21,13 +26,51 @@ export function isSupportedProvider(provider: string): boolean {
   return (SUPPORTED_PROVIDERS as readonly string[]).includes(provider.split("/")[0]);
 }
 
-// Where a binding came from. "app": the owner started the chat in Paseo. "env": the agent was started
-// with PASEO_BOT, for example by a Hub trigger reading Slack or GitHub text; its memory is read-only.
-export type BindingSource = "app" | "env";
+// Where a binding came from, which decides what the agent is given.
+// "app": the owner started the chat in Paseo, or an automation the owner turned on did: full bot tools.
+// "env": started with PASEO_BOT, for example by a Hub trigger reading Slack or GitHub text: item tools only,
+//        memory read-only, no automations or workers.
+// "look": a look-around run (read-only mode, bot_suggest only). "tidy": a memory upkeep run (no tools).
+// "worker": code work a bot handed to a new agent in its own worktree: no bot tools or rules.
+export const BINDING_SOURCES = ["app", "env", "look", "tidy", "worker"] as const;
+export type BindingSource = (typeof BINDING_SOURCES)[number];
 
 export const botIdSchema = z.string().regex(/^[a-z0-9-]{1,40}-[a-z2-7]{6}$/, "Expected a bot id such as scout-k3m2xq");
 export const fileKindSchema = z.enum(["soul", "memory"]);
 export type FileKind = z.infer<typeof fileKindSchema>;
+
+// Orca's mascot pictures and tile colors (MIT, assets/orca/LICENSE).
+export const MASCOTS = ["A1", "B1", "D1", "E1", "F1", "G1", "H1", "H2", "I1", "J1", "K2", "L2", "M1", "N1", "O1", "P3", "Q1", "R3", "S2", "T1"] as const;
+export const DEFAULT_AVATAR_COLOR = "#b3dbf4";
+export const AVATAR_COLORS = [DEFAULT_AVATAR_COLOR, "#ffffff", "#c9b8e8", "#f4c4cf", "#f8cfa8", "#f6e3a1", "#c5dfb5", "#b5e3d8", "#8fa3b8", "#3a3f4b", "#1f2126"] as const;
+export const avatarSchema = z.object({ mascot: z.enum(MASCOTS), color: z.string().regex(/^#[0-9a-f]{6}$/) });
+export type BotAvatar = z.infer<typeof avatarSchema>;
+
+export const notificationsSchema = z.object({ needsPermission: z.boolean(), taskComplete: z.boolean(), couldNotFinish: z.boolean() });
+
+// Look around: a few times a day the bot reads what is waiting and lists next steps under Suggestions.
+export const LOOK_AROUND_EVERY = { "every-4h": [8, 12, 16, 20], "every-2h": [8, 10, 12, 14, 16, 18, 20], "twice-daily": [8, 13], mornings: [8] } as const;
+export const LOOK_AROUND_LABELS: Record<keyof typeof LOOK_AROUND_EVERY, string> = {
+  "every-4h": "Every 4 hours, 8 AM to 8 PM",
+  "every-2h": "Every 2 hours, 8 AM to 8 PM",
+  "twice-daily": "Twice a day, 8 AM and 1 PM",
+  mornings: "Each morning at 8 AM",
+};
+export const lookAroundSchema = z.object({
+  on: z.boolean(),
+  every: z.enum(["every-4h", "every-2h", "twice-daily", "mornings"]),
+  weekdaysOnly: z.boolean(),
+  focus: z.string().max(500),
+});
+export type LookAround = z.infer<typeof lookAroundSchema>;
+export const LOOK_AROUND_DEFAULTS: LookAround = { on: true, every: "every-4h", weekdaysOnly: true, focus: "" };
+
+// Memory upkeep: the bot tidies MEMORY.md after 3 AM, following a day with new chats.
+export const TIDY_UP_LABELS = { night: "Each night after 3 AM", week: "Once a week, after 3 AM" } as const;
+export const tidyUpSchema = z.object({ on: z.boolean(), every: z.enum(["night", "week"]) });
+export type TidyUp = z.infer<typeof tidyUpSchema>;
+export const TIDY_UP_DEFAULTS: TidyUp = { on: true, every: "night" };
+export const STALE_CHOICES = [3, 5, 7, 14] as const;
 
 export const botSchema = z.object({
   id: botIdSchema,
@@ -37,17 +80,47 @@ export const botSchema = z.object({
   model: z.string().min(1, "Pick a model"),
   modeId: z.string().min(1).nullable(),
   cwd: z.string().min(1, "Pick a working folder"),
+  // False means paused: no new chats, automations, look around or memory upkeep.
   enabled: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  // Fields added in 2.0. Each has Orca's default, so a 1.x bot.json reads unchanged.
+  avatar: avatarSchema.default({ mascot: "B1", color: DEFAULT_AVATAR_COLOR }),
+  notifications: notificationsSchema.default({ needsPermission: true, taskComplete: true, couldNotFinish: true }),
+  // Bots from before 2.0 have neither field and read them as off, so an upgrade never starts paid background
+  // runs on its own. New bots are created with Orca's defaults (on).
+  lookAround: lookAroundSchema.default({ ...LOOK_AROUND_DEFAULTS, on: false }),
+  tidyUp: tidyUpSchema.default({ ...TIDY_UP_DEFAULTS, on: false }),
+  itemsStaleDays: z.number().int().positive().nullable().default(7),
+  whoCanAsk: z.array(z.string().min(1).max(100)).max(50).default([]),
+  // The agent id of the bot's Home Chat, null until it is first opened or after it was archived.
+  homeChatId: z.string().nullable().default(null),
+  // True until the owner's first message to a new bot is handled.
+  firstRun: z.boolean().default(false),
+  templateId: z.string().nullable().default(null),
+  // When look around and memory upkeep last ran (ISO), so the scheduler runs each slot once.
+  lastLookAt: z.string().nullable().default(null),
+  lastTidyAt: z.string().nullable().default(null),
+  lastChatAt: z.string().nullable().default(null),
 });
 export type Bot = z.infer<typeof botSchema>;
 
-export const botInputSchema = botSchema.pick({ name: true, purpose: true, provider: true, model: true, modeId: true, cwd: true, enabled: true }).extend({
-  id: botIdSchema.optional(),
-  // First instructions, used only when creating a bot (for example from a template).
-  soul: z.string().max(MAX_FILE_CHARS).optional(),
-});
+export const botInputSchema = botSchema
+  .pick({ name: true, purpose: true, provider: true, model: true, modeId: true, enabled: true })
+  .extend({
+    id: botIdSchema.optional(),
+    // Optional: a new bot without one works in its own home folder.
+    cwd: z.string().optional(),
+    avatar: avatarSchema.optional(),
+    notifications: notificationsSchema.optional(),
+    lookAround: lookAroundSchema.optional(),
+    tidyUp: tidyUpSchema.optional(),
+    itemsStaleDays: z.number().int().positive().nullable().optional(),
+    whoCanAsk: z.array(z.string().min(1).max(100)).max(50).optional(),
+    // First instructions, used only when creating a bot (for example from a template).
+    soul: z.string().max(MAX_FILE_CHARS).optional(),
+    templateId: z.string().optional(),
+  });
 export type BotInput = z.infer<typeof botInputSchema>;
 
 export const botFileSchema = z.object({ text: z.string(), revision: z.string() });
@@ -85,6 +158,8 @@ export type Conversation = z.infer<typeof conversationSchema>;
 export const botSummarySchema = z.object({
   bot: botSchema,
   conversations: z.array(conversationSchema),
+  // Open items by status, for the bot's status line ("1 needs you · 2 working").
+  items: z.object({ needsYou: z.number().int().nonnegative(), working: z.number().int().nonnegative(), open: z.number().int().nonnegative(), latest: z.string().nullable() }).default({ needsYou: 0, working: 0, open: 0, latest: null }),
 });
 export type BotSummary = z.infer<typeof botSummarySchema>;
 
@@ -116,6 +191,23 @@ export const getBotRpc = defineRpc({
 export const saveBotRpc = defineRpc({
   name: "botwise.save",
   input: botInputSchema,
+  output: z.object({ bot: botSchema }),
+});
+
+// The settings the Settings tab changes one at a time; only the fields given change.
+export const botPatchSchema = z.object({
+  enabled: z.boolean(),
+  notifications: notificationsSchema,
+  lookAround: lookAroundSchema,
+  tidyUp: tidyUpSchema,
+  itemsStaleDays: z.number().int().positive().nullable(),
+  whoCanAsk: z.array(z.string().min(1).max(100)).max(50),
+}).partial();
+export type BotPatch = z.infer<typeof botPatchSchema>;
+
+export const patchBotRpc = defineRpc({
+  name: "botwise.patch",
+  input: z.object({ botId: botIdSchema, patch: botPatchSchema }),
   output: z.object({ bot: botSchema }),
 });
 
@@ -175,14 +267,92 @@ export const fileVersionRpc = defineRpc({
   output: z.object({ text: z.string() }),
 });
 
-export const templateSchema = z.object({ id: z.string(), name: z.string(), purpose: z.string(), soul: z.string() });
-export type BotTemplate = z.infer<typeof templateSchema>;
+// --- Bot Home, items, automations, memory (2.0) ------------------------------------------------------------
 
-export const templatesRpc = defineRpc({
-  name: "botwise.templates",
-  input: z.object({}),
-  output: z.object({ templates: z.array(templateSchema) }),
+export const homeSchema = z.object({
+    bot: botSchema,
+    items: z.array(itemSchema),
+    stale: z.array(z.number()),
+    conversations: z.array(conversationSchema),
+    conversationsError: z.string().nullable(),
+    automations: z.array(automationViewSchema),
+    suggestions: z.array(suggestionSchema),
+    upNext: z.object({ lookAround: z.object({ supported: z.boolean(), next: z.string().nullable(), last: z.string().nullable(), running: z.boolean() }), tidyUp: z.object({ supported: z.boolean(), next: z.string().nullable(), last: z.string().nullable() }) }),
 });
+export type HomeData = z.infer<typeof homeSchema>;
+
+export const homeRpc = defineRpc({ name: "botwise.home", input: z.object({ botId: botIdSchema }), output: homeSchema });
+
+export const itemShowRpc = defineRpc({
+  name: "botwise.item.show",
+  input: z.object({ botId: botIdSchema, item: z.number().int().positive() }),
+  output: z.object({ item: itemSchema }),
+});
+
+// The owner's answer to an item: a quick-reply option or their own words. It is delivered to the item's chat.
+export const itemAnswerRpc = defineRpc({
+  name: "botwise.item.answer",
+  input: z.object({ botId: botIdSchema, item: z.number().int().positive(), questionId: z.string().nullable(), answer: z.string().min(1).max(8_000) }),
+  output: z.object({ item: itemSchema, delivered: z.boolean() }),
+});
+
+export const itemStatusRpc = defineRpc({
+  name: "botwise.item.status",
+  input: z.object({ botId: botIdSchema, item: z.number().int().positive(), status: itemStatusSchema, note: z.string().max(8_000).optional() }),
+  output: z.object({ item: itemSchema }),
+});
+
+export const automationSaveRpc = defineRpc({
+  name: "botwise.automation.save",
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: z.enum(["home", "new"]), active: z.boolean() }),
+  output: z.object({ automation: automationViewSchema }),
+});
+
+export const automationActionRpc = defineRpc({
+  name: "botwise.automation.action",
+  input: z.object({ botId: botIdSchema, id: z.string(), action: z.enum(["pause", "resume", "run", "delete"]) }),
+  output: z.object({ ok: z.literal(true) }),
+});
+
+export const suggestionActionRpc = defineRpc({
+  name: "botwise.suggestion.action",
+  input: z.object({ botId: botIdSchema, id: z.string(), action: z.enum(["start", "dismiss"]) }),
+  output: z.object({ agentId: z.string().nullable() }),
+});
+
+export const lookNowRpc = defineRpc({ name: "botwise.look.now", input: z.object({ botId: botIdSchema }), output: z.object({ ok: z.literal(true) }) });
+
+export const memoryHistoryRpc = defineRpc({
+  name: "botwise.memory.history",
+  input: z.object({ botId: botIdSchema }),
+  output: z.object({ rows: z.array(memoryHistoryRowSchema.omit({ before: true })) }),
+});
+
+export const memoryEditRpc = defineRpc({
+  name: "botwise.memory.edit",
+  input: z.discriminatedUnion("action", [
+    z.object({ botId: botIdSchema, action: z.literal("add"), fact: z.string().min(1).max(MAX_NOTE_CHARS) }),
+    z.object({ botId: botIdSchema, action: z.literal("forget"), fact: z.string().min(1).max(MAX_NOTE_CHARS) }),
+    z.object({ botId: botIdSchema, action: z.literal("undo"), rowId: z.string() }),
+  ]),
+  output: z.object({ ok: z.literal(true) }),
+});
+
+// Opens the bot's Home Chat, creating it the first time; `prompt` is sent as the owner's message.
+export const homeChatRpc = defineRpc({
+  name: "botwise.chat.home",
+  input: z.object({ botId: botIdSchema, prompt: z.string().max(8_000).optional() }),
+  output: z.object({ agentId: z.string() }),
+});
+
+export const createFromTemplateRpc = defineRpc({
+  name: "botwise.template.create",
+  input: z.object({ templateId: z.string(), name: z.string().trim().min(1).max(MAX_NAME_CHARS), avatar: avatarSchema, provider: z.string().min(1), model: z.string().min(1), modeId: z.string().nullable(), cwd: z.string().optional() }),
+  output: z.object({ bot: botSchema }),
+});
+
+// Starts the scheduler's daemon connection when the app opens; harmless to call often.
+export const schedulerPingRpc = defineRpc({ name: "botwise.scheduler.ping", input: z.object({}), output: z.object({ ok: z.literal(true) }) });
 
 export const hubSourceSchema = z.enum(["slack", "github", "linear", "schedule", "webhook"]);
 export type HubSource = z.infer<typeof hubSourceSchema>;
@@ -200,6 +370,9 @@ export const botAttentionSchema = z.object({
   error: z.number().int().nonnegative(),
   // Conversations that are not archived, including the ones that need you.
   open: z.number().int().nonnegative(),
+  // Items waiting on the owner's decision (Orca's Needs you).
+  items: z.number().int().nonnegative().default(0),
+  avatar: avatarSchema.default({ mascot: "B1", color: DEFAULT_AVATAR_COLOR }),
 });
 export type BotAttention = z.infer<typeof botAttentionSchema>;
 
@@ -222,12 +395,14 @@ export const sidebarSettings = defineSettings({
   schema: z.object({ show: sidebarModeSchema.default("needs-you") }),
 });
 
+export const needs = (bot: BotAttention): number => bot.permission + bot.error + bot.items;
+
 export function needingYou(bots: readonly BotAttention[]): number {
-  return bots.filter((bot) => bot.permission + bot.error > 0).length;
+  return bots.filter((bot) => needs(bot) > 0).length;
 }
 
 export function botsToShow(bots: readonly BotAttention[], mode: SidebarMode): BotAttention[] {
-  return mode === "all" ? [...bots] : bots.filter((bot) => bot.permission + bot.error > 0);
+  return mode === "all" ? [...bots] : bots.filter((bot) => needs(bot) > 0);
 }
 
 // What the sidebar item draws. Every state draws at least one row, so the item never disappears while it is
