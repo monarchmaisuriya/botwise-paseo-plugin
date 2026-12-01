@@ -1,4 +1,4 @@
-import { type Bot, type BotAttention, type Conversation, DEFAULT_AVATAR_COLOR } from "../shared/bots";
+import { type Bot, type BotAttention, type Conversation, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT } from "../shared/bots";
 
 type BotFields = Pick<Bot, "id" | "name" | "enabled"> & Partial<Pick<Bot, "avatar">>;
 // Per bot: how many items need the owner and when the newest of them last changed.
@@ -19,7 +19,7 @@ export function attentionFromConversations(byBot: ReadonlyMap<string, readonly C
         error: waiting.filter((conversation) => conversation.needsYou === "error").length,
         open: open.length,
         items: asked?.count ?? 0,
-        avatar: bot.avatar ?? { mascot: "B1" as const, color: DEFAULT_AVATAR_COLOR },
+        avatar: bot.avatar ?? { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR },
         newest: asked && asked.count > 0 && asked.latest > newestChat ? asked.latest : newestChat,
       };
     });

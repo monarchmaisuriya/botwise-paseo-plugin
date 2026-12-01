@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0 - 2026-12-01
+
+- Bots have new pictures: 20 robot faces drawn for Botwise (Spark, Bolt, Pip, Echo and more) on the bot's color, in place of Orca's mascots. Existing bots keep a picture in the same place in the list; templates each have their own face.
+
 ## 2.0.0 - 2026-12-01
 
 Botwise now works like Orca Bots.

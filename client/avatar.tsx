@@ -1,18 +1,19 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { Pressable, View } from "react-native";
-import { AVATAR_COLORS, type BotAvatar, DEFAULT_AVATAR_COLOR, MASCOTS } from "../shared/bots";
+import { AVATAR_COLORS, type BotAvatar, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MASCOTS } from "../shared/bots";
 import type { ItemStatus } from "../shared/items";
-import { MASCOT_SVGS } from "./mascots";
+import { type BotTemplate, TEMPLATES } from "../shared/templates";
+import { AVATAR_SVGS } from "./avatars";
 import type { Styles } from "./ui";
 
-// A bot's picture: one of Orca's mascots on a tile of the bot's color, with an optional status dot.
+// A bot's picture: one of Botwise's robot faces on a tile of the bot's color, with an optional status dot.
 export function BotAvatar({ avatar, size, dot, styles }: { avatar: BotAvatar | null | undefined; size: number; dot?: "needs" | "working" | null; styles: Styles }) {
-  const mascot = avatar?.mascot ?? "B1";
+  const mascot = avatar?.mascot ?? DEFAULT_MASCOT;
   const c = styles.colors;
   return (
     <View style={{ width: size, height: size }} accessible={false}>
       <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: avatar?.color ?? DEFAULT_AVATAR_COLOR, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
-        <Icon icon={{ svg: MASCOT_SVGS[mascot] }} size={size} color={c.foreground} />
+        <Icon icon={{ svg: AVATAR_SVGS[mascot] ?? AVATAR_SVGS[DEFAULT_MASCOT] }} size={Math.round(size * 0.92)} color={c.foreground} />
       </View>
       {dot ? (
         <View
@@ -33,6 +34,13 @@ export function BotAvatar({ avatar, size, dot, styles }: { avatar: BotAvatar | n
   );
 }
 
+// The light colors (skipping white) cycle through the templates, so each has a tile of its own.
+const TEMPLATE_COLORS = AVATAR_COLORS.filter((color) => color !== "#ffffff").slice(0, 8);
+
+export function templateAvatar(template: BotTemplate): BotAvatar {
+  return { mascot: template.mascot as BotAvatar["mascot"], color: TEMPLATE_COLORS[Math.max(0, TEMPLATES.indexOf(template)) % TEMPLATE_COLORS.length] };
+}
+
 export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; onChange(avatar: BotAvatar): void; styles: Styles }) {
   const c = styles.colors;
   return (
@@ -44,7 +52,7 @@ export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; o
             <Pressable
               key={mascot}
               accessibilityRole="radio"
-              accessibilityLabel={`Picture ${mascot}`}
+              accessibilityLabel={`Picture ${mascot[0].toUpperCase()}${mascot.slice(1)}`}
               accessibilityState={{ checked: on }}
               onPress={() => onChange({ ...value, mascot })}
               style={{ borderRadius: 14, borderWidth: 2, borderColor: on ? c.accent : "transparent", padding: 2 }}

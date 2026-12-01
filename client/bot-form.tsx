@@ -2,9 +2,9 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { type Bot, type BotAvatar, createFromTemplateRpc, DEFAULT_AVATAR_COLOR, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
+import { type Bot, type BotAvatar, createFromTemplateRpc, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
 import type { BotTemplate } from "../shared/templates";
-import { BotAvatar as Avatar, PicturePicker } from "./avatar";
+import { BotAvatar as Avatar, PicturePicker, templateAvatar } from "./avatar";
 import { Button, Chip, errorText, Field, type Styles } from "./ui";
 
 // Orca's new-bot form: picture and name, "Who it is and what it does", then where it runs with Change. Editing
@@ -17,7 +17,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   const providers = useQuery({ queryKey: ["bots", "providers"], queryFn: () => listProviders({}) });
   const [name, setName] = useState(bot?.name ?? template?.name ?? "");
   const [purpose, setPurpose] = useState(bot?.purpose ?? template?.line ?? "");
-  const [avatar, setAvatar] = useState<BotAvatar>(bot?.avatar ?? { mascot: (template?.mascot as BotAvatar["mascot"]) ?? "B1", color: DEFAULT_AVATAR_COLOR });
+  const [avatar, setAvatar] = useState<BotAvatar>(bot?.avatar ?? (template ? templateAvatar(template) : { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }));
   const [picking, setPicking] = useState(false);
   const [cwd, setCwd] = useState(bot && !bot.cwd.endsWith(`/bots/${bot.id}/home`) ? bot.cwd : "");
   const [provider, setProvider] = useState(bot?.provider ?? "");

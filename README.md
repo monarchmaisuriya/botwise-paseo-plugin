@@ -2,7 +2,7 @@
 
 Botwise is a Paseo plugin that replicates Orca Bots (https://orca.dev/bots): named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and Hub triggers bound to a bot. What it does for the user is in `OVERVIEW.md`.
 
-Mascot pictures (`client/mascots.ts`), the 24 template definitions (`shared/templates.ts`), the template skills (`server/template-skills.ts`) and the adapted bot rules (`server/prompt.ts`) come from Orca, MIT licensed; the licence is in `assets/orca/LICENSE`.
+The 24 template definitions (`shared/templates.ts`), the template skills (`server/template-skills.ts`) and the adapted bot rules (`server/prompt.ts`) come from Orca, MIT licensed; the licence is in `assets/orca/LICENSE`. The bot pictures (`client/avatars.ts`) are drawn for Botwise.
 
 ## Ownership
 

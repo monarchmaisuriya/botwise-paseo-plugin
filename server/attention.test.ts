@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { botsToShow, needingYou, sidebarState } from "../shared/bots";
 import { attentionFromConversations, AttentionFeed } from "./attention";
 
-const avatar = { mascot: "B1" as const, color: "#b3dbf4" };
+const avatar = { mascot: "spark" as const, color: "#b3dbf4" };
 
 const conversation = (agentId: string, needsYou: "permission" | "error" | null, updatedAt = "2026-11-29T10:00:00Z", archived = false) => ({
   agentId,

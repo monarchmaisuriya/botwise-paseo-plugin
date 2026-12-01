@@ -2,9 +2,9 @@ import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Loading } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Pressable, ScrollView, Text, View } from "react-native";
-import { type BotSummary, listBotsRpc, MAX_SCANNED_AGENTS } from "../shared/bots";
+import { type BotSummary, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listBotsRpc, MAX_SCANNED_AGENTS } from "../shared/bots";
 import { TEMPLATES } from "../shared/templates";
-import { BotAvatar } from "./avatar";
+import { BotAvatar, templateAvatar } from "./avatar";
 import { needsYouItems, NeedsYouCard, useLiveBots } from "./needs-you";
 import { Button, errorText, relativeTime, type Styles, useStyles } from "./ui";
 
@@ -81,7 +81,7 @@ export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScre
       {bots.data && summaries.length === 0 ? (
         <View style={{ gap: 24 }}>
           <View style={[styles.emptyState, { borderStyle: "solid", backgroundColor: c.surface1 }]}>
-            <BotAvatar avatar={{ mascot: "B1", color: "#b3dbf4" }} size={64} styles={styles} />
+            <BotAvatar avatar={{ mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }} size={64} styles={styles} />
             <Text style={styles.section}>Your AI teammate</Text>
             <Text style={[styles.muted, { textAlign: "center", maxWidth: 460 }]}>
               A bot takes jobs from its chat, Hub triggers or a schedule, works on this computer with your own agent, and waits for you here when it needs a decision.
@@ -96,7 +96,7 @@ export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScre
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
               {TEMPLATES.filter((template) => ["bug-investigation", "pr-review", "ci-failures", "meeting-prep"].includes(template.id)).map((template) => (
                 <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} onPress={() => openScreen({ screenId: "templates", params: { template: template.id } })} style={[styles.card, { flexBasis: layout.compact ? "100%" : "47%", flexGrow: 1, flexDirection: "row", gap: 12, alignItems: "center" }]}>
-                  <BotAvatar avatar={{ mascot: template.mascot as never, color: "#b3dbf4" }} size={40} styles={styles} />
+                  <BotAvatar avatar={templateAvatar(template)} size={40} styles={styles} />
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.title}>{template.name}</Text>
                     <Text style={styles.small} numberOfLines={2}>

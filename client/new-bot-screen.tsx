@@ -3,13 +3,13 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { CATEGORY_LABELS, SKILL_LINES, TEMPLATE_CATEGORIES, TEMPLATES, type BotTemplate, type TemplateCategory } from "../shared/templates";
-import { BotAvatar } from "./avatar";
+import { BotAvatar, templateAvatar } from "./avatar";
 import { BotForm } from "./bot-form";
 import { Button, Chip, type Styles, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
-const avatarOf = (template: BotTemplate) => ({ mascot: template.mascot as never, color: "#b3dbf4" });
+const avatarOf = templateAvatar;
 
 // Orca's new-bot screen: a name, a picture, who it is, where it runs, Create. Templates are one tap away.
 export function NewBotScreen({ theme, layout, params, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
@@ -48,7 +48,7 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
         <BotAvatar avatar={avatarOf(template)} size={56} styles={styles} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={styles.heading}>{template.name}</Text>
-          <Text style={styles.small}>Official Orca template · {CATEGORY_LABELS[template.category]}</Text>
+          <Text style={styles.small}>Template from Orca · {CATEGORY_LABELS[template.category]}</Text>
         </View>
       </View>
       <Text style={styles.body}>{template.line}</Text>

@@ -39,11 +39,17 @@ export const botIdSchema = z.string().regex(/^[a-z0-9-]{1,40}-[a-z2-7]{6}$/, "Ex
 export const fileKindSchema = z.enum(["soul", "memory"]);
 export type FileKind = z.infer<typeof fileKindSchema>;
 
-// Orca's mascot pictures and tile colors (MIT, assets/orca/LICENSE).
-export const MASCOTS = ["A1", "B1", "D1", "E1", "F1", "G1", "H1", "H2", "I1", "J1", "K2", "L2", "M1", "N1", "O1", "P3", "Q1", "R3", "S2", "T1"] as const;
+// Botwise's own bot pictures (client/avatars.ts) and tile colors.
+export const MASCOTS = ["spark",  "bolt",  "pip",  "echo",  "nova",  "sprout",  "quill",  "rivet",  "beam",  "juno",  "scout",  "orbit",  "patch",  "tally",  "fable",  "gizmo",  "lumen",  "mochi",  "cobalt",  "pebble"] as const;
+export const DEFAULT_MASCOT = "spark";
+// Picture ids used by Botwise 2.0.0, read as the picture in the same place in today's list.
+const RETIRED_MASCOTS: Record<string, (typeof MASCOTS)[number]> = {"A1":  "spark",  "B1":  "bolt",  "D1":  "pip",  "E1":  "echo",  "F1":  "nova",  "G1":  "sprout",  "H1":  "quill",  "H2":  "rivet",  "I1":  "beam",  "J1":  "juno",  "K2":  "scout",  "L2":  "orbit",  "M1":  "patch",  "N1":  "tally",  "O1":  "fable",  "P3":  "gizmo",  "Q1":  "lumen",  "R3":  "mochi",  "S2":  "cobalt",  "T1":  "pebble"};
 export const DEFAULT_AVATAR_COLOR = "#b3dbf4";
 export const AVATAR_COLORS = [DEFAULT_AVATAR_COLOR, "#ffffff", "#c9b8e8", "#f4c4cf", "#f8cfa8", "#f6e3a1", "#c5dfb5", "#b5e3d8", "#8fa3b8", "#3a3f4b", "#1f2126"] as const;
-export const avatarSchema = z.object({ mascot: z.enum(MASCOTS), color: z.string().regex(/^#[0-9a-f]{6}$/) });
+export const avatarSchema = z.object({
+  mascot: z.preprocess((value) => (typeof value === "string" && value in RETIRED_MASCOTS ? RETIRED_MASCOTS[value] : value), z.enum(MASCOTS)).catch(DEFAULT_MASCOT),
+  color: z.string().regex(/^#[0-9a-f]{6}$/),
+});
 export type BotAvatar = z.infer<typeof avatarSchema>;
 
 export const notificationsSchema = z.object({ needsPermission: z.boolean(), taskComplete: z.boolean(), couldNotFinish: z.boolean() });
@@ -85,7 +91,7 @@ export const botSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   // Fields added in 2.0. Each has Orca's default, so a 1.x bot.json reads unchanged.
-  avatar: avatarSchema.default({ mascot: "B1", color: DEFAULT_AVATAR_COLOR }),
+  avatar: avatarSchema.default({ mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }),
   notifications: notificationsSchema.default({ needsPermission: true, taskComplete: true, couldNotFinish: true }),
   // Bots from before 2.0 have neither field and read them as off, so an upgrade never starts paid background
   // runs on its own. New bots are created with Orca's defaults (on).
@@ -372,7 +378,7 @@ export const botAttentionSchema = z.object({
   open: z.number().int().nonnegative(),
   // Items waiting on the owner's decision (Orca's Needs you).
   items: z.number().int().nonnegative().default(0),
-  avatar: avatarSchema.default({ mascot: "B1", color: DEFAULT_AVATAR_COLOR }),
+  avatar: avatarSchema.default({ mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }),
 });
 export type BotAttention = z.infer<typeof botAttentionSchema>;
 

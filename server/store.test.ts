@@ -156,7 +156,7 @@ describe("BotStore 2.0 fields", () => {
     const { cwd: _cwd, ...noFolder } = input;
     const bot = await store.save(noFolder);
     expect(bot.cwd).toBe(join(root, "bots", bot.id, "home"));
-    expect(bot).toMatchObject({ firstRun: true, lookAround: { on: true, every: "every-4h", weekdaysOnly: true }, tidyUp: { on: true, every: "night" }, avatar: { mascot: "B1" } });
+    expect(bot).toMatchObject({ firstRun: true, lookAround: { on: true, every: "every-4h", weekdaysOnly: true }, tidyUp: { on: true, every: "night" }, avatar: { mascot: "spark" } });
   });
 
   it("reads a 1.3 bot.json with background runs off and keeps its fields", async () => {
@@ -165,6 +165,16 @@ describe("BotStore 2.0 fields", () => {
     await writeFile(join(root, "bots", bot.id, "bot.json"), JSON.stringify(old));
     const read = await store.get(bot.id);
     expect(read).toMatchObject({ ...old, firstRun: false, lookAround: { on: false }, tidyUp: { on: false }, homeChatId: null, whoCanAsk: [] });
+  });
+
+  it("reads a 2.0.0 picture id as one of today's pictures, and an unknown one as the default", async () => {
+    const bot = await store.save(input);
+    const path = join(root, "bots", bot.id, "bot.json");
+    const saved = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(path, JSON.stringify({ ...saved, avatar: { mascot: "B1", color: "#b3dbf4" } }));
+    expect((await store.get(bot.id)).avatar).toEqual({ mascot: "bolt", color: "#b3dbf4" });
+    await writeFile(path, JSON.stringify({ ...saved, avatar: { mascot: "nope", color: "#b3dbf4" } }));
+    expect((await store.get(bot.id)).avatar.mascot).toBe("spark");
   });
 
   it("patches settings on top of the bot as it is now", async () => {
