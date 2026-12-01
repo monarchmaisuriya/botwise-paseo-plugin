@@ -1,5 +1,6 @@
 import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
+import { botConnectorsSchema } from "./connectors";
 import { automationSchema, itemSchema, itemStatusSchema, memoryHistoryRowSchema, scheduleSchema, suggestionSchema } from "./items";
 
 // An automation as screens show it: its record plus when it runs next and how its schedule reads.
@@ -99,6 +100,8 @@ export const botSchema = z.object({
   tidyUp: tidyUpSchema.default({ ...TIDY_UP_DEFAULTS, on: false }),
   itemsStaleDays: z.number().int().positive().nullable().default(7),
   whoCanAsk: z.array(z.string().min(1).max(100)).max(50).default([]),
+  // Where people reach the bot through Botwise's own connectors (Slack, GitHub, Jira). Off by default.
+  connectors: botConnectorsSchema.default({}),
   // The agent id of the bot's Home Chat, null until it is first opened or after it was archived.
   homeChatId: z.string().nullable().default(null),
   // True until the owner's first message to a new bot is handled.
@@ -208,6 +211,7 @@ export const botPatchSchema = z.object({
   tidyUp: tidyUpSchema,
   itemsStaleDays: z.number().int().positive().nullable(),
   whoCanAsk: z.array(z.string().min(1).max(100)).max(50),
+  connectors: botConnectorsSchema,
 }).partial();
 export type BotPatch = z.infer<typeof botPatchSchema>;
 

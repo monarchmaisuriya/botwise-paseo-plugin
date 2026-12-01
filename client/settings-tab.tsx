@@ -117,7 +117,7 @@ function WhoCanAsk({ bot, styles }: { bot: Bot; styles: Styles }) {
   const list = bot.whoCanAsk;
   return (
     <View style={{ gap: 8 }}>
-      <Text style={styles.muted}>By default, only you can ask {bot.name}. People you add here are written into new Hub triggers as the allowed senders (Slack member IDs, GitHub logins or Linear user IDs). Their requests run on your access, on this computer, so add only people you'd trust at your keyboard.</Text>
+      <Text style={styles.muted}>By default, only you can ask {bot.name}. People you add here may ask from Slack, GitHub or Jira. Write each with its service in front: slack:U0123ABCD (member ID), github:octocat (login) or jira: followed by the account ID. Their requests run on your access, on this computer, so add only people you'd trust at your keyboard.</Text>
       <View style={[styles.listRow, { flexDirection: "row", justifyContent: "space-between" }]}>
         <Text style={styles.body}>You</Text>
         <Text style={styles.small}>Owner</Text>
@@ -129,7 +129,7 @@ function WhoCanAsk({ bot, styles }: { bot: Bot; styles: Styles }) {
         </View>
       ))}
       <View style={styles.row}>
-        <TextInput accessibilityLabel="Person to add" style={[styles.input, { flex: 1, minWidth: 220 }]} value={handle} onChangeText={setHandle} placeholder="Slack member ID, GitHub login or Linear user ID" autoCapitalize="none" autoCorrect={false} />
+        <TextInput accessibilityLabel="Person to add" style={[styles.input, { flex: 1, minWidth: 220 }]} value={handle} onChangeText={setHandle} placeholder="slack:U0123ABCD, github:login or jira:account-id" autoCapitalize="none" autoCorrect={false} />
         <Button
           kind="secondary"
           label="Add"

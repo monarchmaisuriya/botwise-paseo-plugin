@@ -1,97 +1,269 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
-import { useQuery } from "@tanstack/react-query";
+import { copyText, Icon, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { type Bot, type Conversation, type HubSource, hubTriggerRpc } from "../shared/bots";
+import { Pressable, Text, TextInput, View } from "react-native";
+import { type Bot, type BotPatch, type Conversation, type HubSource, hubTriggerRpc, patchBotRpc } from "../shared/bots";
+import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, slackManifestRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
-import { Button, errorText, type Styles } from "./ui";
+import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles } from "./ui";
 
-const CONNECTORS: Array<{ id: HubSource; name: string; icon: string; ask: (bot: Bot) => string; starts: string }> = [
-  { id: "slack", name: "Slack", icon: "Slack", ask: (bot) => `Mention the Hub Slack app in a channel it is in, and ${bot.name} gets the message.`, starts: "A mention in the channels you list" },
-  { id: "github", name: "GitHub", icon: "Github", ask: () => 'Comment "@bot" on an issue or pull request in the repo you set.', starts: "Issue and pull request comments" },
-  { id: "linear", name: "Linear", icon: "SquareKanban", ask: () => "Comment on a Linear issue as one of the people you list.", starts: "New comments" },
-  { id: "schedule", name: "Schedule", icon: "CalendarClock", ask: () => "Runs on its own at the times you set.", starts: "A recurrence rule" },
-  { id: "webhook", name: "Webhook", icon: "Webhook", ask: () => "Any tool or script calls the Hub webhook URL.", starts: "Each call" },
+const ICONS: Record<ConnectorKind, string> = { slack: "MessagesSquare", github: "GitPullRequest", jira: "SquareKanban" };
+const PLACES: Record<ConnectorKind, { label: string; placeholder: string; help: string }> = {
+  slack: { label: "Channel IDs", placeholder: "C0123ABCD, C0456EFGH", help: "Leave empty to answer in any channel the app is in. Direct messages always reach the bot." },
+  github: { label: "Repositories", placeholder: "owner/repo, owner/other", help: "Up to 10. Botwise checks their issue and pull request comments every minute." },
+  jira: { label: "Project keys", placeholder: "ENG, OPS", help: "At least one. Botwise checks issues updated in these projects every minute." },
+};
+const OUTCOME: Record<Delivery["outcome"], string> = { started: "Started a chat", continued: "Added to the chat", queued: "Sent to the chat", "not-allowed": "Not allowed to ask", paused: "Bot paused", "no-bot": "No bot matched", failed: "Failed", ignored: "Ignored" };
+
+function howToAsk(kind: ConnectorKind, handle: string): string {
+  if (kind === "slack") return `Mention the Slack app and start with "${handle}", or send it a direct message. Replies in that thread go to the same chat.`;
+  if (kind === "github") return `Comment on an issue or pull request with a line starting "/${handle}".`;
+  return `Comment on an issue with a line starting "/${handle}".`;
+}
+
+function splitList(text: string): string[] {
+  return text.split(/[\s,]+/).map((part) => part.trim()).filter(Boolean);
+}
+
+function ConnectForm({ kind, styles, onDone }: { kind: ConnectorKind; styles: Styles; onDone(): void }) {
+  const connect = useRpc(connectorsConnectRpc);
+  const manifest = useRpc(slackManifestRpc);
+  const toast = useToast();
+  const [fields, setFields] = useState<Record<string, string>>({});
+  const [githubMode, setGithubMode] = useState<"gh-cli" | "token">("gh-cli");
+  const slackManifest = useQuery({ queryKey: ["bots", "slack-manifest"], queryFn: () => manifest({}), enabled: kind === "slack" });
+  const run = useMutation({
+    mutationFn: () => {
+      if (kind === "slack") return connect({ kind, appToken: (fields.appToken ?? "").trim(), botToken: (fields.botToken ?? "").trim(), ownerId: (fields.ownerId ?? "").trim() });
+      if (kind === "github") return connect({ kind, mode: githubMode, ...(githubMode === "token" ? { token: (fields.token ?? "").trim() } : {}) });
+      return connect({ kind, site: (fields.site ?? "").trim().replace(/^https?:\/\//, "").replace(/\/.*$/, ""), email: (fields.email ?? "").trim(), token: (fields.token ?? "").trim() });
+    },
+    onSuccess: ({ status }) => {
+      toast.show(`${CONNECTOR_NAMES[kind]} connected as ${status.as ?? "you"}`, { variant: "success" });
+      setFields({});
+      onDone();
+    },
+  });
+  const input = (key: string, label: string, placeholder: string, secret = false, help?: string) => (
+    <Field label={label} styles={styles} help={help}>
+      <TextInput accessibilityLabel={label} style={styles.input} value={fields[key] ?? ""} onChangeText={(value) => setFields({ ...fields, [key]: value })} placeholder={placeholder} secureTextEntry={secret} autoCapitalize="none" autoCorrect={false} />
+    </Field>
+  );
+  return (
+    <View style={{ gap: 12, marginTop: 8 }}>
+      {kind === "slack" ? (
+        <>
+          <Text style={styles.small}>1. Create a Slack app from this manifest (it turns on Socket Mode, so nothing needs a public URL). 2. Install it to your workspace and copy the Bot token (xoxb-). 3. Under Basic Information, create an app-level token with connections:write (xapp-). 4. Copy your own member ID from your Slack profile.</Text>
+          {slackManifest.data ? (
+            <View style={styles.row}>
+              <Button kind="secondary" size="small" icon="Copy" label="Copy manifest" styles={styles} onPress={() => void copyText(slackManifest.data.yaml).then(() => toast.show("Manifest copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+              <Text style={styles.small} selectable>
+                {slackManifest.data.createUrl}
+              </Text>
+            </View>
+          ) : null}
+          {input("botToken", "Bot token", "xoxb-…", true)}
+          {input("appToken", "App-level token", "xapp-…", true)}
+          {input("ownerId", "Your Slack member ID", "U0123ABCD", false, "Messages from you are always allowed.")}
+        </>
+      ) : null}
+      {kind === "github" ? (
+        <>
+          <View style={styles.row}>
+            <Chip label="GitHub CLI login" on={githubMode === "gh-cli"} styles={styles} onPress={() => setGithubMode("gh-cli")} />
+            <Chip label="Personal access token" on={githubMode === "token"} styles={styles} onPress={() => setGithubMode("token")} />
+          </View>
+          {githubMode === "gh-cli" ? <Text style={styles.small}>Uses the account gh is logged in to on this computer (gh auth login). Replies are posted as that account.</Text> : input("token", "Token", "ghp_…", true, "A classic token with the repo scope. Replies are posted as its account.")}
+        </>
+      ) : null}
+      {kind === "jira" ? (
+        <>
+          {input("site", "Site", "yourname.atlassian.net")}
+          {input("email", "Atlassian email", "you@company.com")}
+          {input("token", "API token", "From id.atlassian.com, Security, API tokens", true, "Replies are posted as you.")}
+        </>
+      ) : null}
+      <Text style={styles.small}>Tokens stay in a file on this computer that only you can read. Botwise never shows them again or sends them anywhere but {CONNECTOR_NAMES[kind]}.</Text>
+      <View style={styles.row}>
+        <Button kind="primary" label={run.isPending ? "Connecting…" : `Connect ${CONNECTOR_NAMES[kind]}`} disabled={run.isPending} styles={styles} onPress={() => run.mutate()} />
+      </View>
+      {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
+    </View>
+  );
+}
+
+function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; styles: Styles }) {
+  const patchBot = useRpc(patchBotRpc);
+  const queryClient = useQueryClient();
+  const save = useMutation({ mutationFn: (patch: BotPatch) => patchBot({ botId: bot.id, patch }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  const current = bot.connectors[kind];
+  const defaultHandle = bot.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "bot";
+  const handle = current?.handle || defaultHandle;
+  const placesOf = (value: BotConnectors[ConnectorKind]) => (!value ? [] : "channels" in value ? value.channels : "repos" in value ? value.repos : value.projects);
+  const [handleText, setHandleText] = useState(handle);
+  const [placesText, setPlacesText] = useState(placesOf(current).join(", "));
+  const write = (on: boolean) => {
+    const places = splitList(placesText);
+    const next = kind === "slack" ? { on, handle: handleText.trim() || defaultHandle, channels: places } : kind === "github" ? { on, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
+    save.mutate({ connectors: { ...bot.connectors, [kind]: next } });
+  };
+  return (
+    <View style={{ gap: 10, marginTop: 8 }}>
+      <SettingsSwitch label={`${bot.name} answers on ${CONNECTOR_NAMES[kind]}`} hint={howToAsk(kind, handle)} value={Boolean(current?.on)} onValueChange={(value) => write(value)} />
+      <Field label="Handle" styles={styles} help="The name people use to ask this bot.">
+        <TextInput accessibilityLabel="Handle" style={styles.input} value={handleText} onChangeText={setHandleText} autoCapitalize="none" autoCorrect={false} maxLength={40} />
+      </Field>
+      <Field label={PLACES[kind].label} styles={styles} help={PLACES[kind].help}>
+        <TextInput accessibilityLabel={PLACES[kind].label} style={styles.input} value={placesText} onChangeText={setPlacesText} placeholder={PLACES[kind].placeholder} autoCapitalize={kind === "jira" ? "characters" : "none"} autoCorrect={false} />
+      </Field>
+      <View style={styles.row}>
+        <Button kind="secondary" size="small" label="Save" disabled={save.isPending} styles={styles} onPress={() => write(Boolean(current?.on))} />
+      </View>
+      {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
+    </View>
+  );
+}
+
+function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: ConnectionStatus; styles: Styles; onChange(): void }) {
+  const disconnect = useRpc(connectorsDisconnectRpc);
+  const [open, setOpen] = useState(false);
+  const off = useMutation({ mutationFn: () => disconnect({ kind: status.kind }), onSuccess: onChange });
+  const c = styles.colors;
+  const name = CONNECTOR_NAMES[status.kind];
+  const listening = Boolean(bot.connectors[status.kind]?.on);
+  const tone = status.state === "live" ? c.statusSuccess : status.state === "error" ? c.statusDanger : undefined;
+  const stateLabel = !status.connected ? "Not connected" : status.state === "error" ? "Error" : status.state === "connecting" ? "Connecting" : listening ? "Listening" : "Connected";
+  return (
+    <View style={[styles.card, open ? { borderColor: c.accent } : null]}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}. ${stateLabel}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
+          <Icon name={ICONS[status.kind]} size={16} color={c.foreground} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={styles.title}>{name}</Text>
+          <Text style={styles.small} numberOfLines={2}>
+            {status.connected ? `As ${status.as ?? "you"}${status.site ? ` · ${status.site}` : ""}${status.hint ? ` · token ${status.hint}` : ""}${status.lastEventAt ? ` · last message ${relativeTime(status.lastEventAt)}` : ""}` : "Connect once for all bots on this computer."}
+          </Text>
+        </View>
+        <Badge label={stateLabel} tone={tone} styles={styles} />
+      </Pressable>
+      {status.error ? <Text style={[styles.danger, { marginTop: 6 }]}>{status.error}</Text> : null}
+      {open ? (
+        status.connected ? (
+          <>
+            <BotSettings bot={bot} kind={status.kind} styles={styles} />
+            <View style={[styles.row, { marginTop: 8 }]}>
+              <Button kind="quiet" size="small" label={off.isPending ? "Disconnecting…" : `Disconnect ${name}`} hint="Removes the token from this computer for every bot" disabled={off.isPending} styles={styles} onPress={() => off.mutate()} />
+            </View>
+            {off.error ? <Text style={styles.danger}>{errorText(off.error)}</Text> : null}
+          </>
+        ) : (
+          <ConnectForm kind={status.kind} styles={styles} onDone={onChange} />
+        )
+      ) : null}
+    </View>
+  );
+}
+
+const HUB_SOURCES: Array<{ id: HubSource; name: string }> = [
+  { id: "schedule", name: "Schedule" },
+  { id: "webhook", name: "Webhook" },
+  { id: "slack", name: "Slack" },
+  { id: "github", name: "GitHub" },
+  { id: "linear", name: "Linear" },
 ];
 
-// Where people reach the bot. Orca connects Slack, GitHub and Linear through Orca Cloud; in Paseo that is Paseo
-// Hub, which starts a chat with this bot from a trigger file you deploy.
-export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot: Bot; conversations: Conversation[]; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
+// Paseo Hub triggers, for people who already deploy them. Botwise's own connectors above do not need Hub.
+function HubAdvanced({ bot, styles }: { bot: Bot; styles: Styles }) {
   const hubTrigger = useRpc(hubTriggerRpc);
   const toast = useToast();
-  const [open, setOpen] = useState<HubSource | null>(null);
-  const trigger = useQuery({ queryKey: ["bots", "trigger", bot.id, open], queryFn: () => hubTrigger({ botId: bot.id, source: open! }), enabled: open !== null });
-  const fromHub = conversations.filter((conversation) => conversation.source === "env");
-  const c = styles.colors;
+  const [open, setOpen] = useState(false);
+  const [source, setSource] = useState<HubSource>("webhook");
+  const trigger = useQuery({ queryKey: ["bots", "trigger", bot.id, source], queryFn: () => hubTrigger({ botId: bot.id, source }), enabled: open });
+  return (
+    <View style={{ gap: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={styles.colors.foregroundMuted} />
+        <Text style={styles.groupTitle}>Advanced: Paseo Hub triggers</Text>
+      </Pressable>
+      {open ? (
+        <>
+          <Text style={styles.small}>Only if you already use Paseo Hub. Copy a trigger into your repository at the path shown, fill in the REPLACE_WITH values and run paseo hub deploy.</Text>
+          <View style={styles.row}>
+            {HUB_SOURCES.map((entry) => (
+              <Chip key={entry.id} label={entry.name} on={source === entry.id} styles={styles} onPress={() => setSource(entry.id)} />
+            ))}
+          </View>
+          {trigger.error ? <Text style={styles.danger}>{errorText(trigger.error)}</Text> : null}
+          {trigger.data ? (
+            <>
+              <View style={styles.spread}>
+                <Text style={styles.label} selectable>
+                  {trigger.data.fileName}
+                </Text>
+                <Button kind="secondary" size="small" icon="Copy" label="Copy trigger" styles={styles} onPress={() => void copyText(trigger.data.yaml).then(() => toast.show("Trigger copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+              </View>
+              <Text selectable style={styles.code}>
+                {trigger.data.yaml}
+              </Text>
+            </>
+          ) : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+// Where people reach the bot: Slack, GitHub and Jira, connected straight from this computer by Botwise itself.
+export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot: Bot; conversations: Conversation[]; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
+  const statusRpc = useRpc(connectorsStatusRpc);
+  const queryClient = useQueryClient();
+  const status = useQuery({ queryKey: ["bots", "connectors"], queryFn: () => statusRpc({}), refetchInterval: 10_000 });
+  const fromOutside = conversations.filter((conversation) => conversation.source === "env");
+  const deliveries = (status.data?.deliveries ?? []).filter((delivery) => delivery.botId === bot.id || delivery.botId === null).slice(0, 15);
+  const refresh = () => void queryClient.invalidateQueries({ queryKey: ["bots"] });
 
   return (
     <View style={{ gap: 22 }}>
-      <Text style={styles.muted}>People reach {bot.name} through Paseo Hub. Pick a place, copy its trigger into your repository at the path shown, fill in the REPLACE_WITH values and deploy it with paseo hub deploy.</Text>
+      <Text style={styles.muted}>People reach {bot.name} from Slack, GitHub and Jira. Botwise connects to them straight from this computer, so they work while Paseo is running and nothing else is needed.</Text>
+      {status.isPending ? <Text style={styles.muted}>Loading connections…</Text> : null}
+      {status.error ? <Text style={styles.danger}>{errorText(status.error)}</Text> : null}
       <View style={{ gap: 8 }}>
-        {CONNECTORS.map((connector) => {
-          const expanded = open === connector.id;
-          return (
-            <View key={connector.id} style={[styles.card, expanded ? { borderColor: c.accent } : null]}>
-              <Pressable accessibilityRole="button" accessibilityState={{ expanded }} accessibilityLabel={`${connector.name}. ${expanded ? "Hide" : "Set up"}`} onPress={() => setOpen(expanded ? null : connector.id)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name={connector.icon} size={16} color={c.foreground} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                  <Text style={styles.title}>{connector.name}</Text>
-                  <Text style={styles.small} numberOfLines={2}>
-                    How to ask: {connector.ask(bot)}
-                  </Text>
-                </View>
-                <Text style={styles.link}>{expanded ? "Hide" : "Set up"}</Text>
-              </Pressable>
-              {expanded ? (
-                <View style={{ gap: 8, marginTop: 6 }}>
-                  <Text style={styles.small}>Starts a chat on: {connector.starts}.</Text>
-                  {trigger.isPending ? <Text style={styles.muted}>Writing the trigger…</Text> : null}
-                  {trigger.error ? <Text style={styles.danger}>{errorText(trigger.error)}</Text> : null}
-                  {trigger.data ? (
-                    <>
-                      <View style={styles.spread}>
-                        <Text style={styles.label} selectable>
-                          {trigger.data.fileName}
-                        </Text>
-                        <Button
-                          kind="secondary"
-                          size="small"
-                          icon="Copy"
-                          label="Copy trigger"
-                          styles={styles}
-                          onPress={() =>
-                            void copyText(trigger.data.yaml).then(
-                              () => toast.show("Trigger copied", { variant: "success" }),
-                              (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }),
-                            )
-                          }
-                        />
-                      </View>
-                      <Text selectable style={styles.code}>
-                        {trigger.data.yaml}
-                      </Text>
-                    </>
-                  ) : null}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
+        {(status.data?.connections ?? []).map((connection) => (
+          <ConnectorCard key={connection.kind} bot={bot} status={connection} styles={styles} onChange={refresh} />
+        ))}
       </View>
 
       <View style={{ gap: 6 }}>
         <Text style={styles.groupTitle}>What Botwise enforces for these chats</Text>
-        <Text style={styles.body}>A chat started by a trigger reads {bot.name}'s memory but cannot change it, cannot start workers and cannot create automations. It can only track its work in items. Botwise enforces this; it does not rely on the bot obeying.</Text>
-        <Text style={styles.small}>Pausing the bot makes Paseo refuse new trigger chats. To stop events arriving at all, pause the trigger in Hub.</Text>
+        <Text style={styles.body}>Only you, and people in {bot.name}'s Who can ask (Settings), can start or steer a chat. Messages from anyone else never reach the bot. Each Slack thread, GitHub issue or Jira issue gets one chat.</Text>
+        <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from.</Text>
+        <Text style={styles.small}>Slack messages sent while Paseo is not running are not seen. GitHub and Jira catch up on the last 24 hours. A paused bot ignores messages.</Text>
       </View>
 
       <View style={{ gap: 8 }}>
-        <Text style={styles.groupTitle}>Chats started by triggers · {fromHub.length}</Text>
-        <ConversationList conversations={fromHub} styles={styles} navigation={navigation} empty="None yet. They show here once a deployed trigger fires." />
+        <Text style={styles.groupTitle}>Recent messages · {deliveries.length}</Text>
+        {deliveries.length === 0 ? <Text style={styles.muted}>None yet.</Text> : null}
+        {deliveries.map((delivery) => (
+          <View key={delivery.id} style={[styles.listRow, { gap: 2 }]}>
+            <Text style={styles.small}>
+              {CONNECTOR_NAMES[delivery.kind]} · {delivery.where} · {delivery.from} · {relativeTime(delivery.at)} · {OUTCOME[delivery.outcome]}
+            </Text>
+            <Text style={styles.body} numberOfLines={2}>
+              {delivery.text}
+            </Text>
+            {delivery.note ? <Text style={styles.small}>{delivery.note}</Text> : null}
+          </View>
+        ))}
       </View>
+
+      <View style={{ gap: 8 }}>
+        <Text style={styles.groupTitle}>Chats started from outside · {fromOutside.length}</Text>
+        <ConversationList conversations={fromOutside} styles={styles} navigation={navigation} empty="None yet." />
+      </View>
+
+      <HubAdvanced bot={bot} styles={styles} />
     </View>
   );
 }

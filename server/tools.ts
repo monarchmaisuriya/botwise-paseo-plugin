@@ -26,6 +26,7 @@ function botwiseToolName(toolName: string): string | null {
 }
 
 // Tools a provider may ask permission for that only touch the calling bot's own items, listings and suggestions.
+// bot_reply is not: a post outside Paseo waits for the owner, since a reply could carry what the bot read.
 const BOOKKEEPING = new Set(["bot_item_add", "bot_item_set", "bot_item_comment", "bot_item_done", "bot_item_cancel", "bot_item_list", "bot_item_show", "bot_automation_list", "bot_suggest"]);
 
 export function isOwnBookkeeping(toolName: string): boolean {
@@ -310,6 +311,34 @@ export function workerTool({ bots, items }: Stores) {
         await items.link(botId, input.item, [{ kind: "worker", ref: worker.id, title: input.title }]);
         if ((await items.get(botId, input.item)).status === "planned") await items.set(botId, input.item, { status: "working" }, "bot");
         return `Started worker ${worker.id} on branch ${input.branch}, linked to #${input.item}.`;
+      })(context),
+  });
+}
+
+// The one way a connector chat answers outside Paseo: a reply to the Slack thread, GitHub issue or Jira issue that started
+// it. The place comes from the calling chat's own metadata, written by Botwise when it created the chat, never from the
+// model.
+export const REPLIES_PER_THREAD_HOUR = 10;
+
+export function replyTool({ bots }: Stores, send: (thread: string, agentId: string, text: string, botName: string) => Promise<void>) {
+  const replies = new Map<string, number[]>();
+  return defineAgentTool({
+    name: "bot_reply",
+    description: "Answer the person who asked you, in the Slack thread, GitHub issue or Jira issue this chat came from. Write the whole answer; Markdown is fine.",
+    input: z.object({ text: z.string().min(1).max(10_000) }),
+    execute: (input, context) =>
+      safe(async ({ agent }) => {
+        const { botId } = bound(agent);
+        const value = agent.metadata[BOT_METADATA_KEY] as { thread?: unknown } | undefined;
+        const thread = typeof value?.thread === "string" ? value.thread : null;
+        if (!thread) throw new Error("This chat did not come from Slack, GitHub or Jira, so there is nowhere to reply. Answer here.");
+        const now = Date.now();
+        const recent = (replies.get(thread) ?? []).filter((at) => now - at < 3_600_000);
+        if (recent.length >= REPLIES_PER_THREAD_HOUR) throw new Error(`You have replied ${REPLIES_PER_THREAD_HOUR} times in this thread in the last hour; wait before replying again.`);
+        if (recent.length && now - recent[recent.length - 1] < 2_000) throw new Error("Wait a moment between replies.");
+        replies.set(thread, [...recent, now]);
+        await send(thread, agent.id, input.text, (await bots.get(botId)).name);
+        return "Replied.";
       })(context),
   });
 }

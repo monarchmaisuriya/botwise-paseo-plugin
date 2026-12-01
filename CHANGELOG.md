@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.2.0 - 2026-12-01
+
+- **Slack, GitHub and Jira, built in.** Botwise connects to them itself, from your computer, with no Paseo Hub and no public URL. Connect each once in a bot's Connectors tab, then turn it on per bot with a handle and where it listens.
+  - Slack: Socket Mode app from a manifest Botwise gives you; mention it or DM it; replies in the thread reach the same chat.
+  - GitHub: your GitHub CLI login or a token; comment `/<handle>` in a listed repository.
+  - Jira Cloud: site, email and API token; comment `/<handle>` in a listed project.
+- Each thread or issue gets one chat, and the bot answers there with the new `bot_reply` tool. It can post only to the place that chat came from, and each reply waits for your approval (at most 10 per thread per hour).
+- Only you and people in Who can ask can reach a bot; entries now name their service (`slack:U0123`, `github:login`, `jira:<account ID>`). Other people's messages never reach the bot. New chats are limited to 10 per sender and 30 per connector each hour.
+- Chats from outside run in Claude Code's Always Ask mode, so every command or file change waits for your approval. Codex bots cannot take them (Codex in Paseo has no mode that asks first).
+- The Connectors tab shows each connection's status and recent messages; Hub triggers move under Advanced.
+- The sidebar's Bots entry is labelled just "Botwise".
+- Slack and Jira were tested with unit tests only; GitHub was tested live.
+
 ## 2.1.0 - 2026-12-01
 
 - Bots have new pictures: 20 robot faces drawn for Botwise (Spark, Bolt, Pip, Echo and more) on the bot's color, in place of Orca's mascots. Existing bots keep a picture in the same place in the list; templates each have their own face.

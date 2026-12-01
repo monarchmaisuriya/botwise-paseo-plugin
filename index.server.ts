@@ -1,9 +1,10 @@
+import { join } from "node:path";
 import type { PluginHandlerContext, PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
 import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot } from "./shared/bots";
 import { type Automation, isOpen } from "./shared/items";
 import { AutomationStore } from "./server/automations";
 import { lookAround, tidyUp } from "./server/background";
-import { bindOnCreate, binding, boundBotId, instructOnOpen } from "./server/hooks";
+import { bindOnCreate, binding, boundBotId, connectorThread, instructOnOpen } from "./server/hooks";
 import { ItemStore } from "./server/items";
 import { notifyIfBackground, notifyItem } from "./server/notify";
 import { resolveDataRoot } from "./server/paseo-home";
@@ -11,18 +12,28 @@ import { createAttentionFeed, registerRpcs, type Services } from "./server/rpc";
 import { ensureHomeChat, registerHomeRpcs, sendWhenIdle } from "./server/rpc-home";
 import { Scheduler } from "./server/scheduler";
 import { BotStore } from "./server/store";
-import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, type Stores, suggestTool, workerTool } from "./server/tools";
+import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, replyTool, type Stores, suggestTool, workerTool } from "./server/tools";
+import { Connectors } from "./server/connectors/manager";
+import { Vault } from "./server/connectors/vault";
+import { registerConnectorRpcs } from "./server/connectors/rpc";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
 export default function contribute(server: PluginServerContext) {
   const log = (line: string) => console.log(line);
-  let stores: Promise<Stores> | null = null;
+  let stores: Promise<Stores & { connectors: Connectors }> | null = null;
   const getStores = () => {
     stores ??= resolveDataRoot().then((root) => {
       console.log(`botwise: data folder ${root}`);
       const bots = new BotStore(root);
-      return { bots, items: new ItemStore(bots), automations: new AutomationStore(bots) };
+      const connectors = new Connectors({
+        vault: new Vault(join(root, "connectors")),
+        bots,
+        deliver: (paseo, agentId, text) => deliverLater(paseo, agentId, text),
+        notify: (title, body) => void server.notifications.send({ title: `Botwise: ${title}`, body, key: `connector:${title}`, open: { type: "screen", screenId: "bots" } }).catch(() => undefined),
+        log,
+      });
+      return { bots, items: new ItemStore(bots), automations: new AutomationStore(bots), connectors };
     });
     return stores;
   };
@@ -30,8 +41,8 @@ export default function contribute(server: PluginServerContext) {
 
   // Tool sets by binding source (see BINDING_SOURCES in shared/bots.ts). Built once the stores exist.
   const perRunSuggestions = new Map<string, number>();
-  let toolSets: Record<BindingSource, ReturnType<typeof itemTools>> | null = null;
-  const toolsFor = async (source: BindingSource) => {
+  let toolSets: Record<BindingSource | "connector", ReturnType<typeof itemTools>> | null = null;
+  const toolsFor = async (source: BindingSource, connector: boolean) => {
     if (!toolSets) {
       const resolved = await getStores();
       const items = itemTools(resolved, (botId, item) => {
@@ -46,16 +57,17 @@ export default function contribute(server: PluginServerContext) {
       });
       toolSets = {
         app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved)] as never,
-        env: items,
+        env: items as never,
+        connector: [...items, replyTool(resolved, (thread, agentId, text, botName) => resolved.connectors.reply(thread, agentId, text, botName))] as never,
         look: [suggestTool(resolved, perRunSuggestions)] as never,
         tidy: [],
         worker: [],
       };
     }
-    return toolSets[source];
+    return toolSets[source === "env" && connector ? "connector" : source];
   };
 
-  const attention = createAttentionFeed(server, getStores, (paseo) => scheduler.connect(paseo));
+  const attention = createAttentionFeed(server, getStores, (paseo) => services.connect(paseo));
 
   async function deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean> {
     try {
@@ -65,6 +77,19 @@ export default function contribute(server: PluginServerContext) {
       log(`botwise: could not deliver to ${agentId}: ${error instanceof Error ? error.message : String(error)}`);
       return false;
     }
+  }
+
+  // Messages from connectors: queued per chat in arrival order, sent when the chat is idle, without making the poll
+  // or the socket wait for it.
+  const deliveryQueues = new Map<string, Promise<unknown>>();
+  function deliverLater(paseo: PaseoApi, agentId: string, text: string): boolean {
+    const previous = deliveryQueues.get(agentId) ?? Promise.resolve();
+    const next = previous.then(() => deliver(paseo, agentId, text));
+    deliveryQueues.set(agentId, next);
+    void next.finally(() => {
+      if (deliveryQueues.get(agentId) === next) deliveryQueues.delete(agentId);
+    });
+    return true;
   }
 
   // One automation run: the prompt goes to the Home Chat or a new chat, and the run is recorded. The slot is
@@ -115,7 +140,10 @@ export default function contribute(server: PluginServerContext) {
     getStore,
     getStores,
     scheduler,
-    connect: (paseo) => scheduler.connect(paseo),
+    connect: (paseo) => {
+      scheduler.connect(paseo);
+      getStores().then(({ connectors }) => connectors.connect(paseo)).catch((error: unknown) => log(`botwise: connectors not started: ${error instanceof Error ? error.message : String(error)}`));
+    },
     afterAnswer: (paseo) => attention.refresh(paseo),
     deliver,
     // A manual run is its own slot; it never takes the place of a scheduled one.
@@ -123,25 +151,26 @@ export default function contribute(server: PluginServerContext) {
   };
   registerRpcs(server, services);
   registerHomeRpcs(server, services);
+  registerConnectorRpcs(server, services, async () => (await getStores()).connectors);
 
   // A bot conversation changed in a way the sidebar shows: refresh the list now instead of at the next poll.
   const refreshFor = (agent: PluginHookAgent, paseo: PaseoApi) => {
-    scheduler.connect(paseo);
+    services.connect(paseo);
     if (boundBotId(agent.metadata)) void attention.refresh(paseo);
   };
   // Hooks run for every agent on the daemon. They check the binding before touching the data folder, so a
   // problem with bot data can only affect bot agents.
   const removers = [
     server.addHook("agent.create.before", async ({ request }, { paseo }) => {
-      scheduler.connect(paseo);
+      services.connect(paseo);
       if (!request.env?.[BOT_ENV] && !boundBotId(request.metadata)) return undefined;
       return bindOnCreate(await getStore(), request, log);
     }),
     server.addHook("agent.open.before", async ({ request }, { paseo }) => {
-      scheduler.connect(paseo);
+      services.connect(paseo);
       if (request.purpose !== "interactive" || !boundBotId(request.metadata)) return undefined;
       const source = binding(request.metadata)?.source ?? "app";
-      const tools = await toolsFor(source);
+      const tools = await toolsFor(source, connectorThread(request.metadata) !== null);
       return instructOnOpen(await getStore(), request, log, () => tools as never);
     }),
     server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
@@ -182,6 +211,7 @@ export default function contribute(server: PluginServerContext) {
   ];
   return () => {
     scheduler.stop();
+    void stores?.then(({ connectors }) => connectors.stop());
     attention.dispose();
     for (const remove of removers) remove();
   };

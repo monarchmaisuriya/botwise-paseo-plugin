@@ -1,6 +1,6 @@
 # botwise-paseo-plugin
 
-Botwise is a Paseo plugin that replicates Orca Bots (https://orca.dev/bots): named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and Hub triggers bound to a bot. What it does for the user is in `OVERVIEW.md`.
+Botwise is a Paseo plugin that replicates Orca Bots (https://orca.dev/bots): named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and its own Slack, GitHub and Jira connectors (Paseo Hub triggers remain as an option). What it does for the user is in `OVERVIEW.md`.
 
 The 24 template definitions (`shared/templates.ts`), the template skills (`server/template-skills.ts`) and the adapted bot rules (`server/prompt.ts`) come from Orca, MIT licensed; the licence is in `assets/orca/LICENSE`. The bot pictures (`client/avatars.ts`) are drawn for Botwise.
 
@@ -8,16 +8,16 @@ The 24 template definitions (`shared/templates.ts`), the template skills (`serve
 
 | Owner | Owns |
 | --- | --- |
-| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the trigger template |
+| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the trigger template, the Slack, GitHub and Jira connectors (`server/connectors/`) |
 | Paseo | Agents, chats, permissions, workspaces and worktrees |
-| Paseo Hub | Slack, GitHub, Linear, schedule and webhook events, sender allowlists, replies |
+| Paseo Hub (optional) | Hub trigger events, sender allowlists and replies, for owners who deploy Hub triggers |
 
-An agent is bound to a bot by agent metadata `botwise: { botId, source? }`. The source decides what it gets (`shared/bots.ts`, `BINDING_SOURCES`):
+An agent is bound to a bot by agent metadata `botwise: { botId, source?, thread? }`. `thread` is set only on chats a connector starts. The source decides what it gets (`shared/bots.ts`, `BINDING_SOURCES`):
 
 | Source | Started by | Instructions | Tools |
 | --- | --- | --- | --- |
 | `app` (or none) | You, an automation, the composer picker | bot rules, SOUL.md, MEMORY.md | items, memory, automations, workers, instructions |
-| `env` | Hub trigger (`PASEO_BOT`) | bot rules, read-only memory | items only |
+| `env` | A connector (Slack, GitHub, Jira) or a Hub trigger (`PASEO_BOT`) | bot rules, read-only memory | items; connector chats also get `bot_reply` and run in Claude `default` mode (Codex has no mode that asks first, so it cannot take connector chats) |
 | `look` | Look around | read-only look around | `bot_suggest`; provider read-only mode; any write request is denied |
 | `tidy` | Tidy memory | tidy framing | none; output validated before it is written |
 | `worker` | `bot_worker_start` | none | none |
@@ -38,7 +38,22 @@ Server code is in `server/`, client screens in `client/`, shared contracts in `s
 
 The data folder is found by resolving `PASEO_HOME` through `@getpaseo/server/daemon-control`, the same way the Memorise plugin does. The plugin API offers no data folder, so this relies on the daemon's package layout. If a Paseo update moves it, the plugin fails at its first bot operation with "@getpaseo/server/daemon-control has no resolvePaseoHome; this Paseo version is not supported".
 
-## Connect a bot to Hub
+## Connectors
+
+`server/connectors/` holds one file per service plus the router and the credential vault:
+
+- `slack.ts`: Socket Mode (`apps.connections.open`, then a WebSocket; every envelope is acknowledged), the app manifest, event filtering, `chat.postMessage`.
+- `github.ts`: `GET /repos/{o}/{r}/issues/comments?since=` per listed repo, with ETags; a line starting `/<handle>` asks a bot.
+- `jira.ts`: `POST /rest/api/3/search/jql` for issues updated in the listed projects, then `GET /rest/api/3/issue/{key}/comment`; replies in Atlassian Document Format.
+- `router.ts`: picks the bot, checks Who can ask (exact, per service), rate limits new chats (10 per sender and 30 per connector per hour), and starts or continues one chat per thread.
+- `vault.ts`: `<data>/connectors/credentials.json` and `state.json`, both mode 0600. Tokens never reach the client, a prompt or a log.
+- `manager.ts`: the Slack socket, the 60 s poll loop, replies and connect/disconnect.
+
+`bot_reply` posts only when the vault's thread map says this exact agent was started for that thread; the agent's metadata alone is not trusted. Each reply waits for the owner's approval (it could carry what the bot read), at most 10 per thread per hour. Events for one thread are routed one at a time; messages to an existing chat are queued and sent when it is idle. Botwise's own GitHub and Jira comments are recorded as seen, and lines starting with `/` in replies are neutralized, so a reply never wakes a bot.
+
+Verified live on a test daemon: GitHub connect through the `gh` login and a poll of a real repo (ETag stored, no posts). Slack and Jira were not run against real accounts (no workspace or site available); they are covered by unit tests against the documented payloads.
+
+## Connect a bot to Hub (optional)
 
 Hub is not connected on this daemon today (`paseo hub status` reports `not_connected`). To connect it:
 

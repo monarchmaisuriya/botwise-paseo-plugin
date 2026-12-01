@@ -1,0 +1,64 @@
+import { defineRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+// Connectors built into Botwise: Slack (Socket Mode, an outbound WebSocket), GitHub (notifications, polled) and Jira
+// Cloud (JQL search, polled). Nothing needs a public URL or another service. One connection of each kind per daemon;
+// each bot opts in and says where it listens.
+export const CONNECTOR_KINDS = ["slack", "github", "jira"] as const;
+export const connectorKindSchema = z.enum(CONNECTOR_KINDS);
+export type ConnectorKind = z.infer<typeof connectorKindSchema>;
+export const CONNECTOR_NAMES: Record<ConnectorKind, string> = { slack: "Slack", github: "GitHub", jira: "Jira" };
+
+// What a bot listens to on each connector. Off by default.
+export const botConnectorsSchema = z.object({
+  slack: z.object({ on: z.boolean(), handle: z.string().max(40), channels: z.array(z.string().max(40)).max(50) }).optional(),
+  // Up to 10 repos ("owner/name"); a comment line starting with /<handle> asks the bot.
+  github: z.object({ on: z.boolean(), handle: z.string().max(40), repos: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)).max(10) }).optional(),
+  // Project keys; a comment line starting with /<handle> asks the bot.
+  jira: z.object({ on: z.boolean(), handle: z.string().max(40), projects: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{0,19}$/)).min(1).max(20) }).optional(),
+});
+export type BotConnectors = z.infer<typeof botConnectorsSchema>;
+
+// What the client may see about a connection: never a token, only who it is connected as and the token's last 4.
+export const connectionStatusSchema = z.object({
+  kind: connectorKindSchema,
+  connected: z.boolean(),
+  as: z.string().nullable(),
+  site: z.string().nullable(),
+  hint: z.string().nullable(),
+  state: z.enum(["off", "connecting", "live", "error"]),
+  error: z.string().nullable(),
+  lastEventAt: z.string().nullable(),
+});
+export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
+
+export const deliverySchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  kind: connectorKindSchema,
+  botId: z.string().nullable(),
+  from: z.string(),
+  where: z.string(),
+  text: z.string(),
+  outcome: z.enum(["started", "continued", "queued", "not-allowed", "paused", "no-bot", "failed", "ignored"]),
+  note: z.string().nullable(),
+  agentId: z.string().nullable(),
+});
+export type Delivery = z.infer<typeof deliverySchema>;
+export const MAX_DELIVERIES = 200;
+
+export const connectInputSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("slack"), appToken: z.string().regex(/^xapp-/, "The app-level token starts with xapp-"), botToken: z.string().regex(/^xoxb-/, "The bot token starts with xoxb-"), ownerId: z.string().regex(/^[UW][A-Z0-9]+$/, "Your Slack member ID looks like U0123ABCD") }),
+  z.object({ kind: z.literal("github"), mode: z.enum(["gh-cli", "token"]), token: z.string().optional() }),
+  z.object({ kind: z.literal("jira"), site: z.string().regex(/^[a-z0-9-]+\.atlassian\.net$/, "Your site looks like yourname.atlassian.net"), email: z.string().email(), token: z.string().min(10) }),
+]);
+export type ConnectInput = z.infer<typeof connectInputSchema>;
+
+export const connectorsStatusRpc = defineRpc({
+  name: "botwise.connectors.status",
+  input: z.object({}),
+  output: z.object({ connections: z.array(connectionStatusSchema), deliveries: z.array(deliverySchema) }),
+});
+export const connectorsConnectRpc = defineRpc({ name: "botwise.connectors.connect", input: connectInputSchema, output: z.object({ status: connectionStatusSchema }) });
+export const connectorsDisconnectRpc = defineRpc({ name: "botwise.connectors.disconnect", input: z.object({ kind: connectorKindSchema }), output: z.object({ ok: z.literal(true) }) });
+export const slackManifestRpc = defineRpc({ name: "botwise.connectors.slack.manifest", input: z.object({}), output: z.object({ yaml: z.string(), createUrl: z.string() }) });

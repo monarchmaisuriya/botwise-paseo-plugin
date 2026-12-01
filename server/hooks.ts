@@ -8,6 +8,14 @@ type JsonValue = PluginHookAgent["metadata"][string];
 type CreateRequest = { config: unknown; env?: Record<string, string>; metadata?: Record<string, JsonValue>; workspaceId: string | null };
 type Log = (line: string) => void;
 
+// Whether a bot chat was started by a Botwise connector: its binding carries the thread it answers in.
+export function connectorThread(metadata: Readonly<Record<string, JsonValue>> | undefined): string | null {
+  const value = metadata?.[BOT_METADATA_KEY];
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const thread = (value as Record<string, JsonValue>).thread;
+  return typeof thread === "string" ? thread : null;
+}
+
 export function binding(metadata: Readonly<Record<string, JsonValue>> | undefined): { botId: string; source: BindingSource } | null {
   const value = metadata?.[BOT_METADATA_KEY];
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -59,7 +67,7 @@ export async function bindOnCreate(store: BotStore, request: CreateRequest, log:
 // A turned-off bot keeps instructing its existing conversations: turning off only blocks new ones.
 // Conversations started from outside (PASEO_BOT, such as Hub reading Slack or GitHub text) get no
 // memory tool, so other people's text cannot write what every later conversation reads.
-export type ToolsFor = (source: BindingSource, agentId: string) => OpenRequest["tools"];
+export type ToolsFor = (source: BindingSource, agentId: string, connector: boolean) => OpenRequest["tools"];
 
 // What each kind of bot agent is told and given. Workers do code work under a bot but are not the bot: they get
 // nothing. Look-around and tidy-up runs carry their own task in their first message.
@@ -85,8 +93,9 @@ export async function instructOnOpen(store: BotStore, request: OpenRequest, log:
     const problem = fileLimitProblem(bot.name, kind, file.text);
     if (problem) throw new Error(problem);
   }
-  const tools = toolsFor(bound.source, request.agentId);
-  const instructions = bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source) : backgroundInstructions(bot, soul.text, memory.text, bound.source);
+  const connector = bound.source === "env" && connectorThread(request.metadata) !== null;
+  const tools = toolsFor(bound.source, request.agentId, connector);
+  const instructions = bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source, connector) : backgroundInstructions(bot, soul.text, memory.text, bound.source);
   return {
     ...request,
     appendSystemPrompt: instructions ? [...(request.appendSystemPrompt ?? []), instructions] : request.appendSystemPrompt,

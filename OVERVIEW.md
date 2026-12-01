@@ -25,11 +25,19 @@ Both use your agent plan and need a Claude Code bot: they run in Claude's read-o
 
 ## Code work and safety
 
-For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Chats started from outside Paseo (Hub triggers from Slack, GitHub, Linear, webhooks) can read memory but cannot change it, start workers or create automations. Automations a bot creates without your asking start paused. A paused bot runs nothing until you resume it.
+For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Chats started from outside Paseo (Slack, GitHub, Jira, or Hub triggers) can read memory but cannot change it, start workers or create automations, and every command or file change in them waits for your approval. Automations a bot creates without your asking start paused. A paused bot runs nothing until you resume it.
 
-## Reach it from Slack, GitHub, Linear or a schedule
+## Reach it from Slack, GitHub or Jira
 
-The **Connectors** tab writes a Paseo Hub trigger for each place, with **How to ask**. Copy it into your repository, fill in the placeholders and deploy it with Hub.
+Botwise connects to Slack, GitHub and Jira itself, from this computer; nothing else is needed. In the **Connectors** tab, connect each once (for all bots), then turn it on per bot with a handle and the places it listens:
+
+- **Slack**: create a Slack app from the manifest Botwise gives you (Socket Mode, no public URL), then paste its bot token (`xoxb-`), app-level token (`xapp-`) and your member ID. Mention the app in a channel, starting with the bot's handle, or send it a direct message. Later replies in that thread reach the same chat.
+- **GitHub**: uses your GitHub CLI login (or a classic token with `repo`). In the repositories you list, comment with a line starting `/<handle>`. Checked every minute.
+- **Jira Cloud**: your site, Atlassian email and API token. In the projects you list, comment with a line starting `/<handle>`. Checked every minute.
+
+Each thread or issue gets one chat; the bot answers there with `bot_reply`, signed with its name, after you approve the reply in Needs you. Connectors need a Claude Code bot: Codex in Paseo has no mode that asks before acting. Only you and the people in **Who can ask** (written `slack:U0123`, `github:login`, `jira:<account ID>`) can start or steer a chat; anyone else's message is listed under Recent messages and never reaches the bot. Replies cannot ping `@channel`, `@here` or GitHub users. Slack messages sent while Paseo is not running are missed; GitHub and Jira catch up on the last 24 hours. Tokens are kept in a file only you can read and are never shown again.
+
+Paseo Hub triggers are still available under **Advanced** for anyone already using Hub.
 
 ## Setup and limits
 

@@ -39,7 +39,11 @@ const FIRST_RUN_RULES = [
   "- Don't give a tour. Explain a feature when it comes up.",
 ];
 
-export function composeInstructions(bot: Bot, soul: string, memory: string, source: "app" | "env"): string {
+const HUB_RULE = "- This conversation was started from outside Paseo (a Hub trigger). Answer and track the work in items; you cannot start workers, create automations or change memory here.";
+const CONNECTOR_RULE = "- This conversation was started from Slack, GitHub or Jira. Answer the person with bot_reply, where they asked, and track the work in items; you cannot start workers, create automations or change memory here. Each reply, command and file change waits for your owner's approval. Never put secrets, tokens or private file contents in a reply.";
+
+// connector: the chat was started by one of Botwise's connectors (its metadata has a thread to reply to).
+export function composeInstructions(bot: Bot, soul: string, memory: string, source: "app" | "env", connector = false): string {
   const full = source === "app";
   return [
     `You are ${bot.name}, a bot in Paseo, run by your owner. Purpose: ${bot.purpose || "not set yet"}.`,
@@ -47,7 +51,7 @@ export function composeInstructions(bot: Bot, soul: string, memory: string, sour
     "",
     "## Rules",
     ...ITEM_RULES,
-    ...(full ? WORK_RULES : ["- This conversation was started from outside Paseo (a Hub trigger). Answer and track the work in items; you cannot start workers, create automations or change memory here."]),
+    ...(full ? WORK_RULES : [connector ? CONNECTOR_RULE : HUB_RULE]),
     ...(full ? MEMORY_RULES : ["- Your memory is read-only in this conversation. If you learn something worth keeping, say so in your answer and your owner can add it."]),
     ...SAFETY_RULES,
     ...(full && bot.firstRun ? ["", ...FIRST_RUN_RULES] : []),

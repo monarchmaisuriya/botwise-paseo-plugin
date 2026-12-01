@@ -83,11 +83,11 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
     </Pressable>
   );
 
-  if (state.kind === "connecting") return block(row("bots", "Bots", null, "muted", "Open Botwise", openBots));
-  if (state.kind === "empty") return block(row("bots", "Bots", "Create your first bot", "muted", "Open Botwise to create your first bot", openBots));
+  if (state.kind === "connecting") return block(row("bots", "Bots", null, "muted", "Botwise", openBots));
+  if (state.kind === "empty") return block(row("bots", "Bots", "Create your first bot", "muted", "Botwise", openBots));
   if (state.kind === "calm") {
     const detail = `Nothing needs you · ${state.bots} bot${state.bots === 1 ? "" : "s"}`;
-    return block(row("bots", "Bots", detail, "muted", `Open Botwise. ${detail}`, openBots));
+    return block(row("bots", "Bots", detail, "muted", "Botwise", openBots));
   }
 
   const listed = state.bots;
@@ -119,7 +119,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Open Botwise"
+          accessibilityLabel="Botwise"
           onPress={openBots}
           style={(pressState) => ({ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
         >

@@ -1,14 +1,17 @@
 import { BOT_ENV, type Bot, type HubSource } from "../shared/bots";
 
-// The people who may start the bot: the owner plus "Who can ask". Hub enforces from_users before any agent starts.
-function fromUsers(owner: string, whoCanAsk: readonly string[]): string {
-  return `      from_users: [${[owner, ...whoCanAsk].map(scalar).join(", ")}]`;
+// The people who may start the bot: the owner plus the "Who can ask" entries for this service ("slack:U0123" becomes
+// U0123); entries without a service prefix are kept as written. Hub enforces from_users before any agent starts.
+export function fromUsers(owner: string, whoCanAsk: readonly string[], service: string): string {
+  const known = /^(slack|github|jira|linear):/;
+  const people = whoCanAsk.flatMap((entry) => (entry.startsWith(`${service}:`) ? [entry.slice(service.length + 1)] : known.test(entry) ? [] : [entry]));
+  return `      from_users: [${[owner, ...people].map(scalar).join(", ")}]`;
 }
 
 const EVENTS = (who: readonly string[]): Record<HubSource, string[]> => ({
-  slack: ["  slack.mention:", "    filters:", fromUsers("REPLACE_WITH_YOUR_SLACK_MEMBER_ID", who), "      channels: [REPLACE_WITH_CHANNEL_ID]"],
-  github: ["  github.issue_comment_created:", "    filters:", "      repo: REPLACE_WITH_OWNER/REPO", fromUsers("REPLACE_WITH_YOUR_GITHUB_LOGIN", who), "      pattern: \"@bot\""],
-  linear: ["  linear.comment_created:", "    filters:", fromUsers("REPLACE_WITH_YOUR_LINEAR_USER_ID", who)],
+  slack: ["  slack.mention:", "    filters:", fromUsers("REPLACE_WITH_YOUR_SLACK_MEMBER_ID", who, "slack"), "      channels: [REPLACE_WITH_CHANNEL_ID]"],
+  github: ["  github.issue_comment_created:", "    filters:", "      repo: REPLACE_WITH_OWNER/REPO", fromUsers("REPLACE_WITH_YOUR_GITHUB_LOGIN", who, "github"), "      pattern: \"@bot\""],
+  linear: ["  linear.comment_created:", "    filters:", fromUsers("REPLACE_WITH_YOUR_LINEAR_USER_ID", who, "linear")],
   schedule: ["  schedule.tick:", "    recurrence:", "      start: \"2026-12-01T09:00:00\"", "      rule: \"FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR\"", "      timezone: Asia/Kolkata"],
   webhook: ["  webhook.received: {}"],
 });
