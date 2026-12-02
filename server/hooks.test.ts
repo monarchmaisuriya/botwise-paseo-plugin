@@ -102,6 +102,19 @@ const toolSets = () => {
 const names = (result: Awaited<ReturnType<typeof instructOnOpen>>) => result?.tools.map((tool) => tool.name) ?? [];
 
 describe("instructOnOpen", () => {
+  it("omits disabled memory and its tools without disturbing another bot", async () => {
+    const off = await store.save(base);
+    const on = await store.save({ ...base, name: "Other" });
+    await store.appendMemory(off.id, "DISABLED-MEMORY-CANARY");
+    await store.patch(off.id, { memoryEnabled: false });
+    const disabled = await instructOnOpen(store, openRequest({ botwise: { botId: off.id } }), log, toolSets());
+    expect(disabled?.appendSystemPrompt?.join("\n")).not.toContain("DISABLED-MEMORY-CANARY");
+    expect(names(disabled)).not.toContain("bot_remember");
+    expect(names(disabled)).toContain("bot_item_add");
+    const enabled = await instructOnOpen(store, openRequest({ botwise: { botId: on.id } }), log, toolSets());
+    expect(names(enabled)).toContain("bot_remember");
+  });
+
   it("does nothing for an agent without a binding, before touching the store", async () => {
     const notAFolder = join(root, "file");
     await writeFile(notAFolder, "");

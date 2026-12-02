@@ -72,8 +72,56 @@ function isMissing(error: unknown): boolean {
 // operations (memory appends, revision-checked saves) from interleaving.
 export class BotStore {
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly tidyTokens = new Map<string, object>();
 
   constructor(readonly root: string) {}
+
+  recordResult(id: string, agentId: string, failed: boolean): Promise<void> {
+    return this.serialize(async () => {
+      const bot = await this.get(id);
+      bot.unreadResult = { id: randomBytes(8).toString("hex"), agentId, failed };
+      await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
+    });
+  }
+
+  acknowledgeResult(id: string, resultId: string, agentId: string): Promise<void> {
+    return this.serialize(async () => {
+      const bot = await this.get(id);
+      if (bot.unreadResult?.id !== resultId || bot.unreadResult.agentId !== agentId) return;
+      bot.unreadResult = null;
+      await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
+    });
+  }
+
+  private invalidateTidy(before: Bot, after: Bot): void {
+    if ((before.enabled && !after.enabled) || (before.memoryEnabled && !after.memoryEnabled) || (before.tidyUp.on && !after.tidyUp.on)) this.tidyTokens.set(before.id, {});
+  }
+
+  beginTidy(id: string): Promise<{ memory: BotFile; token: object } | null> {
+    return this.serialize(async () => {
+      const bot = await this.get(id);
+      if (!bot.enabled || !bot.memoryEnabled || !bot.tidyUp.on) return null;
+      const token = this.tidyTokens.get(id) ?? {};
+      this.tidyTokens.set(id, token);
+      return { memory: await this.readFile(id, "memory"), token };
+    });
+  }
+
+  commitTidy(id: string, text: string, snapshot: { memory: BotFile; token: object }, now = new Date()): Promise<boolean> {
+    return this.serialize(async () => {
+      const bot = await this.get(id);
+      if (!bot.enabled || !bot.memoryEnabled || !bot.tidyUp.on || this.tidyTokens.get(id) !== snapshot.token) return false;
+      const current = await this.readFile(id, "memory");
+      if (current.revision !== snapshot.memory.revision) return false;
+      const problem = fileLimitProblem(bot.name, "memory", text);
+      if (problem) throw new Error(problem);
+      if (current.text !== text) {
+        await this.writeWithHistory(id, "memory", current.text, text, now);
+        await this.recordMemoryChange(id, current.text, text, { by: "tidy-up", source: null }, now);
+      }
+      return true;
+    });
+  }
 
   serialize<T>(operation: () => Promise<T>): Promise<T> {
     const next = this.queue.then(operation, operation);
@@ -169,6 +217,7 @@ export class BotStore {
       if (fields.id) {
         const existing = await this.get(fields.id);
         const bot = botSchema.parse({ ...existing, ...botFields, cwd: cwd?.trim() || existing.cwd, id: existing.id, createdAt: existing.createdAt, updatedAt: stamp });
+        this.invalidateTidy(existing, bot);
         await this.writeAtomic(join(this.dir(bot.id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
         return bot;
       }
@@ -188,7 +237,26 @@ export class BotStore {
   // One or more settings, applied to the bot as it is now (no lost update from a stale screen).
   patch(id: string, patch: BotPatch, now = new Date()): Promise<Bot> {
     return this.serialize(async () => {
-      const bot = botSchema.parse({ ...(await this.get(id)), ...botPatchSchema.parse(patch), updatedAt: now.toISOString() });
+      const existing = await this.get(id);
+      const bot = botSchema.parse({ ...existing, ...botPatchSchema.parse(patch), updatedAt: now.toISOString() });
+      this.invalidateTidy(existing, bot);
+      await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
+      return bot;
+    });
+  }
+
+  applyProfile(id: string, expected: string, soulRevision: string, change: { name?: string; purpose?: string; soul?: string }): Promise<Bot> {
+    return this.serialize(async () => {
+      const current = await this.get(id);
+      if (current.updatedAt !== expected) throw new StaleRevisionError();
+      const soul = await this.readFile(id, "soul");
+      if (soul.revision !== soulRevision) throw new StaleRevisionError();
+      if (change.soul !== undefined) {
+        const problem = fileLimitProblem(current.name, "soul", change.soul);
+        if (problem) throw new Error(problem);
+        await this.writeWithHistory(id, "soul", soul.text, change.soul, new Date());
+      }
+      const bot = botSchema.parse({ ...current, ...(change.name !== undefined ? { name: change.name } : {}), ...(change.purpose !== undefined ? { purpose: change.purpose } : {}), updatedAt: new Date().toISOString() });
       await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
       return bot;
     });
@@ -227,12 +295,13 @@ export class BotStore {
   }
 
   // `source` names the conversation that saved the note, so the owner can trace where a fact came from.
-  appendMemory(id: string, note: string, now = new Date(), source?: string): Promise<string> {
+  appendMemory(id: string, note: string, now = new Date(), source?: string, automated = false): Promise<string> {
     return this.serialize(async () => {
       const line = note.trim().replace(/\s*\n\s*/g, " ");
       if (!line) throw new Error("The note is empty. Write one fact to remember.");
       if (line.length > MAX_NOTE_CHARS) throw new Error(`The note is ${line.length.toLocaleString("en-US")} characters; the limit is ${MAX_NOTE_CHARS.toLocaleString("en-US")}. Save one short fact.`);
       const bot = await this.get(id);
+      if (automated && !bot.memoryEnabled) throw new Error("Bot-specific memory is off. Your owner can enable it in Settings.");
       const current = await this.readFile(id, "memory");
       const prefix = current.text === "" || current.text.endsWith("\n") ? current.text : `${current.text}\n`;
       const words = source?.trim().replace(/\s+/g, " ") ?? "";
@@ -247,8 +316,9 @@ export class BotStore {
   }
 
   // Takes every line stating `fact` out of MEMORY.md.
-  forgetMemory(id: string, fact: string, author: MemoryAuthor, now = new Date()): Promise<number> {
+  forgetMemory(id: string, fact: string, author: MemoryAuthor, now = new Date(), automated = false): Promise<number> {
     return this.serialize(async () => {
+      if (automated && !(await this.get(id)).memoryEnabled) throw new Error("Bot-specific memory is off. Your owner can enable it in Settings.");
       const needle = fact.trim().toLowerCase();
       // A few letters would match almost every line.
       if (needle.length < 8) throw new Error("Name the fact to forget in a few words (at least 8 characters).");
@@ -319,6 +389,7 @@ export class BotStore {
       await mkdir(trash, { recursive: true });
       const target = join(trash, `${id}-${stamp}`);
       await rename(this.dir(id), target);
+      this.tidyTokens.delete(id);
       return target;
     });
   }

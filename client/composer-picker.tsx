@@ -43,6 +43,8 @@ export function ComposerBotPicker() {
     await composer.setProvider(bot.provider);
     await composer.setModel(bot.model);
     if (bot.modeId) await composer.setMode(bot.modeId);
+    if (bot.thinkingOptionId) await composer.setThinking(bot.thinkingOptionId);
+    if (Object.keys(bot.providerOptions).length) await composer.setOptions(bot.providerOptions);
     await composer.setMetadata({ [BOT_METADATA_KEY]: { botId: bot.id } });
   };
 

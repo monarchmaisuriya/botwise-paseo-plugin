@@ -18,6 +18,25 @@ afterEach(async () => {
 });
 
 describe("BotStore", () => {
+  it("discards cleanup after memory was disabled and re-enabled", async () => {
+    const bot = await store.save(input);
+    await store.appendMemory(bot.id, "Keep release notes short");
+    const snapshot = await store.beginTidy(bot.id);
+    expect(snapshot).not.toBeNull();
+    await store.patch(bot.id, { memoryEnabled: false });
+    await store.patch(bot.id, { memoryEnabled: true });
+    expect(await store.commitTidy(bot.id, "- Old result\n", snapshot!)).toBe(false);
+    expect((await store.readFile(bot.id, "memory")).text).toContain("Keep release notes short");
+  });
+
+  it("does not overwrite an owner edit with a stale cleanup result", async () => {
+    const bot = await store.save(input);
+    const snapshot = await store.beginTidy(bot.id);
+    await store.appendMemory(bot.id, "New owner fact");
+    expect(await store.commitTidy(bot.id, "- Old result\n", snapshot!)).toBe(false);
+    expect((await store.readFile(bot.id, "memory")).text).toContain("New owner fact");
+  });
+
   it("creates a bot with its two Markdown files and lists it", async () => {
     const bot = await store.save(input);
     expect(bot.id).toMatch(/^scout-[a-z2-7]{6}$/);

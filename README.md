@@ -10,20 +10,26 @@ The 24 template definitions (`shared/templates.ts`), the template skills (`serve
 
 | Owner | Owns |
 | --- | --- |
-| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the Slack, GitHub and Jira connectors (`server/connectors/`) |
+| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/, proposals.json, delegations.json), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the Slack, GitHub and Jira connectors (`server/connectors/`) |
 | Paseo | Agents, chats, permissions, workspaces and worktrees |
 
 An agent is bound to a bot by agent metadata `botwise: { botId, source?, thread? }`. `thread` is set only on chats a connector starts. The source decides what it gets (`shared/bots.ts`, `BINDING_SOURCES`):
 
 | Source | Started by | Instructions | Tools |
 | --- | --- | --- | --- |
-| `app` (or none) | You, an automation, the composer picker | bot rules, SOUL.md, MEMORY.md | items, memory, automations, workers, instructions |
+| `app` (or none) | You, an automation, the composer picker, delegated specialist task | bot rules, SOUL.md, enabled MEMORY.md | items, enabled memory, Skills, reviewed management, named-bot delegation and workers |
 | `env` | A connector (Slack, GitHub, Jira) or an agent created with `PASEO_BOT` | bot rules, read-only memory | items; connector chats also get `bot_reply` and run in Claude `default` mode (Codex has no mode that asks first, so it cannot take connector chats) |
 | `look` | Look around | read-only look around | `bot_suggest`; provider read-only mode; any write request is denied |
 | `tidy` | Tidy memory | tidy framing | none; output validated before it is written |
 | `worker` | `bot_worker_start` | none | none |
 
 The scheduler runs inside the plugin server process. It takes the daemon connection the plugin process shares with every handler, from the first hook, RPC or subscription call; the sidebar pings it when the app opens.
+
+Private Skills and reviewed changes are in `server/skills.ts`, `server/proposals.ts`, `server/workflow-tools.ts` and `server/workflow-rpc.ts`; shared contracts are in `shared/workflows.ts`. Delegations use `server/delegations.ts`. Applying proposals are claimed before mutation and become uncertain on restart; uncertain operations are never replayed. Unresolved proposals are retained independently of terminal-history pruning. Skill imports copy one bounded text file and never execute supporting code.
+
+`memoryEnabled` controls Botwise prompt injection, agent writes and cleanup, not independent plugin tools or existing chat history. Cleanup commits check the original note revision and an invalidation token, including off/on cycles. Memorise availability reads its documented status file only; no shared-memory backend or copying is implemented.
+
+Automation `status` retains its older four-value vocabulary. Optional `outcome` records truthful task lifecycle states; absence means a legacy launch record, not completion proof. Home runs track delivery only. Restart marks unobserved active task tracking unknown, without replay. New-agent settings are built by `server/providers.ts`; source-restricted connector/background paths do not inherit these overrides.
 
 ## Bots section (open bot chats)
 

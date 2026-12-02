@@ -7,10 +7,13 @@ import { AttentionFeed, attentionFromConversations, recentChats } from "./attent
 import { collectConversations } from "./conversations";
 import { boundBotId } from "./hooks";
 import { respondToRequest } from "./permissions";
-import { providerOptions } from "./providers";
+import { providerOptions, runtimeConfig } from "./providers";
+import { providerControlsRpc } from "../shared/bots";
 import type { BotStore } from "./store";
 import type { Scheduler } from "./scheduler";
 import type { Stores } from "./tools";
+import { memoryContextRpc, acknowledgeResultRpc } from "../shared/bots";
+import { memoriseStatus } from "./memorise-status";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -24,7 +27,7 @@ async function readyProviders(paseo: PaseoApi) {
   return providerOptions(await paseo.providers.waitForReady());
 }
 
-async function validateBot(paseo: PaseoApi, input: BotInput): Promise<void> {
+export async function validateBot(paseo: PaseoApi, input: BotInput): Promise<void> {
   if (input.cwd?.trim()) {
     const folder = await stat(input.cwd).catch(() => null);
     if (!folder?.isDirectory()) throw new Error(`Folder ${input.cwd} does not exist on this computer.`);
@@ -35,6 +38,15 @@ async function validateBot(paseo: PaseoApi, input: BotInput): Promise<void> {
   if (!provider.supported) throw new Error(`${provider.label}: ${provider.note}`);
   if (!provider.models.some((model) => model.id === input.model)) throw new Error(`${provider.label} has no model ${input.model}.`);
   if (input.modeId && !provider.modes.some((mode) => mode.id === input.modeId)) throw new Error(`${provider.label} has no mode ${input.modeId}.`);
+  if (input.thinkingOptionId && !provider.models.find((model) => model.id === input.model)?.thinkingOptions.some((option) => option.id === input.thinkingOptionId)) throw new Error("This model does not offer the selected thinking level.");
+  if (input.providerOptions && Object.keys(input.providerOptions).length) {
+    const result = await paseo.providers.listControls({ provider: `${input.provider}/${input.model}`, cwd: input.cwd || process.cwd(), modeId: input.modeId ?? undefined, thinkingOptionId: input.thinkingOptionId ?? undefined, providerOptions: input.providerOptions });
+    if (result.error) throw new Error(result.error);
+    for (const [key, value] of Object.entries(input.providerOptions)) {
+      const control = result.controls?.find((candidate) => candidate.key === key);
+      if (!control || (control.type === "toggle" ? typeof value !== "boolean" : !control.choices.some((choice) => choice.value === value))) throw new Error(`Provider option ${key} is not supported with this model and mode.`);
+    }
+  }
 }
 
 const ATTENTION_REFRESH_MS = 15_000;
@@ -137,6 +149,13 @@ export function withConnection(server: PluginServerContext, connect: (paseo: Pas
 export function registerRpcs(server: PluginServerContext, services: Services): void {
   const { getStore, getStores } = services;
   const handle = withConnection(server, services.connect);
+  handle(memoryContextRpc, async () => memoriseStatus((await getStore()).root));
+  handle(acknowledgeResultRpc, async ({ botId, resultId, agentId }) => { await (await getStore()).acknowledgeResult(botId, resultId, agentId); return { ok: true as const }; });
+  handle(providerControlsRpc, async (input, { paseo }) => {
+    const result = await paseo.providers.listControls({ provider: `${input.provider}/${input.model}`, cwd: input.cwd, modeId: input.modeId ?? undefined, thinkingOptionId: input.thinkingOptionId ?? undefined });
+    if (result.error) throw new Error(result.error);
+    return { controls: (result.controls ?? []).map((control) => ({ key: control.key, label: control.label, type: control.type, choices: control.type === "select" ? control.choices : [] })) };
+  });
   handle(listBotsRpc, async (_input, { paseo }) => {
     const stores = await getStores();
     const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
@@ -178,7 +197,7 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
     const bot = await (await getStore()).get(botId);
     if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start a chat.`);
     const agent = await paseo.agents.create({
-      config: { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) },
+      config: runtimeConfig(bot),
       cwd: bot.cwd,
       metadata: { [BOT_METADATA_KEY]: { botId: bot.id } },
       ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),

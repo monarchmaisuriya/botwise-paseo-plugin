@@ -25,7 +25,7 @@ export function readOnlyConfig(bot: Bot): Config | null {
 
 export const backgroundSupported = (bot: Bot): boolean => readOnlyConfig(bot) !== null;
 
-export type RunOutcome = { status: "succeeded" | "failed" | "refused"; text: string | null; agentId: string | null };
+export type RunOutcome = { status: "succeeded" | "failed" | "refused" | "skipped"; text: string | null; agentId: string | null };
 
 // The tools a look-around may use without asking: Paseo's own listing tools and Botwise's read and suggest tools,
 // named exactly, on Paseo's own tool server only. Anything else that asks is denied.
@@ -142,14 +142,19 @@ export async function lookAround(paseo: PaseoApi, bots: BotStore, automations: A
 }
 
 export async function tidyUp(paseo: PaseoApi, bots: BotStore, bot: Bot, now = new Date()): Promise<RunOutcome> {
+  const snapshot = await bots.beginTidy(bot.id);
+  if (!snapshot) return { status: "skipped", text: "Bot memory or cleanup is off, or the bot is paused.", agentId: null };
   await bots.mark(bot.id, { lastTidyAt: now.toISOString() });
-  const memory = await bots.readFile(bot.id, "memory");
+  const memory = snapshot.memory;
   if (!memory.text.trim()) return { status: "succeeded", text: "Nothing to tidy.", agentId: null };
   const outcome = await runBackground(paseo, bot, "tidy", tidyPrompt(memory.text));
   if (outcome.status !== "succeeded") return outcome;
   const next = parseTidy(outcome.text, memory.text);
   if (next === null) return { ...outcome, status: "failed", text: "The tidied memory was not usable; MEMORY.md is unchanged." };
-  await bots.replaceMemory(bot.id, next, { by: "tidy-up", source: null });
+  if (!(await bots.commitTidy(bot.id, next, snapshot))) {
+    console.log(`botwise: tidy-up ${bot.id} skipped: settings or memory changed`);
+    return { ...outcome, status: "skipped", text: "Settings or memory changed while cleanup ran; result discarded." };
+  }
   console.log(`botwise: tidy-up ${bot.id} -> ${memory.text.split("\n").length} to ${next.split("\n").length} lines`);
   return outcome;
 }

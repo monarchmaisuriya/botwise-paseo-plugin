@@ -127,8 +127,9 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
         </Text>
         <Text style={styles.small} numberOfLines={1}>
           {automation.when}
+          {automation.schedule.timezone ? ` · ${automation.schedule.timezone}` : ""}
           {automation.active ? (automation.next ? ` · next ${when(automation.next)}` : "") : " · Paused"}
-          {last ? ` · last ${last.status === "failed" ? "failed" : last.status === "running" ? "running" : "ran"} ${relativeTime(last.at)}` : ""}
+          {last ? ` · last ${last.outcome?.replace(/_/g, " ") ?? "launch recorded (legacy)"} ${relativeTime(last.at)}` : ""}
         </Text>
       </Tip>
         {last?.status === "failed" && last.note ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}

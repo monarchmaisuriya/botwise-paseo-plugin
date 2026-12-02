@@ -87,6 +87,11 @@ export const botSchema = z.object({
   model: z.string().min(1, "Pick a model"),
   modeId: z.string().min(1).nullable(),
   cwd: z.string().min(1, "Pick a working folder"),
+  memoryEnabled: z.boolean().default(true),
+  thinkingOptionId: z.string().min(1).nullable().default(null),
+  providerOptions: z.record(z.string(), z.union([z.string().max(512), z.boolean()])).default({}),
+  delegationNote: z.string().trim().max(240).default(""),
+  unreadResult: z.object({ id: z.string(), agentId: z.string(), failed: z.boolean() }).nullable().default(null),
   // False means paused: no new chats, automations, look around or memory upkeep.
   enabled: z.boolean(),
   createdAt: z.string(),
@@ -121,6 +126,10 @@ export const botInputSchema = botSchema
     // Optional: a new bot without one works in its own home folder.
     cwd: z.string().optional(),
     avatar: avatarSchema.optional(),
+    memoryEnabled: z.boolean().optional(),
+    thinkingOptionId: z.string().min(1).nullable().optional(),
+    providerOptions: z.record(z.string(), z.union([z.string().max(512), z.boolean()])).optional(),
+    delegationNote: z.string().trim().max(240).optional(),
     notifications: notificationsSchema.optional(),
     lookAround: lookAroundSchema.optional(),
     tidyUp: tidyUpSchema.optional(),
@@ -187,6 +196,9 @@ export const botsOnlyRpc = defineRpc({
   output: z.object({ bots: z.array(botSchema) }),
 });
 
+export const memoryContextRpc = defineRpc({ name: "botwise.memory.context", input: z.object({}), output: z.object({ status: z.enum(["available", "unavailable", "unknown"]), reason: z.string() }) });
+export const acknowledgeResultRpc = defineRpc({ name: "botwise.result.viewed", input: z.object({ botId: botIdSchema, resultId: z.string(), agentId: z.string() }), output: z.object({ ok: z.literal(true) }) });
+
 export const getBotRpc = defineRpc({
   name: "botwise.get",
   input: z.object({ botId: botIdSchema }),
@@ -208,6 +220,7 @@ export const saveBotRpc = defineRpc({
 // The settings the Settings tab changes one at a time; only the fields given change.
 export const botPatchSchema = z.object({
   enabled: z.boolean(),
+  memoryEnabled: z.boolean(),
   notifications: notificationsSchema,
   lookAround: lookAroundSchema,
   tidyUp: tidyUpSchema,
@@ -254,7 +267,7 @@ export const providerOptionSchema = z.object({
   supported: z.boolean(),
   note: z.string().nullable(),
   modes: z.array(z.object({ id: z.string(), label: z.string() })),
-  models: z.array(z.object({ id: z.string(), label: z.string() })),
+  models: z.array(z.object({ id: z.string(), label: z.string(), thinkingOptions: z.array(z.object({ id: z.string(), label: z.string() })).default([]) })),
   defaultModel: z.string().nullable(),
 });
 export type ProviderOption = z.infer<typeof providerOptionSchema>;
@@ -264,6 +277,8 @@ export const listProvidersRpc = defineRpc({
   input: z.object({}),
   output: z.object({ providers: z.array(providerOptionSchema) }),
 });
+
+export const providerControlsRpc = defineRpc({ name: "botwise.provider.controls", input: z.object({ provider: z.string().min(1), model: z.string().min(1), cwd: z.string().min(1), modeId: z.string().nullable(), thinkingOptionId: z.string().nullable() }), output: z.object({ controls: z.array(z.object({ key: z.string(), label: z.string(), type: z.enum(["toggle", "select"]), choices: z.array(z.object({ value: z.string(), label: z.string() })).default([]) })) }) });
 
 export const respondPermissionRpc = defineRpc({
   name: "botwise.permission.respond",
@@ -323,7 +338,7 @@ export const itemStatusRpc = defineRpc({
 
 export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
-  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: z.enum(["home", "new"]), active: z.boolean() }),
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: z.enum(["home", "new"]), active: z.boolean(), runtime: automationSchema.shape.runtime.optional() }),
   output: z.object({ automation: automationViewSchema }),
 });
 
@@ -366,7 +381,7 @@ export const homeChatRpc = defineRpc({
 
 export const createFromTemplateRpc = defineRpc({
   name: "botwise.template.create",
-  input: z.object({ templateId: z.string(), name: z.string().trim().min(1).max(MAX_NAME_CHARS), avatar: avatarSchema, provider: z.string().min(1), model: z.string().min(1), modeId: z.string().nullable(), cwd: z.string().optional() }),
+  input: z.object({ templateId: z.string(), name: z.string().trim().min(1).max(MAX_NAME_CHARS), avatar: avatarSchema, provider: z.string().min(1), model: z.string().min(1), modeId: z.string().nullable(), thinkingOptionId: z.string().nullable().optional(), providerOptions: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(), delegationNote: z.string().max(240).optional(), cwd: z.string().optional() }),
   output: z.object({ bot: botSchema }),
 });
 

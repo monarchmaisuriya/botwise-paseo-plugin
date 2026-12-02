@@ -1,5 +1,7 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
+import { SettingsSwitch, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { providerControlsRpc } from "../shared/bots";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
@@ -24,6 +26,9 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   const [provider, setProvider] = useState(bot?.provider ?? "");
   const [model, setModel] = useState(bot?.model ?? "");
   const [modeId, setModeId] = useState<string | null>(bot?.modeId ?? null);
+  const [thinkingOptionId, setThinking] = useState<string | null>(bot?.thinkingOptionId ?? null);
+  const [providerOptions, setOptions] = useState<Record<string, string | boolean>>(bot?.providerOptions ?? {});
+  const [delegationNote, setDelegationNote] = useState(bot?.delegationNote ?? "");
   const [changing, setChanging] = useState(Boolean(bot));
   const options = providers.data?.providers ?? [];
   // A new bot starts on the first supported agent and its default model, so Create works with just a name.
@@ -31,12 +36,15 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   const chosenProvider = provider || firstUsable?.id || "";
   const selected = options.find((option) => option.id === chosenProvider);
   const chosenModel = model || selected?.defaultModel || "";
+  const controlsRpc = useRpc(providerControlsRpc);
+  const controls = useQuery({ queryKey: ["bots", "controls", chosenProvider, chosenModel, modeId, thinkingOptionId, cwd], queryFn: () => controlsRpc({ provider: chosenProvider, model: chosenModel, modeId, thinkingOptionId, cwd: cwd.trim() || bot?.cwd || "." }), enabled: Boolean(chosenProvider && chosenModel && changing) });
+  const thinking = selected?.models.find((option) => option.id === chosenModel)?.thinkingOptions ?? [];
   const modelLabel = selected?.models.find((option) => option.id === chosenModel)?.label ?? chosenModel;
   const modeLabel = modeId ? (selected?.modes.find((mode) => mode.id === modeId)?.label ?? modeId) : "Same as chats";
 
   const save = useMutation({
     mutationFn: async () => {
-      const input = { name: name.trim(), purpose: purpose.trim(), provider: chosenProvider, model: chosenModel, modeId, avatar, ...(cwd.trim() ? { cwd: cwd.trim() } : {}) };
+      const input = { name: name.trim(), purpose: purpose.trim(), provider: chosenProvider, model: chosenModel, modeId, thinkingOptionId, providerOptions, delegationNote, avatar, ...(cwd.trim() ? { cwd: cwd.trim() } : {}) };
       if (!bot && template) return (await fromTemplate({ templateId: template.id, ...input })).bot;
       return (await saveBot({ ...(bot ? { id: bot.id } : {}), ...input, enabled: bot?.enabled ?? true })).bot;
     },
@@ -46,7 +54,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
     },
   });
   const missing = !name.trim() ? "Add a name" : providers.isPending ? "Finding agents…" : !chosenProvider ? "No agents" : !chosenModel ? "Pick a model" : null;
-  const changed = !bot || name !== bot.name || purpose !== bot.purpose || chosenProvider !== bot.provider || chosenModel !== bot.model || modeId !== bot.modeId || avatar.mascot !== bot.avatar.mascot || avatar.color !== bot.avatar.color || (cwd.trim() || bot.cwd) !== bot.cwd;
+  const changed = !bot || name !== bot.name || purpose !== bot.purpose || chosenProvider !== bot.provider || chosenModel !== bot.model || modeId !== bot.modeId || thinkingOptionId !== bot.thinkingOptionId || JSON.stringify(providerOptions) !== JSON.stringify(bot.providerOptions) || delegationNote !== bot.delegationNote || avatar.mascot !== bot.avatar.mascot || avatar.color !== bot.avatar.color || (cwd.trim() || bot.cwd) !== bot.cwd;
   const c = styles.colors;
 
   return (
@@ -99,6 +107,8 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
                     setProvider(option.id);
                     setModel(option.defaultModel ?? "");
                     setModeId(null);
+                    setThinking(null);
+                    setOptions({});
                   }}
                 />
               ))}
@@ -109,7 +119,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
             <Field label="Model" styles={styles}>
               <View accessibilityRole="radiogroup" style={styles.row}>
                 {selected.models.map((option) => (
-                  <Chip key={option.id} label={option.label} on={option.id === chosenModel} styles={styles} onPress={() => setModel(option.id)} />
+                  <Chip key={option.id} label={option.label} on={option.id === chosenModel} styles={styles} onPress={() => { setModel(option.id); setThinking(null); setOptions({}); }} />
                 ))}
               </View>
             </Field>
@@ -126,6 +136,12 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
           ) : null}
           <Field label="Working folder" styles={styles} help={`Optional. Where its chats start. Empty: its own folder${bot ? "" : ", made when you create it"}.`}>
             <TextInput accessibilityLabel="Working folder" style={styles.input} value={cwd} onChangeText={setCwd} autoCapitalize="none" autoCorrect={false} placeholder="Its own folder" />
+          </Field>
+          {thinking.length ? <SettingsSelect label="Thinking level" value={thinkingOptionId ?? ""} options={[{ value: "", label: "Provider default" }, ...thinking.map((option) => ({ value: option.id, label: option.label }))]} onValueChange={(value) => { setThinking(value || null); setOptions({}); }} /> : null}
+          {controls.data?.controls.map((control) => control.type === "toggle" ? <SettingsSwitch key={control.key} label={control.label} value={providerOptions[control.key] === true} onValueChange={(value) => setOptions({ ...providerOptions, [control.key]: value })} /> : <SettingsSelect key={control.key} label={control.label} value={typeof providerOptions[control.key] === "string" ? providerOptions[control.key] as string : ""} options={[{ value: "", label: "Provider default" }, ...control.choices]} onValueChange={(value) => { const next = { ...providerOptions }; if (value) next[control.key] = value; else delete next[control.key]; setOptions(next); }} />)}
+          {controls.error ? <Text style={styles.danger}>Could not load provider controls: {errorText(controls.error)}</Text> : null}
+          <Field label="Delegation note" styles={styles} help="What other bots should ask this bot to do. New chats use saved model settings; existing chats keep theirs.">
+            <TextInput accessibilityLabel="Delegation note" style={styles.input} value={delegationNote} onChangeText={setDelegationNote} maxLength={240} placeholder="Checks release readiness and reports blockers" />
           </Field>
           {!bot ? <Text style={styles.small}>Permissions: {modeLabel}</Text> : null}
         </View>

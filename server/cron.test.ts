@@ -5,6 +5,24 @@ import { describeSchedule, dueSlot, nextRun, parseCron, scheduleFromCron } from 
 const at = (text: string) => new Date(text);
 
 describe("cron", () => {
+  it("keeps a saved timezone independent of the host and handles daylight-saving gaps", () => {
+    const india = { ...scheduleFromCron("0 9 * * *"), timezone: "Asia/Kolkata" };
+    expect(nextRun(india, at("2026-12-01T00:00:00Z"))?.toISOString()).toBe("2026-12-01T03:30:00.000Z");
+    const gap = { ...scheduleFromCron("30 2 * * *"), timezone: "America/New_York" };
+    expect(nextRun(gap, at("2026-03-08T05:00:00Z"))?.toISOString()).toBe("2026-03-09T06:30:00.000Z");
+  });
+
+  it("matches UTC calendar fields even when the host has a daylight-saving gap", () => {
+    const previous = process.env.TZ;
+    process.env.TZ = "America/New_York";
+    try {
+      expect(nextRun({ ...scheduleFromCron("30 2 * * *"), timezone: "UTC" }, at("2026-03-08T00:00:00Z"))?.toISOString()).toBe("2026-03-08T02:30:00.000Z");
+    } finally {
+      if (previous === undefined) delete process.env.TZ;
+      else process.env.TZ = previous;
+    }
+  });
+
   it("parses every template schedule", () => {
     for (const template of TEMPLATES) for (const schedule of template.schedules) expect(() => parseCron(schedule.cron)).not.toThrow();
   });

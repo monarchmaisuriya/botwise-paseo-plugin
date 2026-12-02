@@ -88,13 +88,14 @@ export async function instructOnOpen(store: BotStore, request: OpenRequest, log:
     log(`botwise: agent ${request.agentId} is bound to ${botId}, which no longer exists; opening without bot instructions`);
     return undefined;
   }
-  const [soul, memory] = await Promise.all([store.readFile(botId, "soul"), store.readFile(botId, "memory")]);
+  const useMemory = bot.memoryEnabled && (bound.source === "app" || bound.source === "env" || bound.source === "look");
+  const [soul, memory] = await Promise.all([store.readFile(botId, "soul"), useMemory ? store.readFile(botId, "memory") : Promise.resolve({ text: "", revision: "" })]);
   for (const [kind, file] of [["soul", soul], ["memory", memory]] as const) {
     const problem = fileLimitProblem(bot.name, kind, file.text);
     if (problem) throw new Error(problem);
   }
   const connector = bound.source === "env" && connectorThread(request.metadata) !== null;
-  const tools = toolsFor(bound.source, request.agentId, connector);
+  const tools = toolsFor(bound.source, request.agentId, connector).filter((tool) => bot.memoryEnabled || !["bot_remember", "bot_forget"].includes(tool.name));
   const instructions = bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source, connector) : backgroundInstructions(bot, soul.text, memory.text, bound.source);
   return {
     ...request,

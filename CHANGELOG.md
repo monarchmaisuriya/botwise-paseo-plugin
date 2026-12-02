@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.8.0 - 2026-12-02
+
+- Optional bot-specific memory: switching off preserves notes/history, blocks bot memory writes and cleanup, and omits notes on new session opens. Memorise availability is advisory; no automatic memory copying or backend switching.
+- Model profiles include thinking levels, supported provider controls and specialist delegation notes. New chats, templates, workers and delegated tasks retain saved settings; restricted connector/background paths keep their own modes.
+- Private Skills tab: create/edit, enable/disable, restore previous text and move to trash. Explicit discovery/read tools work with custom bot working folders. Import previews accept local or GitHub SKILL.md text only, never scripts/assets; skills.sh entries require their GitHub source link.
+- Reviewed chat management for bot profiles/instructions, new bots, Skills and automation create/edit/pause/resume/run/delete. Owner approval shows before/proposed content; applying claims persist before mutations, and interrupted actions are not replayed.
+- Same-host named-bot delegation with target identity, cycle/depth checks, saved task results and one result-delivery attempt. Interrupted tasks or sends are marked uncertain, not relaunched or resent.
+- Automation timezones and independent new-run model/permission settings. New-agent outcomes follow the first correlated task turn; Home runs report delivery only. Legacy status vocabulary stays readable, with richer optional outcome metadata.
+- Persistent unread completion/failure indicators, acknowledged by exact result and chat identity.
+- Cleanup uses revision checks and run invalidation to discard stale edits, including memory off/on cycles. Retention-test setup no longer performs hundreds of unrelated disk writes.
+- Verification: type checks and automated tests; isolated Paseo 0.18.2 plugin load, configuration/Skill/timezone RPC round trips and web screen inspection. No physical mobile, live connector, or model-driven delegation acceptance was performed for this release.
+
 ## 2.7.2 - 2026-12-02
 
 - Describe Botwise directly in product copy, templates and documentation. Source attribution and license notices remain in credits and source headers.

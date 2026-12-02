@@ -1,8 +1,8 @@
-import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
-import { type BotChat, chatsSubscription } from "../shared/bots";
+import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { CHATS_SHOWN, chatState, chatTitle, chatTooltip, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
 import { createChatMenu } from "./chat-menu";
@@ -301,10 +301,15 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
 // Sidebar items cannot open a chat themselves, so a row opens this screen, which opens the chat at once. Coming back to
 // it (or a host without Paseo's navigation) shows buttons to open the chat again or the bot instead.
 export function OpenChatScreen({ params, navigation, theme, openScreen }: PluginScreenProps & { openScreen: (input: { screenId: string; params?: Record<string, string> }) => void }) {
+  const getBot = useRpc(getBotRpc);
+  const acknowledge = useRpc(acknowledgeResultRpc);
   const opened = useRef(false);
   const canOpen = Boolean(params.agentId && navigation?.openAgent);
   const openChat = () => {
-    if (params.agentId && navigation?.openAgent) navigation.openAgent({ agentId: params.agentId });
+    if (params.agentId && navigation?.openAgent) {
+      navigation.openAgent({ agentId: params.agentId });
+      if (params.botId) void getBot({ botId: params.botId }).then(({ bot }) => { const result = bot.unreadResult; if (result?.agentId === params.agentId) return acknowledge({ botId: bot.id, resultId: result.id, agentId: params.agentId }); }).catch((error) => console.error("botwise: could not mark result viewed", error));
+    }
   };
   const openBot = () => {
     if (params.botId) openScreen({ screenId: "bot", params: { botId: params.botId } });

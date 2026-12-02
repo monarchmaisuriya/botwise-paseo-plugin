@@ -42,15 +42,29 @@ export function parseCron(expression: string): Cron {
   return { minute, hour, day, month, weekday, anyDay: fields[2] === "*", anyWeekday: fields[4] === "*" };
 }
 
-function matches(cron: Cron, date: Date): boolean {
-  if (!cron.minute.has(date.getMinutes()) || !cron.hour.has(date.getHours()) || !cron.month.has(date.getMonth() + 1)) return false;
-  const day = cron.day.has(date.getDate());
-  const weekday = cron.weekday.has(date.getDay());
+type Calendar = { minute: number; hour: number; month: number; day: number; weekday: number };
+function calendar(date: Date): Calendar { return { minute: date.getMinutes(), hour: date.getHours(), month: date.getMonth() + 1, day: date.getDate(), weekday: date.getDay() }; }
+function matches(cron: Cron, date: Calendar): boolean {
+  if (!cron.minute.has(date.minute) || !cron.hour.has(date.hour) || !cron.month.has(date.month)) return false;
+  const day = cron.day.has(date.day);
+  const weekday = cron.weekday.has(date.weekday);
   // Standard cron: when both day fields are restricted, either may match.
   if (cron.anyDay && cron.anyWeekday) return true;
   if (cron.anyDay) return weekday;
   if (cron.anyWeekday) return day;
   return day || weekday;
+}
+
+const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
+function inZone(date: Date, timezone: string): Calendar {
+  let formatter = zoneFormatters.get(timezone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    if (zoneFormatters.size >= 100) zoneFormatters.clear();
+    zoneFormatters.set(timezone, formatter);
+  }
+  const fields = Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
+  return { minute: Number(fields.minute), hour: Number(fields.hour), month: Number(fields.month), day: Number(fields.day), weekday: new Date(Date.UTC(Number(fields.year), Number(fields.month) - 1, Number(fields.day))).getUTCDay() };
 }
 
 export function scheduleToCron(schedule: Schedule): string {
@@ -73,6 +87,19 @@ export function scheduleToCron(schedule: Schedule): string {
 // cannot match, so a schedule that never fires costs about 9,000 steps, not half a million.
 export function nextRun(schedule: Schedule, from: Date): Date | null {
   const cron = parseCron(scheduleToCron(schedule));
+  if (schedule.timezone) {
+    const at = new Date(Math.ceil(from.getTime() / 60_000) * 60_000);
+    const end = from.getTime() + 366 * 86_400_000;
+    while (at.getTime() <= end) {
+      const local = inZone(at, schedule.timezone);
+      if (matches(cron, local)) return at;
+      // Minute fields repeat every hour in every zone. Skip to the next eligible minute.
+      let jump = 1;
+      while (jump < 60 && !cron.minute.has((local.minute + jump) % 60)) jump++;
+      at.setTime(at.getTime() + jump * 60_000);
+    }
+    return null;
+  }
   const at = new Date(from);
   at.setSeconds(0, 0);
   if (at.getTime() < from.getTime()) at.setMinutes(at.getMinutes() + 1);
@@ -102,8 +129,8 @@ export function dueSlot(schedule: Schedule, after: Date, now: Date, graceMs: num
   at.setSeconds(0, 0);
   const floor = Math.max(after.getTime(), now.getTime() - graceMs);
   while (at.getTime() > floor) {
-    if (matches(cron, at)) return at;
-    at.setMinutes(at.getMinutes() - 1);
+    if (matches(cron, schedule.timezone ? inZone(at, schedule.timezone) : calendar(at))) return at;
+    at.setTime(at.getTime() - 60_000);
   }
   return null;
 }

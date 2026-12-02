@@ -8,13 +8,35 @@ A new bot greets you in its Home Chat and asks what to work on first. It does on
 
 ## Its Home
 
-Each bot's page has **Home**, **Chats**, **Connectors** and **Settings**. Home shows, in order:
+Each bot's page has **Home**, **Chats**, **Skills**, **Connectors** and **Settings**. Home shows, in order:
 
 - **Needs you**: items waiting on your decision, and chats waiting for your approval. Open an item to see its question with suggested replies (the bot marks one **Recommended**), or answer in your own words. Your answer goes to the bot's chat and the item moves to In progress. Approvals whose command, URL or note is fully shown can be allowed or denied right there.
 - **In progress**, **Waiting** (with what it waits on), **Planned** and **Closed** items, numbered per bot. An item shows what "done" means, its chat and workers, and an activity log.
 - **Suggestions** from looking around, each with **Start** and **Dismiss**, and **Look now**.
 - **Automations** with when they run next, **Pause** / **Turn on** and **Run now**. Ask the bot in chat ("every weekday at 9") or add one here.
 - **Up next**: when it next looks around and tidies its memory.
+
+## Memory and reusable workflows
+
+Bot-specific memory works without another plugin. In Settings, turn it off to stop supplying saved notes on new session opens, reject bot memory writes and pause cleanup. Notes and history stay available for manual editing and Undo. Existing conversations can already contain notes; turning memory off does not erase chat history or prevent a same-user program with file access from reading files.
+
+If Memorise is running on this host, Settings shows its availability. Memorise's shared/project memory and tools remain independent; availability does not mean it is enabled for this bot's working folder. Botwise never copies or synchronizes memories automatically. Keep the bot's role in Instructions, ongoing work in items, and shared project facts in shared memory when that tool is available and authorized.
+
+The Skills tab manages private reusable workflows: create/edit, enable/disable, restore previous content, or move a Skill to trash. Enabled Skills are discovered through the bot's tools even with a custom working folder. Import previews accept a host folder or a GitHub link ending in SKILL.md; for skills.sh, open the entry's GitHub source first. Imports copy text only, not scripts or supporting assets, and do not execute it. Review the text before saving. Disabled Skills cannot be read through the agent's Skill tool.
+
+## Specialist handoffs and reviewed changes
+
+Ask a bot to delegate to another bot on this host, or start your request with @Bot Name. The bot uses its delegation tools to launch a separate native child chat with the target bot's instructions, enabled memory, Skills and saved runtime settings. Delegation notes in Settings explain each specialist's purpose. This is model-directed delegation, not a composer autocomplete or guaranteed mention parser. It does not replace isolated coding workers.
+
+The first confirmed result returns to the originating chat. Chats lists delegated tasks and saved results. Self-delegation and cycles are rejected, and depth is limited to eight bots. Interrupted tracking or delivery is marked uncertain, never automatically relaunched or resent; inspect the existing task agent before starting replacement work.
+
+Bot profile, instruction, Skill and automation changes requested through Botwise's management tools wait in Home under Changes to review. Expand the full proposed change before approving or reject it. New chat-created automations remain paused after approval until you turn them on. Interrupted applications are marked uncertain and not replayed automatically. Direct owner edits in Settings remain available.
+
+## Runtime settings and scheduled results
+
+Bot settings include the provider's thinking levels and supported extra controls. Saved settings apply to new chats and workers, not an existing chat's configuration. External connector chats and read-only background passes retain their restricted modes rather than inheriting permission-relaxing options.
+
+Automations save an IANA timezone. A new-chat run can use its own provider, model, thinking level and permission mode; Home Chat runs use that chat's existing configuration. New-chat runs distinguish running, waiting for permission, completion, failure and cancellation. Home Chat records prompt delivery only, not independently verified task completion. Older run records are labelled as legacy launch records. After interrupted tracking, outcomes become unknown rather than falsely successful. Unread completion/failure indicators clear when the matching chat is opened through Botwise.
 
 ## What runs without you asking
 
@@ -37,7 +59,7 @@ It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and
 
 ## Code work and safety
 
-For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Chats started from outside Paseo (Slack, GitHub, Jira, or Hub triggers) can read memory but cannot change it, start workers or create automations, and every command or file change in them waits for your approval. Automations a bot creates without your asking start paused. A paused bot runs nothing until you resume it.
+For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Chats started from outside Paseo (Slack, GitHub, Jira, or Hub triggers) receive read-only Botwise memory when enabled, but no Botwise memory-write, delegation or management tools. Connector chats retain their owner-approval mode. Other plugins' tools have independent permission rules. A paused bot starts no new work; existing chats continue.
 
 ## Reach it from Slack, GitHub or Jira
 

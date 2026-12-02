@@ -2,7 +2,7 @@ import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Loading } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ScrollView, Text, View } from "react-native";
-import { type HomeData, homeChatRpc, homeRpc } from "../shared/bots";
+import { type HomeData, homeChatRpc, homeRpc, acknowledgeResultRpc } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { ChatsTab } from "./chats-tab";
 import { ConnectorsTab } from "./connectors-tab";
@@ -10,10 +10,13 @@ import { HomeTab } from "./home-tab";
 import { ItemView } from "./item-view";
 import { useLiveBots } from "./needs-you";
 import { SettingsTab } from "./settings-tab";
+import { SkillsTab } from "./skills-tab";
+import { ProposedChanges } from "./proposals";
+import { DelegatedTasks } from "./delegations";
 import { Button, errorText, Tabs, useStyles } from "./ui";
 
 
-const TABS = ["home", "chats", "connectors", "settings"] as const;
+const TABS = ["home", "chats", "skills", "connectors", "settings"] as const;
 type Tab = (typeof TABS)[number];
 const isTab = (value: string | undefined): value is Tab => (TABS as readonly string[]).includes(value ?? "");
 
@@ -37,9 +40,10 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
   const itemNumber = params.item ? Number(params.item) : null;
   const home = useRpc(homeRpc);
   const homeChat = useRpc(homeChatRpc);
+  const acknowledge = useRpc(acknowledgeResultRpc);
   useLiveBots();
   const data = useQuery({ queryKey: ["bots", "home", botId], queryFn: () => home({ botId }), enabled: botId !== "", refetchInterval: 10_000 });
-  const chat = useMutation({ mutationFn: () => homeChat({ botId }), onSuccess: ({ agentId }) => navigation?.openAgent({ agentId }) });
+  const chat = useMutation({ mutationFn: () => homeChat({ botId }), onSuccess: ({ agentId }) => { navigation?.openAgent({ agentId }); const result = data.data?.bot.unreadResult; if (navigation && result?.agentId === agentId) void acknowledge({ botId, resultId: result.id, agentId }); } });
   const go = (next: { tab?: Tab; item?: number | null }) =>
     openScreen({ screenId: "bot", params: { botId, tab: next.tab ?? tab, ...(next.item ? { item: String(next.item) } : {}) } });
 
@@ -86,6 +90,7 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
         {navigation ? <Button kind="primary" icon="MessageSquare" label={chat.isPending ? "Opening…" : "Chat"} disabled={chat.isPending || (!bot.enabled && !bot.homeChatId)} hint="Opens the bot's Home Chat" styles={styles} onPress={() => chat.mutate()} /> : null}
       </View>
       {bot.purpose ? <Text style={styles.body}>{bot.purpose}</Text> : null}
+      {bot.unreadResult ? <Text accessibilityLiveRegion="polite" style={bot.unreadResult.failed ? styles.danger : styles.link}>Unread {bot.unreadResult.failed ? "failure" : "result"}: open its chat to review.</Text> : null}
       <Text style={styles.small} numberOfLines={1} selectable>
         Runs on this computer · {bot.provider} · {bot.model} · {folder}
       </Text>
@@ -98,6 +103,7 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
         tabs={[
           { id: "home", label: "Home", count: needs || undefined },
           { id: "chats", label: "Chats" },
+          { id: "skills", label: "Skills" },
           { id: "connectors", label: "Connectors" },
           { id: "settings", label: "Settings" },
         ]}
@@ -110,8 +116,9 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
           <Button kind="secondary" icon="ChevronLeft" label="Home" styles={styles} onPress={() => go({ tab: "home", item: null })} />
         </View>
       ) : null}
-      {tab === "home" && !itemNumber ? <HomeTab data={d} styles={styles} navigation={navigation} openItem={(number) => go({ tab: "home", item: number })} openSettings={() => go({ tab: "settings" })} compact={layout.compact} /> : null}
-      {tab === "chats" ? <ChatsTab data={d} styles={styles} navigation={navigation} /> : null}
+      {tab === "home" && !itemNumber ? <><ProposedChanges botId={bot.id} styles={styles} /><HomeTab data={d} styles={styles} navigation={navigation} openItem={(number) => go({ tab: "home", item: number })} openSettings={() => go({ tab: "settings" })} compact={layout.compact} /></> : null}
+      {tab === "chats" ? <><DelegatedTasks botId={bot.id} styles={styles} navigation={navigation} /><ChatsTab data={d} styles={styles} navigation={navigation} /></> : null}
+      {tab === "skills" ? <SkillsTab botId={bot.id} styles={styles} /> : null}
       {tab === "connectors" ? <ConnectorsTab bot={bot} conversations={d.conversations} styles={styles} navigation={navigation} /> : null}
       {tab === "settings" ? <SettingsTab bot={bot} styles={styles} openScreen={openScreen} /> : null}
     </ScrollView>

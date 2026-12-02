@@ -35,7 +35,8 @@ function BotRow({ summary, styles, onPress }: { summary: BotSummary; styles: Sty
           {bot.name}
         </Text>
         <Text style={[styles.small, needs ? { color: c.statusWarning } : null]} numberOfLines={1}>
-          {status}
+            {status}
+            {bot.unreadResult ? (bot.unreadResult.failed ? " · Unread failure" : " · Unread result") : ""}
         </Text>
       </View>
       {latest ? <Text style={[styles.small, { flexShrink: 0 }]}>{relativeTime(latest)}</Text> : null}

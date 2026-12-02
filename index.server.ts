@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
 import type { PluginHandlerContext, PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
 import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot } from "./shared/bots";
 import { type Automation, isOpen } from "./shared/items";
@@ -16,6 +17,11 @@ import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryT
 import { Connectors } from "./server/connectors/manager";
 import { Vault } from "./server/connectors/vault";
 import { registerConnectorRpcs } from "./server/connectors/rpc";
+import { runtimeConfig } from "./server/providers";
+import { workflowTools } from "./server/workflow-tools";
+import { registerWorkflowRpcs } from "./server/workflow-rpc";
+import { DelegationStore, delegationTools } from "./server/delegations";
+import { ProposalStore } from "./server/proposals";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -23,9 +29,15 @@ export default function contribute(server: PluginServerContext) {
   const log = (line: string) => console.log(line);
   let stores: Promise<Stores & { connectors: Connectors }> | null = null;
   const getStores = () => {
-    stores ??= resolveDataRoot().then((root) => {
+    stores ??= resolveDataRoot().then(async (root) => {
       console.log(`botwise: data folder ${root}`);
       const bots = new BotStore(root);
+      const automations = new AutomationStore(bots);
+      for (const bot of await bots.list()) {
+        await new ProposalStore(bots).recover(bot.id);
+        await new DelegationStore(bots).recover(bot.id);
+        await automations.recover(bot.id);
+      }
       const connectors = new Connectors({
         vault: new Vault(join(root, "connectors")),
         bots,
@@ -33,7 +45,7 @@ export default function contribute(server: PluginServerContext) {
         notify: (title, body) => void server.notifications.send({ title: `Botwise: ${title}`, body, key: `connector:${title}`, open: { type: "screen", screenId: "bots" } }).catch(() => undefined),
         log,
       });
-      return { bots, items: new ItemStore(bots), automations: new AutomationStore(bots), connectors };
+      return { bots, items: new ItemStore(bots), automations, connectors };
     });
     return stores;
   };
@@ -56,9 +68,9 @@ export default function contribute(server: PluginServerContext) {
         }).catch(() => undefined);
       });
       toolSets = {
-        app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved)] as never,
+        app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved), ...workflowTools(resolved), ...delegationTools(resolved.bots)] as never,
         env: items as never,
-        connector: [...items, replyTool(resolved, (thread, agentId, text, botName) => resolved.connectors.reply(thread, agentId, text, botName))] as never,
+        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, agentId, text, botName) => resolved.connectors.reply(thread, agentId, text, botName))] as never,
         look: [suggestTool(resolved, perRunSuggestions)] as never,
         tidy: [],
         worker: [],
@@ -97,7 +109,8 @@ export default function contribute(server: PluginServerContext) {
   async function runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date, manual = false): Promise<void> {
     const { automations } = await getStores();
     const at = new Date().toISOString();
-    const run = { at, status: "running" as const, agentId: null, note: manual ? "Run now" : null };
+    const childId = automation.runIn === "new" ? randomUUID() : null;
+    const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: manual ? "Run now" : null };
     if (manual) await automations.record(bot.id, automation.id, run);
     else if (!(await automations.claim(bot.id, automation.id, slot.toISOString(), run))) return;
     const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${automation.prompt}`;
@@ -106,19 +119,21 @@ export default function contribute(server: PluginServerContext) {
       if (automation.runIn === "home") agentId = await ensureHomeChat(services, paseo, await (await getStore()).get(bot.id), prompt);
       else {
         const agent = await paseo.agents.create({
-          config: { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) },
+          agentId: childId!,
+          idempotencyKey: `botwise-automation:${automation.id}:${at}`,
+          config: runtimeConfig(automation.runtime ?? bot),
           cwd: bot.cwd,
           title: `${bot.name} · ${automation.name}`,
           prompt,
-          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id } },
+          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id, automationRunAt: at } },
         });
         agentId = agent.id;
       }
-      await automations.finish(bot.id, automation.id, at, { status: "succeeded", agentId });
+      await automations.finish(bot.id, automation.id, at, { status: "running", agentId, outcome: automation.runIn === "home" ? "launched" : "running", note: automation.runIn === "home" ? "Prompt delivered to Home Chat; task completion is not tracked separately." : "Agent started; awaiting task outcome." });
       log(`botwise: automation ${automation.id} ran -> started ${agentId}`);
     } catch (error) {
       const note = error instanceof Error ? error.message : String(error);
-      await automations.finish(bot.id, automation.id, at, { status: "failed", note });
+      await automations.finish(bot.id, automation.id, at, { status: "failed", outcome: "failed", note });
       log(`botwise: automation ${automation.id} ran -> failed: ${note}`);
       if (bot.notifications.couldNotFinish) await notifyItem(server.notifications, bot, `${automation.name} couldn't run`, note, `run:${automation.id}`, log);
     }
@@ -151,6 +166,7 @@ export default function contribute(server: PluginServerContext) {
   };
   registerRpcs(server, services);
   registerHomeRpcs(server, services);
+  registerWorkflowRpcs(server, services);
   registerConnectorRpcs(server, services, async () => (await getStores()).connectors);
 
   // A bot conversation changed in a way the sidebar shows: refresh the list now instead of at the next poll.
@@ -176,6 +192,12 @@ export default function contribute(server: PluginServerContext) {
     server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
       refreshFor(agent, paseo);
       const bound = binding(agent.metadata);
+      const runMetadata = agent.metadata[BOT_METADATA_KEY];
+      if (bound && runMetadata && typeof runMetadata === "object" && !Array.isArray(runMetadata)) {
+        const automationId = Reflect.get(runMetadata, "automation");
+        const runAt = Reflect.get(runMetadata, "automationRunAt");
+        if (typeof automationId === "string" && typeof runAt === "string") await (await getStores()).automations.finish(bound.botId, automationId, runAt, { status: "running", outcome: "waiting_permission" });
+      }
       // A bot's own bookkeeping (its items, reading its automations, suggestions) never waits on the owner:
       // it touches nothing outside the bot. Memory, instructions, automations and workers still ask.
       if (bound && isOwnBookkeeping(request.name)) {
@@ -188,14 +210,33 @@ export default function contribute(server: PluginServerContext) {
       await notifyIfBackground(server.notifications, agent, "permission", log);
     }),
     server.addHook("agent.permission.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
-    server.addHook("agent.turn.before", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
-    server.addHook("agent.turn.after", async ({ agent, outcome }, { paseo }) => {
+    server.addHook("agent.turn.before", async ({ agent, turnId }, { paseo }) => {
+      refreshFor(agent, paseo);
+      const bound = binding(agent.metadata);
+      const metadata = agent.metadata[BOT_METADATA_KEY];
+      if (bound && metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
+        const id = Reflect.get(metadata, "automation");
+        const at = Reflect.get(metadata, "automationRunAt");
+        if (typeof id === "string" && typeof at === "string") await (await getStores()).automations.beginTurn(bound.botId, id, at, agent.id, turnId);
+      }
+    }),
+    server.addHook("agent.turn.after", async ({ agent, outcome, turnId }, { paseo }) => {
       refreshFor(agent, paseo);
       const bound = binding(agent.metadata);
       if (!bound || bound.source === "look" || bound.source === "tidy") return;
       const bots = await getStore();
+      await new DelegationStore(bots).finish(paseo, agent, outcome, turnId);
+      const runMetadata = agent.metadata[BOT_METADATA_KEY];
+      if (runMetadata && typeof runMetadata === "object" && !Array.isArray(runMetadata)) {
+        const automationId = Reflect.get(runMetadata, "automation");
+        const runAt = Reflect.get(runMetadata, "automationRunAt");
+        if (typeof automationId === "string" && typeof runAt === "string") {
+          await (await getStores()).automations.completeTurn(bound.botId, automationId, runAt, agent.id, turnId, outcome.kind === "completed" ? "succeeded" : outcome.kind === "canceled" ? "canceled" : "failed", outcome.kind === "failed" ? outcome.error.message : null);
+        }
+      }
       const bot = await bots.get(bound.botId).catch(() => null);
       if (!bot) return;
+      if (bound.source === "app" && outcome.kind !== "canceled") await bots.recordResult(bot.id, agent.id, outcome.kind === "failed");
       // A chat with the bot happened today (memory upkeep runs after such a day), and its first run is over.
       if (bound.source === "app" || bound.source === "env") await bots.mark(bot.id, { lastChatAt: new Date().toISOString(), ...(bot.firstRun && bound.source === "app" && outcome.kind === "completed" ? { firstRun: false } : {}) });
       if (outcome.kind === "failed" && bot.notifications.couldNotFinish) await notifyIfBackground(server.notifications, agent, "error", log);

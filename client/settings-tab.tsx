@@ -6,6 +6,7 @@ import { Text, TextInput, View } from "react-native";
 import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
+import { memoryContextRpc } from "../shared/bots";
 import { Button, Chip, errorText, relativeTime, type Styles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
@@ -58,6 +59,9 @@ function MemoryHistory({ bot, styles }: { bot: Bot; styles: Styles }) {
 }
 
 function SoulAndMemory({ bot, styles }: { bot: Bot; styles: Styles }) {
+  const save = useSave(bot);
+  const context = useRpc(memoryContextRpc);
+  const availability = useQuery({ queryKey: ["bots", "memory-context"], queryFn: () => context({}), refetchInterval: 60_000 });
   const getBot = useRpc(getBotRpc);
   const edit = useRpc(memoryEditRpc);
   const queryClient = useQueryClient();
@@ -80,10 +84,12 @@ function SoulAndMemory({ bot, styles }: { bot: Bot; styles: Styles }) {
       <FileEditor botId={bot.id} kind="soul" file={files.data.soul} styles={styles} />
       <View style={{ gap: 10 }}>
         <View style={styles.spread}>
-          <Text style={styles.section}>Memory</Text>
+          <Text style={styles.section}>Bot-specific memory</Text>
           <Text style={styles.small}>MEMORY.md</Text>
         </View>
-        <Text style={styles.muted}>Facts {bot.name} saved or you added. Chats read them as notes, not orders. Chats started from Slack, GitHub or Jira can read memory but not change it.</Text>
+        <SettingsSwitch label="Bot-specific memory" hint="Let this bot use and update saved notes. Off keeps notes and history; it does not disable Memorise or erase existing chats. New prompt settings apply when a session reopens." value={bot.memoryEnabled} disabled={save.isPending} onValueChange={(memoryEnabled) => save.mutate({ memoryEnabled })} />
+        <Text style={styles.muted}>{availability.data?.reason ?? (availability.error ? "Could not check Memorise. Your setting has not changed." : "Checking shared-memory availability…")}</Text>
+        <Text style={styles.muted}>Keep the bot's role in Instructions, work in items, and shared project knowledge in Memorise when available. These notes belong to {bot.name}. You can edit them while bot memory is off.</Text>
         <View style={[styles.row, { gap: 6 }]} accessibilityRole="tablist" accessibilityLabel="Memory view">
           {(["facts", "history", "file"] as const).map((id) => (
             <Chip key={id} role="tab" on={view === id} label={id === "facts" ? "What it knows" : id === "history" ? "History" : "Edit file"} tooltip={id === "facts" ? "The facts it keeps, one per line" : id === "history" ? "Every change to memory, with Undo" : "Edit MEMORY.md directly"} styles={styles} onPress={() => setView(id)} />
@@ -205,8 +211,8 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
 
       <SettingsSection title="Tidy memory">
         <SettingsCard>
-          <SettingsSwitch label="Tidy memory" hint={background ? "After a day with new chats it merges and drops memory lines overnight, with no tools. Each change shows in Memory history with Undo." : "Needs Claude Code."} disabled={!background} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
-          <SettingsSelect label="When" disabled={!bot.tidyUp.on} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
+          <SettingsSwitch label="Tidy memory" hint={!bot.memoryEnabled ? "Paused while bot-specific memory is off. Your cleanup preference is kept." : background ? "After a day with new chats it merges and drops memory lines overnight. Each change has Undo." : "Needs Claude Code."} disabled={!background || !bot.memoryEnabled} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
+          <SettingsSelect label="When" disabled={!bot.tidyUp.on || !bot.memoryEnabled} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
         </SettingsCard>
       </SettingsSection>
 

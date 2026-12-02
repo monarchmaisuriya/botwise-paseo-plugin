@@ -2,7 +2,9 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { automationActionRpc, automationSaveRpc, type AutomationView } from "../shared/bots";
+import { automationActionRpc, automationSaveRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
+import { SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { useQuery } from "@tanstack/react-query";
 import type { Schedule } from "../shared/items";
 import { Button, Chip, errorText, Field, type Styles } from "./ui";
 
@@ -23,12 +25,20 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const [prompt, setPrompt] = useState(automation?.prompt ?? "");
   const [schedule, setSchedule] = useState<Schedule>(automation?.schedule ?? { kind: "weekdays", time: "09:00", day: 1, cron: "0 9 * * 1-5" });
   const [runIn, setRunIn] = useState(automation?.runIn ?? "home");
+  const [timezone, setTimezone] = useState(automation?.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
+  const [runtime, setRuntime] = useState(automation?.runtime ?? null);
+  const providerList = useRpc(listProvidersRpc);
+  const providers = useQuery({ queryKey: ["bots", "providers"], queryFn: () => providerList({}) });
+  const selectedProvider = providers.data?.providers.find((row) => row.id === runtime?.provider);
+  const selectedModel = selectedProvider?.models.find((row) => row.id === runtime?.model);
+  const listControls = useRpc(providerControlsRpc);
+  const controls = useQuery({ queryKey: ["bots", "automation-controls", runtime?.provider, runtime?.model, runtime?.modeId, runtime?.thinkingOptionId], queryFn: () => listControls({ provider: runtime!.provider, model: runtime!.model, modeId: runtime!.modeId, thinkingOptionId: runtime!.thinkingOptionId, cwd: "." }), enabled: runIn === "new" && runtime !== null });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule, runIn, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...schedule, timezone }, runIn, runtime: runIn === "new" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
   const timeOk = /^\d{2}:\d{2}$/.test(schedule.time) && Number(schedule.time.slice(0, 2)) < 24 && Number(schedule.time.slice(3)) < 60;
   const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : schedule.kind === "cron" ? (!schedule.cron.trim() ? "Add a cron schedule." : null) : !timeOk ? "Use a time like 09:00." : null;
@@ -42,7 +52,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
       <Field label="What it does" styles={styles} help="What the bot is told at each run.">
         <TextInput accessibilityLabel="What the automation does" style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]} multiline value={prompt} onChangeText={setPrompt} placeholder="Summarize what changed in acme/web and what needs my review." />
       </Field>
-      <Field label="When" styles={styles} help="This computer's local time.">
+      <Field label="When" styles={styles} help="Times follow the timezone saved below, including daylight-saving changes.">
         <View accessibilityRole="radiogroup" style={styles.row}>
           {KINDS.map((kind) => (
             <Chip key={kind.id} label={kind.label} on={schedule.kind === kind.id} styles={styles} onPress={() => setSchedule({ ...schedule, kind: kind.id })} />
@@ -64,12 +74,25 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           </View>
         )}
       </Field>
+      <Field label="Timezone" styles={styles} help="IANA timezone, for example Asia/Kolkata or America/New_York.">
+        <TextInput accessibilityLabel="Automation timezone" style={styles.input} value={timezone} onChangeText={setTimezone} autoCapitalize="none" placeholder="Asia/Kolkata" />
+      </Field>
       <Field label="Runs in" styles={styles}>
         <View accessibilityRole="radiogroup" style={styles.row}>
           <Chip label="Home Chat" on={runIn === "home"} styles={styles} onPress={() => setRunIn("home")} />
           <Chip label="A new chat each time" on={runIn === "new"} styles={styles} onPress={() => setRunIn("new")} />
         </View>
       </Field>
+      {runIn === "home" ? <Text style={styles.small}>Uses the Home Chat's existing model and permissions. Delivery is tracked, not task completion.</Text> : <View style={{ gap: 8 }}>
+        <SettingsSelect label="Run model" value={runtime?.provider ?? ""} options={[{ value: "", label: "Use bot settings" }, ...(providers.data?.providers.filter((row) => row.supported).map((row) => ({ value: row.id, label: row.label })) ?? [])]} onValueChange={(value) => { const provider = providers.data?.providers.find((row) => row.id === value); setRuntime(provider?.defaultModel ? { provider: value, model: provider.defaultModel, modeId: null, thinkingOptionId: null, providerOptions: {} } : null); }} />
+        {runtime && selectedProvider ? <>
+          <SettingsSelect label="Model" value={runtime.model} options={selectedProvider.models.map((row) => ({ value: row.id, label: row.label }))} onValueChange={(model) => setRuntime({ ...runtime, model, thinkingOptionId: null })} />
+          <SettingsSelect label="Permissions" value={runtime.modeId ?? ""} options={[{ value: "", label: "Provider default" }, ...selectedProvider.modes.map((row) => ({ value: row.id, label: row.label }))]} onValueChange={(modeId) => setRuntime({ ...runtime, modeId: modeId || null })} />
+          {selectedModel?.thinkingOptions.length ? <SettingsSelect label="Thinking level" value={runtime.thinkingOptionId ?? ""} options={[{ value: "", label: "Provider default" }, ...selectedModel.thinkingOptions.map((row) => ({ value: row.id, label: row.label }))]} onValueChange={(thinkingOptionId) => setRuntime({ ...runtime, thinkingOptionId: thinkingOptionId || null })} /> : null}
+          {controls.data?.controls.map((control) => control.type === "toggle" ? <SettingsSwitch key={control.key} label={control.label} value={runtime.providerOptions[control.key] === true} onValueChange={(value) => setRuntime({ ...runtime, providerOptions: { ...runtime.providerOptions, [control.key]: value } })} /> : <SettingsSelect key={control.key} label={control.label} value={typeof runtime.providerOptions[control.key] === "string" ? runtime.providerOptions[control.key] as string : ""} options={[{ value: "", label: "Provider default" }, ...control.choices]} onValueChange={(value) => { const providerOptions = { ...runtime.providerOptions }; if (value) providerOptions[control.key] = value; else delete providerOptions[control.key]; setRuntime({ ...runtime, providerOptions }); }} />)}
+          {controls.error ? <Text style={styles.danger}>Could not load provider controls: {errorText(controls.error)}</Text> : null}
+        </> : null}
+      </View>}
       {submit.error ? <Text style={styles.danger}>{errorText(submit.error)}</Text> : null}
       {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
       <View style={styles.spread}>

@@ -28,9 +28,10 @@ import { collectConversations } from "./conversations";
 import { describeSchedule, nextRun, scheduleFromCron } from "./cron";
 import { ItemStore } from "./items";
 import { answerMessage } from "./prompt";
-import { type Services, withConnection } from "./rpc";
+import { type Services, withConnection, validateBot } from "./rpc";
 import { nextLookAround, nextTidy } from "./scheduler";
 import { TEMPLATE_SKILLS } from "./template-skills";
+import { runtimeConfig } from "./providers";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -39,7 +40,7 @@ export function automationView(automation: Automation, now = new Date()): Automa
 }
 
 function chatConfig(bot: Bot) {
-  return { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) };
+  return runtimeConfig(bot);
 }
 
 // Sends Botwise's message (an answer, an automation's prompt) after the chat's running turn ends. A plugin's send
@@ -143,8 +144,9 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
     return { item: await items.set(botId, item, input, "owner") };
   });
 
-  handle(automationSaveRpc, async ({ botId, id, ...input }) => {
+  handle(automationSaveRpc, async ({ botId, id, ...input }, { paseo }) => {
     const { automations } = await services.getStores();
+    if (input.runtime) await validateBot(paseo, { ...input.runtime, name: input.name, purpose: "", cwd: (await (await services.getStore()).get(botId)).cwd, enabled: true });
     const automation = id ? await automations.update(botId, id, input) : await automations.create(botId, input);
     return { automation: automationView(automation) };
   });
@@ -203,12 +205,13 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
 
   // A bot made from a template: its purpose, its skills in skills/, and its schedules as paused
   // automations.
-  handle(createFromTemplateRpc, async ({ templateId, ...input }) => {
+  handle(createFromTemplateRpc, async ({ templateId, ...input }, { paseo }) => {
     const template = TEMPLATES.find((candidate) => candidate.id === templateId);
     if (!template) throw new Error("That template no longer exists.");
+    await validateBot(paseo, { ...input, purpose: template.line, enabled: true });
     const { bots, automations } = await services.getStores();
     const soul = [`# ${input.name}`, "", template.line, "", "## How I work", "", `- Watches: ${template.watches}`, `- Does: ${template.does}`, `- Reports: ${template.reports}`, ...(template.skills.length ? ["", `Use these skills from skills/: ${template.skills.join(", ")}.`] : [])].join("\n");
-    const bot = await bots.save({ name: input.name, purpose: template.line, provider: input.provider, model: input.model, modeId: input.modeId, cwd: input.cwd, enabled: true, avatar: input.avatar, soul, templateId });
+    const bot = await bots.save({ name: input.name, purpose: template.line, provider: input.provider, model: input.model, modeId: input.modeId, thinkingOptionId: input.thinkingOptionId, providerOptions: input.providerOptions, delegationNote: input.delegationNote, cwd: input.cwd, enabled: true, avatar: input.avatar, soul, templateId });
     for (const skill of template.skills) {
       const text = TEMPLATE_SKILLS[skill];
       if (!text) continue;

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationStore } from "./automations";
 import { ItemStore } from "./items";
 import { BotStore } from "./store";
+import { ProposalStore } from "./proposals";
 import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, suggestTool, workerTool } from "./tools";
 
 const input = { name: "Scout", purpose: "Triage bugs", provider: "codex", model: "gpt-6-luna", modeId: null, cwd: "/tmp", enabled: true };
@@ -59,6 +60,15 @@ describe("item tools", () => {
 });
 
 describe("memory, instructions and automation tools", () => {
+  it("rejects a stale memory tool after memory is switched off without deleting notes", async () => {
+    const [remember] = memoryTools(stores);
+    await call(remember, { note: "Keep release notes short" });
+    const before = await stores.bots.readFile(botId, "memory");
+    await stores.bots.patch(botId, { memoryEnabled: false } as never);
+    expect(await call(remember, { note: "This must not be saved" })).toMatchObject({ isError: true, text: expect.stringContaining("off") });
+    expect(await stores.bots.readFile(botId, "memory")).toEqual(before);
+  });
+
   it("remembers with the chat named, forgets, and keeps a Never section in instructions", async () => {
     const [remember, forget] = memoryTools(stores);
     await call(remember, { note: "Deploys need green CI" });
@@ -66,17 +76,22 @@ describe("memory, instructions and automation tools", () => {
     expect((await call(forget, { fact: "need green CI" })).text).toBe("Removed 1 line.");
     const soul = await stores.bots.readFile(botId, "soul");
     await stores.bots.saveFile(botId, "soul", "# Scout\n\n## Never\n- push to main\n", soul.revision);
-    await call(instructionsTool(stores), { text: "Triages bugs in acme/web.\n\n## How I work\n- Reads issues" });
+    const before = (await stores.bots.readFile(botId, "soul")).text;
+    expect((await call(instructionsTool(stores), { text: "Triages bugs in acme/web.\n\n## How I work\n- Reads issues" })).text).toContain("await owner review");
     const next = (await stores.bots.readFile(botId, "soul")).text;
-    expect(next).toContain("Triages bugs in acme/web.");
+    expect(next).toBe(before);
     expect(next).toContain("## Never\n- push to main");
+    const [proposal] = await new ProposalStore(stores.bots).list(botId);
+    expect(proposal.change).toMatchObject({ kind: "profile", change: { soul: expect.stringContaining("Triages bugs in acme/web.") } });
+    expect(proposal.change).toMatchObject({ change: { soul: expect.stringContaining("## Never\n- push to main") } });
   });
 
   it("always creates automations paused, for the owner to turn on, and lists them", async () => {
     const [create, list] = automationTools(stores);
     expect((await call(create, { name: "Digest", prompt: "Summarize", cron: "0 9 * * 1-5", owner_asked: true })).text).toContain("paused until your owner selects Turn on");
     await call(create, { name: "Notes", prompt: "Write notes", cron: "0 16 * * 5", run_in: "new" });
-    expect((await call(list, {})).text).toBe("Digest: Weekdays at 9:00 AM, paused, Home Chat\nNotes: Fridays at 4:00 PM, paused, new chat");
+    expect((await call(list, {})).text).toBe("No automations.");
+    expect((await new ProposalStore(stores.bots).list(botId)).map((row) => row.state)).toEqual(["pending", "pending"]);
     expect(await call(create, { name: "Bad", prompt: "x", cron: "every day" })).toMatchObject({ isError: true });
   });
 

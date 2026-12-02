@@ -9,6 +9,8 @@ import { describeSchedule, scheduleFromCron } from "./cron";
 import { binding } from "./hooks";
 import type { ItemStore } from "./items";
 import type { BotStore } from "./store";
+import { runtimeConfig } from "./providers";
+import { ProposalStore } from "./proposals";
 
 export type Stores = { bots: BotStore; items: ItemStore; automations: AutomationStore };
 // Told when a bot moves an item to Needs you or Done, for the owner's notifications.
@@ -193,7 +195,8 @@ export function memoryTools({ bots }: Stores) {
       execute: (input, context) =>
         safe(async ({ agent }) => {
           const { botId } = bound(agent);
-          const saved = await bots.appendMemory(botId, input.note, new Date(), agent.title?.trim() || `chat ${agent.id.slice(0, 8)}`);
+          if (bound(agent).source !== "app") throw new Error("This source cannot change bot memory.");
+          const saved = await bots.appendMemory(botId, input.note, new Date(), agent.title?.trim() || `chat ${agent.id.slice(0, 8)}`, true);
           return `Saved to memory: ${saved}`;
         })(context),
     }),
@@ -203,7 +206,8 @@ export function memoryTools({ bots }: Stores) {
       input: z.object({ fact: z.string().max(MAX_NOTE_CHARS) }),
       execute: (input, context) =>
         safe(async ({ agent }) => {
-          const removed = await bots.forgetMemory(bound(agent).botId, input.fact, { by: "chat", source: agent.title?.trim() || null });
+          if (bound(agent).source !== "app") throw new Error("This source cannot change bot memory.");
+          const removed = await bots.forgetMemory(bound(agent).botId, input.fact, { by: "chat", source: agent.title?.trim() || null }, new Date(), true);
           return removed ? `Removed ${removed} line${removed === 1 ? "" : "s"}.` : "No line in MEMORY.md states that.";
         })(context),
     }),
@@ -223,13 +227,15 @@ export function instructionsTool({ bots }: Stores) {
         const current = await bots.readFile(botId, "soul");
         const never = /^## Never[\s\S]*?(?=^## |(?![\s\S]))/m.exec(current.text)?.[0];
         const next = never && !input.text.includes("## Never") ? `${input.text.trim()}\n\n${never.trim()}\n` : `${input.text.trim()}\n`;
-        await bots.saveFile(botId, "soul", next, current.revision);
-        return "Saved your instructions.";
+        if (bound(agent).source !== "app") throw new Error("This source cannot propose instructions.");
+        const bot = await bots.get(botId);
+        const proposal = await new ProposalStore(bots).create(botId, agent.id, "Update bot instructions", { kind: "profile", expected: bot.updatedAt, soulRevision: current.revision, change: { soul: next } });
+        return `Instructions await owner review in Botwise: ${proposal.id}. Nothing has changed yet.`;
       })(context),
   });
 }
 
-export function automationTools({ automations }: Stores) {
+export function automationTools({ automations, bots }: Stores) {
   return [
     defineAgentTool({
       name: "bot_automation_create",
@@ -244,9 +250,10 @@ export function automationTools({ automations }: Stores) {
       execute: (input, context) =>
         safe(async ({ agent }) => {
           const { botId } = bound(agent);
-          // Always paused: whether the owner asked cannot be known from the bot's own word, so the owner turns it on.
-          const automation = await automations.create(botId, { name: input.name, prompt: input.prompt, schedule: scheduleFromCron(input.cron), runIn: input.run_in ?? "home", active: false });
-          return `Created "${automation.name}": ${describeSchedule(automation.schedule)}, ${automation.runIn === "home" ? "in your Home Chat" : "in a new chat each run"}. It is paused until your owner selects Turn on in your Home.`;
+          if (bound(agent).source !== "app") throw new Error("This source cannot propose automations.");
+          const schedule = scheduleFromCron(input.cron);
+          const proposal = await new ProposalStore(bots).create(botId, agent.id, `Create automation ${input.name}`, { kind: "automation-save", id: null, name: input.name, prompt: input.prompt, schedule, runIn: input.run_in ?? "home", runtime: null, expected: null });
+          return `Automation ${proposal.id} awaits owner review in Botwise. It will be paused until your owner selects Turn on after approval.`;
         })(context),
     }),
     defineAgentTool({
@@ -256,7 +263,7 @@ export function automationTools({ automations }: Stores) {
       execute: (_input, context) =>
         safe(async ({ agent }) => {
           const list = await automations.list(bound(agent).botId);
-          return list.length ? list.map((a) => `${a.name}: ${describeSchedule(a.schedule)}, ${a.active ? "on" : "paused"}, ${a.runIn === "home" ? "Home Chat" : "new chat"}`).join("\n") : "No automations.";
+          return list.length ? list.map((a) => `${a.id} ${a.name}: ${describeSchedule(a.schedule)}${a.schedule.timezone ? ` (${a.schedule.timezone})` : ""}, ${a.active ? "on" : "paused"}, ${a.runIn === "home" ? "Home Chat" : "new chat"}`).join("\n") : "No automations.";
         })(context),
     }),
   ];
@@ -300,7 +307,7 @@ export function workerTool({ bots, items }: Stores) {
         await items.get(botId, input.item);
         if (!(await isGitFolder(agent.cwd))) throw new Error(`${agent.cwd} is not a git repository, so a worker has no worktree to branch from. Ask your owner to set your working folder to a repository in your Settings.`);
         const worker = await paseo.agents.create({
-          config: { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}) },
+          config: runtimeConfig(bot),
           cwd: agent.cwd,
           parent: agent.id,
           title: input.title,

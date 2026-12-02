@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -77,10 +77,9 @@ describe("ItemStore", () => {
   });
 
   it("keeps the newest closed items and every open one", async () => {
-    for (let i = 0; i < MAX_CLOSED_KEPT + 3; i++) {
-      const item = await items.add(botId, { title: `t${i}`, chatId: null });
-      await items.set(botId, item.number, { status: "done" }, "bot", new Date(Date.UTC(2026, 10, 1, 0, i)));
-    }
+    const template = await items.add(botId, { title: "template", chatId: null });
+    const closed = Array.from({ length: MAX_CLOSED_KEPT + 3 }, (_, index) => ({ ...template, number: index + 1, title: `t${index}`, status: "done", closedAt: new Date(Date.UTC(2026, 10, 1, 0, index)).toISOString() }));
+    await writeFile(join(bots.dir(botId), "items.json"), JSON.stringify({ counter: closed.length, items: closed }));
     await items.add(botId, { title: "open", chatId: null });
     const all = await items.list(botId);
     expect(all.filter((item) => item.status === "done")).toHaveLength(MAX_CLOSED_KEPT);

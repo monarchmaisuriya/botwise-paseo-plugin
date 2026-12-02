@@ -1,14 +1,16 @@
-import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 
 import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Conversation, HomeData } from "../shared/bots";
+import { acknowledgeResultRpc } from "../shared/bots";
 import { FixedIcon, relativeTime, StatusText, type Styles, Tip } from "./ui";
 
 const SHOWN = 8;
 
 // The bot's chats, newest first, Home Chat on top, each with the workers it started under it.
 export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
+  const acknowledge = useRpc(acknowledgeResultRpc);
   const [showAll, setShowAll] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
   const workerIds = new Set(data.items.flatMap((item) => item.links.filter((link) => link.kind === "worker").map((link) => link.ref)));
@@ -43,7 +45,7 @@ export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles:
         accessibilityLabel={`Open ${title}`}
         accessibilityState={{ disabled: !navigation }}
         disabled={!navigation}
-        onPress={() => navigation?.openAgent({ agentId: conversation.agentId })}
+        onPress={() => { navigation?.openAgent({ agentId: conversation.agentId }); const result = data.bot.unreadResult; if (navigation && result?.agentId === conversation.agentId) void acknowledge({ botId: data.bot.id, resultId: result.id, agentId: conversation.agentId }); }}
         style={[styles.itemRow, kind === "worker" ? { paddingLeft: 30 } : null]}
       >
         <FixedIcon name={icon} size={14} color={c.foregroundMuted} />
@@ -55,6 +57,7 @@ export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles:
             <StatusText conversation={conversation} styles={styles} />
             {conversation.source === "env" ? <Text style={styles.small}>· From outside</Text> : null}
             {kind === "worker" ? <Text style={styles.small}>· Worker</Text> : null}
+            {data.bot.unreadResult?.agentId === conversation.agentId ? <Text style={styles.link}>· Unread result</Text> : null}
           </View>
         </View>
         <Text style={[styles.small, { flexShrink: 0 }]}>{relativeTime(conversation.updatedAt)}</Text>

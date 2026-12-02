@@ -9,6 +9,18 @@ import { type BotStore, readJson } from "./store";
 export class AutomationStore {
   constructor(private readonly bots: BotStore) {}
 
+  recover(botId: string): Promise<void> {
+    return this.change(botId, (automations) => {
+      for (const automation of automations) for (const run of automation.runs) {
+        if (["running", "waiting_permission"].includes(run.outcome ?? "")) {
+          run.outcome = "unknown";
+          run.status = "skipped";
+          run.note = "Tracking was interrupted. Inspect the run's agent; it has not been relaunched.";
+        }
+      }
+    });
+  }
+
   private path(botId: string, file: "automations" | "suggestions"): string {
     return join(this.bots.dir(botId), `${file}.json`);
   }
@@ -27,8 +39,9 @@ export class AutomationStore {
     });
   }
 
-  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean }, now = new Date()): Promise<Automation> {
+  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"] }, now = new Date()): Promise<Automation> {
     parseCron(scheduleToCron(input.schedule));
+    this.validate(input);
     return this.change(botId, (automations) => {
       if (automations.length >= MAX_AUTOMATIONS) throw new Error(`A bot can have ${MAX_AUTOMATIONS} automations.`);
       // A new automation's first slot is after it was made; it never catches up on earlier ones.
@@ -38,16 +51,60 @@ export class AutomationStore {
     });
   }
 
-  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active">>, now = new Date()): Promise<Automation> {
+  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime">>, now = new Date()): Promise<Automation> {
     if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
     return this.change(botId, (automations) => {
       const automation = automations.find((candidate) => candidate.id === id);
       if (!automation) throw new Error("That automation no longer exists.");
+      this.validate({ ...automation, ...patch });
       // Turning one back on starts from now, so it does not run a slot it missed while paused.
       if (patch.active && !automation.active) automation.lastSlot = now.toISOString();
       Object.assign(automation, patch);
       return automationSchema.parse(automation);
     });
+  }
+
+  reviewed(botId: string, id: string, expected: string, action: "update" | "pause" | "resume" | "delete" | "run", patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "runtime">> = {}): Promise<Automation> {
+    return this.change(botId, (rows) => {
+      const index = rows.findIndex((row) => row.id === id);
+      const row = rows[index];
+      if (!row || JSON.stringify(row) !== expected) throw new Error("Automation changed since the preview. Propose again.");
+      if (action === "delete") rows.splice(index, 1);
+      else if (action === "update") {
+        this.validate({ ...row, ...patch });
+        if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
+        Object.assign(row, automationSchema.parse({ ...row, ...patch }));
+      } else if (action === "pause" || action === "resume") {
+        if (action === "resume" && !row.active) row.lastSlot = new Date().toISOString();
+        row.active = action === "resume";
+      }
+      return structuredClone(row);
+    });
+  }
+
+  beginTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null): Promise<void> {
+    return this.change(botId, (rows) => {
+      const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
+      if (run && run.agentId === agentId && run.outcome === "running" && run.turnId === null && turnId) run.turnId = turnId;
+    });
+  }
+
+  completeTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null, outcome: "succeeded" | "failed" | "canceled", note: string | null): Promise<void> {
+    return this.change(botId, (rows) => {
+      const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
+      if (!run || run.agentId !== agentId || !turnId || run.turnId !== turnId || !["running", "waiting_permission"].includes(run.outcome ?? "")) return;
+      run.status = outcome === "succeeded" ? "succeeded" : "failed";
+      run.outcome = outcome;
+      run.note = note;
+    });
+  }
+
+  private validate(input: { schedule: Schedule; runIn: Automation["runIn"]; runtime?: Automation["runtime"] }): void {
+    if (input.schedule.timezone) {
+      try { new Intl.DateTimeFormat("en", { timeZone: input.schedule.timezone }); }
+      catch { throw new Error("Use a valid IANA timezone, such as Asia/Kolkata."); }
+    }
+    if (input.runIn === "home" && input.runtime) throw new Error("Home Chat runs use that chat's existing model settings. Choose a new chat for independent settings.");
   }
 
   remove(botId: string, id: string): Promise<void> {
@@ -82,8 +139,8 @@ export class AutomationStore {
   finish(botId: string, id: string, at: string, patch: Partial<AutomationRun>): Promise<void> {
     return this.change(botId, (automations) => {
       const run = automations.find((candidate) => candidate.id === id)?.runs.find((candidate) => candidate.at === at);
-      if (run) Object.assign(run, patch);
-    }).catch(() => undefined);
+      if (run && !(["succeeded", "failed", "canceled", "unknown"].includes(run.outcome ?? "") && ["running", "waiting_permission"].includes(patch.outcome ?? ""))) Object.assign(run, patch);
+    });
   }
 
   async suggestions(botId: string): Promise<Suggestion[]> {

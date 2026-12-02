@@ -46,7 +46,7 @@ describe("memory upkeep timing", () => {
 });
 
 describe("automations", () => {
-  const automation = { id: "a1", name: "Digest", prompt: "x", schedule: { kind: "daily" as const, time: "09:00", day: 1, cron: "" }, runIn: "home" as const, active: true, createdAt: "2026-11-01T00:00:00.000Z", lastSlot: at("2026-11-30T09:00:00").toISOString(), runs: [] };
+  const automation = { id: "a1", name: "Digest", prompt: "x", schedule: { kind: "daily" as const, time: "09:00", day: 1, cron: "" }, runIn: "home" as const, active: true, createdAt: "2026-11-01T00:00:00.000Z", lastSlot: at("2026-11-30T09:00:00").toISOString(), runs: [], runtime: null };
 
   it("is due at its next slot and not for a slot already claimed or a paused one", () => {
     expect(automationDue(automation, at("2026-12-01T09:00:30"))?.getHours()).toBe(9);

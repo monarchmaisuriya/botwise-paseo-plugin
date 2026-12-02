@@ -93,10 +93,11 @@ export const scheduleSchema = z.object({
   day: z.number().int().min(0).max(6),
   // Five-field cron, for kind "cron".
   cron: z.string().max(100),
+  timezone: z.string().min(1).max(100).optional(),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 
-export const runSchema = z.object({ at: z.string(), status: z.enum(["running", "succeeded", "failed", "skipped"]), agentId: z.string().nullable(), note: z.string().nullable() });
+export const runSchema = z.object({ at: z.string(), status: z.enum(["running", "succeeded", "failed", "skipped"]), agentId: z.string().nullable(), note: z.string().nullable(), outcome: z.enum(["launched", "running", "waiting_permission", "succeeded", "failed", "canceled", "unknown"]).optional(), turnId: z.string().nullable().optional() });
 export type AutomationRun = z.infer<typeof runSchema>;
 
 export const automationSchema = z.object({
@@ -111,6 +112,7 @@ export const automationSchema = z.object({
   // Set before a run starts, so a reload never starts the same slot twice.
   lastSlot: z.string().nullable(),
   runs: z.array(runSchema),
+  runtime: z.object({ provider: z.string().min(1), model: z.string().min(1), modeId: z.string().nullable(), thinkingOptionId: z.string().nullable(), providerOptions: z.record(z.string(), z.union([z.string(), z.boolean()])) }).nullable().default(null),
 });
 export type Automation = z.infer<typeof automationSchema>;
 export const MAX_AUTOMATIONS = 50;
