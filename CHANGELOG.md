@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.7.1 - 2026-12-02
+
+- Bot chats stay attached above the workspace list when the sidebar view is replaced repeatedly, with or without Morphise. Placement no longer permanently stops after a burst of changes or competes with other sections for the first position.
+- Older desktop sidebars with navigation inside a chrome wrapper find the workspace column correctly. The empty navigation anchor has no layout box on web; React cleanup restores the moved section before unmount.
+- Browser regression coverage mounts the actual React section and checks subscription updates, keyboard folding and opening, default/plugin/rail placement, 24 destination replacements, and unmount/remount.
+
 ## 2.7.0 - 2026-12-02
 
 - Removed "Advanced: Paseo Hub triggers" from the Connectors tab, together with Botwise's Hub trigger file generator (`botwise.hub.trigger`). Botwise's own Slack, GitHub and Jira connectors cover what it was for. Agents created with `PASEO_BOT=<botId>` (a script, or a trigger you write yourself) still bind to the bot with read-only memory.

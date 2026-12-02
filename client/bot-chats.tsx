@@ -229,7 +229,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
 
   // The anchor always exists, so the web rail step has a fixed place to return the section to.
   return (
-    <View ref={anchor} collapsable={false}>
+    <View ref={anchor} collapsable={false} {...(Platform.OS === "web" ? { dataSet: { botwiseAnchor: "" }, style: { display: "contents" } as never } : {})}>
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
         {chats.length === 0 ? null : (
           <View style={{ paddingBottom: 6 }}>
