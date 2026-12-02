@@ -31,7 +31,7 @@ A **Bots** section sits right above your workspaces and their toolbar. Its headi
 2. The bot and its state ("Needs your approval", "Working", "Stopped with an error"), then the bot's latest message.
 3. The branch or workspace, lines changed, "From outside" for chats from Slack, GitHub, Jira or Hub, and the number of waiting requests when there is more than one.
 
-Chats waiting for you come first, with a coloured edge. Hover any row or button for a tooltip: a row's tooltip lists everything about the chat, including its provider, model and project. Five show at first; **Show more** lists up to 30, and a link opens Botwise when there are more. Select a row to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
+Chats waiting for you come first, with a coloured edge. Select the bot's picture to open the bot's page. Hover a row and select **…** (or right-click it, or long-press on a phone) for a menu: Open chat, Open the bot, All of its chats, Bot settings, Copy chat ID, Archive chat. Hover any row, button or menu item for a tooltip: a row's tooltip lists everything about the chat, including its provider, model and project. Five show at first; **Show more** lists up to 30, and a link opens Botwise when there are more. Select a row to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
 
 It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail. The entry above it (the list of your bots that need you) is labelled **Botwise**.
 

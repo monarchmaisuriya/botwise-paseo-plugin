@@ -45,7 +45,9 @@ export function hide() {
   owner = null;
 }
 
-function show(target: Target, label: string, colors: TooltipColors) {
+export type TooltipSide = "above" | "right";
+
+function show(target: Target, label: string, colors: TooltipColors, side: TooltipSide) {
   if (typeof document === "undefined" || typeof window === "undefined") return;
   hide();
   const element = document.createElement("div");
@@ -78,8 +80,16 @@ function show(target: Target, label: string, colors: TooltipColors) {
   document.body.appendChild(element);
   const anchor = target.getBoundingClientRect();
   const size = element.getBoundingClientRect();
-  const top = anchor.top - size.height - GAP >= 0 ? anchor.top - size.height - GAP : anchor.bottom + GAP;
-  const left = Math.min(Math.max(4, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - 4);
+  let top: number;
+  let left: number;
+  // Beside the target (menu items), so the tip never covers the neighbouring items; above when there is no room.
+  if (side === "right" && anchor.left + anchor.width + GAP + size.width <= window.innerWidth - 4) {
+    top = anchor.top + anchor.height / 2 - size.height / 2;
+    left = anchor.left + anchor.width + GAP;
+  } else {
+    top = anchor.top - size.height - GAP >= 0 ? anchor.top - size.height - GAP : anchor.bottom + GAP;
+    left = Math.min(Math.max(4, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - 4);
+  }
   element.style.top = `${Math.round(top)}px`;
   element.style.left = `${Math.round(left)}px`;
   tip = element;
@@ -90,9 +100,9 @@ function show(target: Target, label: string, colors: TooltipColors) {
 
 // The ref to pass to a Pressable or View: stable across renders; the label and colours are read when the pointer
 // arrives, so a changed label shows. No label means no tooltip.
-export function useTooltip(label: string | undefined, colors: TooltipColors) {
-  const latest = useRef({ label, colors });
-  latest.current = { label, colors };
+export function useTooltip(label: string | undefined, colors: TooltipColors, side: TooltipSide = "above") {
+  const latest = useRef({ label, colors, side });
+  latest.current = { label, colors, side };
   const cleanup = useRef<(() => void) | null>(null);
   return useCallback((element: unknown) => {
     cleanup.current?.();
@@ -104,8 +114,8 @@ export function useTooltip(label: string | undefined, colors: TooltipColors) {
       if (pending !== null) clearTimeout(pending);
       pending = setTimeout(() => {
         pending = null;
-        const { label: text, colors: palette } = latest.current;
-        if (text && target.isConnected !== false) show(target, text, palette);
+        const { label: text, colors: palette, side: where } = latest.current;
+        if (text && target.isConnected !== false) show(target, text, palette, where);
       }, DELAY_MS);
     };
     const leave = () => {

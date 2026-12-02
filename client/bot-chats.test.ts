@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BotChat } from "../shared/bots";
-import { chatState, chatTitle, chatTooltip, modelName, providerName, shortAge } from "./bot-chats-model";
+import { chatMenuActions, chatState, chatTitle, chatTooltip, modelName, providerName, shortAge } from "./bot-chats-model";
 import { lastAssistantText, plainLine } from "./chat-preview";
 import { placeFor } from "./rail-lift";
 
@@ -86,7 +86,7 @@ describe("row details", () => {
   it("puts every fact in the tooltip, one per line", () => {
     const now = Date.parse("2026-12-01T10:05:00Z");
     const text = chatTooltip(chat("a", { title: "Scout · Home Chat", needsYou: "permission", pending: 2 }), { branch: "fix-login", workspace: "work", project: "acme", additions: 12, deletions: 3 }, "Looks good overall", now);
-    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs your approval · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”", "Click to open"]);
+    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs your approval · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”", "Click to open · right-click for more"]);
   });
 
   it("previews the bot's last message as one plain line", () => {
@@ -98,6 +98,18 @@ describe("row details", () => {
     expect(plainLine(lastAssistantText(entries)!)).toBe("Bottom line: the plan is ready. one");
     expect(lastAssistantText([{ item: { type: "user_message", text: "x" } }])).toBeNull();
     expect(plainLine("a".repeat(200), 10)).toBe("aaaaaaaaa…");
+  });
+});
+
+describe("row menu", () => {
+  it("offers the chat, the bot's page, its chats and settings, copying the ID, and archiving last", () => {
+    const opened: unknown[] = [];
+    const actions = chatMenuActions(chat("agent-7"), { openChat: () => opened.push("chat"), openScreen: (input) => opened.push(input), copy: (text) => opened.push(`copy:${text}`), archive: async () => void opened.push("archive") });
+    expect(actions.map((action) => action.label)).toEqual(["Open chat", "Open Scout", "All Scout chats", "Bot settings", "Copy chat ID", "Archive chat"]);
+    expect(actions.every((action) => action.hint.length > 0)).toBe(true);
+    for (const action of actions) void action.run();
+    expect(opened).toEqual(["chat", { screenId: "bot", params: { botId: "scout-aaaaaa" } }, { screenId: "bot", params: { botId: "scout-aaaaaa", tab: "chats" } }, { screenId: "bot", params: { botId: "scout-aaaaaa", tab: "settings" } }, "copy:agent-7", "archive"]);
+    expect(actions.at(-1)?.danger).toBe(true);
   });
 });
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.5.0 - 2026-12-02
+
+- **A menu on every chat row** in the sidebar's Bots section: hover a row and select **…**, or right-click it (long-press on touch). It offers Open chat, Open the bot's page, All of the bot's chats, Bot settings, Copy chat ID and Archive chat, each with a tooltip saying what it does.
+- **Shortcut to the bot's page:** select the bot's picture on any row.
+- Archiving from the menu works only on bot chats; the chat stays in History.
+
 ## 2.4.0 - 2026-12-02
 
 - **Richer chat rows in the sidebar's Bots section**, like Paseo's and Morphise's chat rows:

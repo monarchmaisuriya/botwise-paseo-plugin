@@ -241,6 +241,13 @@ export const startChatRpc = defineRpc({
   output: z.object({ agentId: z.string(), workspaceId: z.string().nullable() }),
 });
 
+// Archives one bot chat (the sidebar row menu). Only chats bound to a bot can be archived this way.
+export const archiveChatRpc = defineRpc({
+  name: "botwise.chat.archive",
+  input: z.object({ agentId: z.string().min(1) }),
+  output: z.object({ ok: z.literal(true) }),
+});
+
 export const providerOptionSchema = z.object({
   id: z.string(),
   label: z.string(),

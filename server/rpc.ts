@@ -1,11 +1,12 @@
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
+import { archiveChatRpc, attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
 import { type Automation, isOpen } from "../shared/items";
 import type { ItemStore } from "./items";
 import { AttentionFeed, attentionFromConversations, recentChats } from "./attention";
 import { collectConversations } from "./conversations";
 import { hubTrigger } from "./hub";
+import { boundBotId } from "./hooks";
 import { respondToRequest } from "./permissions";
 import { providerOptions } from "./providers";
 import type { BotStore } from "./store";
@@ -184,6 +185,15 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
       ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
     });
     return { agentId: agent.id, workspaceId: agent.workspaceId };
+  });
+
+  handle(archiveChatRpc, async ({ agentId }, { paseo }) => {
+    const handle = paseo.agents.ref(agentId);
+    const current = await handle.refresh();
+    if (!current || !boundBotId(current.agent.metadata)) throw new Error("That chat is not one of your bots' chats.");
+    if (!current.agent.archivedAt) await handle.archive();
+    void services.afterAnswer(paseo);
+    return { ok: true as const };
   });
 
   handle(respondPermissionRpc, async ({ agentId, ...input }, { paseo }) => {
