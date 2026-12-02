@@ -69,6 +69,10 @@ const element = (n: Node): never =>
       return next ? element(next) : null;
     },
     matches: (selector: string) => matches(n, selector),
+    contains: (other: unknown) => {
+      for (let step: Node | null = unwrap(other); step; step = step.parent) if (step === n) return true;
+      return false;
+    },
     get firstChild() {
       return n.children[0] ? element(n.children[0]) : null;
     },
@@ -122,6 +126,14 @@ describe("row menu", () => {
 });
 
 describe("placement above the workspaces", () => {
+  it("finds the list outside a chrome wrapper instead of moving chats into their own navigation", () => {
+    const anchor = node();
+    const toolbar = node();
+    const list = node({}, [toolbar]);
+    node({}, [node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [anchor]), node({ "data-testid": "sidebar-nav-separator" })]), list, node({ "data-testid": "sidebar-footer" })]);
+    expect(unwrap(placeFor(element(anchor))!.parent)).toBe(list);
+  });
+
   it("goes to the top of Morphise's content column with Paseo's own list and the app rail", () => {
     const anchor = node();
     const toolbar = node();
