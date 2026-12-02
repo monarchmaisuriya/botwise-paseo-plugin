@@ -130,7 +130,11 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
-          {stateIcon ? <Icon name={stateIcon} size={12} color={toneColor} /> : null}
+          {stateIcon ? (
+            <View style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+              <Icon name={stateIcon} size={12} color={toneColor} />
+            </View>
+          ) : null}
           <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }} numberOfLines={1}>
             {title}
           </Text>
@@ -169,7 +173,10 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
 function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors; color?: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>
-      <Icon name={icon} size={11} color={color ?? c.foregroundMuted} />
+      {/* A fixed box that never shrinks, so a long label beside it cannot squeeze the icon smaller. */}
+      <View style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+        <Icon name={icon} size={11} color={color ?? c.foregroundMuted} />
+      </View>
       <Text style={{ color: color ?? c.foregroundMuted, fontSize: 11, opacity: color ? 1 : 0.85, flexShrink: 1 }} numberOfLines={1}>
         {text}
       </Text>

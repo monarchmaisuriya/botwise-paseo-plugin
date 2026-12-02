@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.3 - 2026-12-02
+
+- The folder, branch and status icons on Bots rows keep the same size when the text beside them is long; before, a long workspace name squeezed its folder icon smaller.
+
 ## 2.5.2 - 2026-12-02
 
 - Bots rows show the provider as its mark (Claude, Codex, OpenCode, Copilot) under the bot's picture, as Paseo's chat rows do, instead of writing "Claude Code" in the text. Hover the mark for the provider and model.
