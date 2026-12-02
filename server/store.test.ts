@@ -18,6 +18,13 @@ afterEach(async () => {
 });
 
 describe("BotStore", () => {
+  it("rejects stale full-form saves without overwriting newer model or identity settings", async () => {
+    const original = await store.save(input, new Date("2026-12-01T09:00:00Z"));
+    await store.save({ ...input, id: original.id, name: "New owner name" }, new Date("2026-12-01T10:00:00Z"));
+    await expect(store.save({ ...input, id: original.id, purpose: "Draft purpose", expectedUpdatedAt: original.updatedAt })).rejects.toThrow("changed elsewhere");
+    expect((await store.get(original.id)).name).toBe("New owner name");
+  });
+
   it("discards cleanup after memory was disabled and re-enabled", async () => {
     const bot = await store.save(input);
     await store.appendMemory(bot.id, "Keep release notes short");

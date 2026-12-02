@@ -123,6 +123,7 @@ export const botInputSchema = botSchema
   .pick({ name: true, purpose: true, provider: true, model: true, modeId: true, enabled: true })
   .extend({
     id: botIdSchema.optional(),
+    expectedUpdatedAt: z.string().optional(),
     // Optional: a new bot without one works in its own home folder.
     cwd: z.string().optional(),
     avatar: avatarSchema.optional(),

@@ -36,6 +36,8 @@ Bot profile, instruction, Skill and automation changes requested through Botwise
 
 Bot settings include the provider's thinking levels and supported extra controls. Saved settings apply to new chats and workers, not an existing chat's configuration. External connector chats and read-only background passes retain their restricted modes rather than inheriting permission-relaxing options.
 
+Settings starts with identity and a compact model summary. Open **Model & behavior** for runtime controls, or expand a labelled settings section for notifications, background work, instructions/memory or access. Closing a section keeps unsaved edits. Skills starts with its workflow list; **New Skill**, **Import** and **Edit** open inline forms without removing the existing actions.
+
 Automations save an IANA timezone. A new-chat run can use its own provider, model, thinking level and permission mode; Home Chat runs use that chat's existing configuration. New-chat runs distinguish running, waiting for permission, completion, failure and cancellation. Home Chat records prompt delivery only, not independently verified task completion. Older run records are labelled as legacy launch records. After interrupted tracking, outcomes become unknown rather than falsely successful. Unread completion/failure indicators clear when the matching chat is opened through Botwise.
 
 ## What runs without you asking

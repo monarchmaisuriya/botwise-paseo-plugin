@@ -3,12 +3,12 @@ import { Icon } from "@getpaseo/plugin/client/ui";
 import { SettingsSwitch, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import { providerControlsRpc } from "../shared/bots";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Text, TextInput, View } from "react-native";
 import { type Bot, type BotAvatar, createFromTemplateRpc, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
 import type { BotTemplate } from "../shared/templates";
 import { BotAvatar as Avatar, PicturePicker, templateAvatar } from "./avatar";
-import { Button, Chip, errorText, Field, type Styles, Tip } from "./ui";
+import { Button, errorText, Field, type Styles, Tip } from "./ui";
 
 // New-bot form: picture and name, "Who it is and what it does", then where it runs with Change. Editing
 // a bot uses the same form with the run settings open.
@@ -19,6 +19,12 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   const queryClient = useQueryClient();
   const providers = useQuery({ queryKey: ["bots", "providers"], queryFn: () => listProviders({}) });
   const [name, setName] = useState(bot?.name ?? template?.name ?? "");
+  const [baseline, setBaseline] = useState(bot?.updatedAt);
+  const profileSignature = JSON.stringify(bot ? { name: bot.name, purpose: bot.purpose, avatar: bot.avatar, provider: bot.provider, model: bot.model, modeId: bot.modeId, thinkingOptionId: bot.thinkingOptionId, providerOptions: bot.providerOptions, delegationNote: bot.delegationNote, cwd: bot.cwd } : null);
+  const savedSignature = useRef(profileSignature);
+  useEffect(() => {
+    if (profileSignature === savedSignature.current) setBaseline(bot?.updatedAt);
+  }, [profileSignature, bot?.updatedAt]);
   const [purpose, setPurpose] = useState(bot?.purpose ?? template?.line ?? "");
   const [avatar, setAvatar] = useState<BotAvatar>(bot?.avatar ?? (template ? templateAvatar(template) : { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }));
   const [picking, setPicking] = useState(false);
@@ -29,7 +35,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   const [thinkingOptionId, setThinking] = useState<string | null>(bot?.thinkingOptionId ?? null);
   const [providerOptions, setOptions] = useState<Record<string, string | boolean>>(bot?.providerOptions ?? {});
   const [delegationNote, setDelegationNote] = useState(bot?.delegationNote ?? "");
-  const [changing, setChanging] = useState(Boolean(bot));
+  const [changing, setChanging] = useState(false);
   const options = providers.data?.providers ?? [];
   // A new bot starts on the first supported agent and its default model, so Create works with just a name.
   const firstUsable = options.find((option) => option.supported && option.note === null) ?? options.find((option) => option.supported);
@@ -46,9 +52,11 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
     mutationFn: async () => {
       const input = { name: name.trim(), purpose: purpose.trim(), provider: chosenProvider, model: chosenModel, modeId, thinkingOptionId, providerOptions, delegationNote, avatar, ...(cwd.trim() ? { cwd: cwd.trim() } : {}) };
       if (!bot && template) return (await fromTemplate({ templateId: template.id, ...input })).bot;
-      return (await saveBot({ ...(bot ? { id: bot.id } : {}), ...input, enabled: bot?.enabled ?? true })).bot;
+      return (await saveBot({ ...(bot ? { id: bot.id, expectedUpdatedAt: baseline } : {}), ...input, enabled: bot?.enabled ?? true })).bot;
     },
     onSuccess: async (saved) => {
+      setBaseline(saved.updatedAt);
+      savedSignature.current = JSON.stringify({ name: saved.name, purpose: saved.purpose, avatar: saved.avatar, provider: saved.provider, model: saved.model, modeId: saved.modeId, thinkingOptionId: saved.thinkingOptionId, providerOptions: saved.providerOptions, delegationNote: saved.delegationNote, cwd: saved.cwd });
       await queryClient.invalidateQueries({ queryKey: ["bots"] });
       onSaved(saved);
     },
@@ -58,7 +66,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   const c = styles.colors;
 
   return (
-    <View style={[styles.panel, { gap: 18 }]}>
+    <View style={{ gap: 20 }}>
       <View style={{ flexDirection: "row", gap: 14, alignItems: "flex-end" }}>
         <Tip styles={styles} hoverFill={false} tooltip={picking ? "Hide pictures" : "Change picture and colour"} accessibilityRole="button" accessibilityLabel="Change picture" accessibilityState={{ expanded: picking }} onPress={() => setPicking(!picking)} style={(state) => ({ borderRadius: 18, opacity: state.hovered ? 0.9 : 1 })}>
           <Avatar avatar={avatar} size={64} styles={styles} />
@@ -78,61 +86,33 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
         <TextInput accessibilityLabel="Who it is and what it does" style={[styles.input, { minHeight: 64, textAlignVertical: "top" }]} multiline value={purpose} onChangeText={setPurpose} maxLength={MAX_PURPOSE_CHARS} placeholder="Who it is and what it does" />
       </Field>
 
-      {!changing ? (
-        <View style={[styles.spread, { borderTopWidth: 1, borderColor: c.border, paddingTop: 12 }]}>
+        <View style={[styles.spread, { borderTopWidth: 1, borderColor: c.border, paddingTop: 14 }]}>
           {providers.error ? (
             <Text style={[styles.danger, { flexShrink: 1 }]} numberOfLines={2}>
               Couldn't load agents: {errorText(providers.error)}
             </Text>
           ) : (
             <Text style={[styles.muted, { flexShrink: 1 }]} numberOfLines={2}>
-              Runs on this computer · {selected?.label ?? "…"} · {modelLabel || "…"}
+              {selected?.label ?? "…"} · {modelLabel || "…"}
             </Text>
           )}
-          <Button kind="quiet" size="small" label="Change" styles={styles} onPress={() => setChanging(true)} />
+          <Button kind="quiet" size="small" label={changing ? "Hide settings" : "Model & behavior"} icon={changing ? "ChevronUp" : "Settings2"} styles={styles} onPress={() => setChanging(!changing)} />
         </View>
-      ) : (
+      {changing ? (
         <View style={{ gap: 16, borderTopWidth: 1, borderColor: c.border, paddingTop: 14 }}>
-          <Field label="Agent" styles={styles} error={providers.error ? `Couldn't load agents: ${errorText(providers.error)}` : null}>
+          <View style={{ gap: 6 }}>
             {providers.isPending ? <Text style={styles.muted}>Finding agents…</Text> : null}
-            <View accessibilityRole="radiogroup" style={styles.row}>
-              {options.map((option) => (
-                <Chip
-                  key={option.id}
-                  label={option.label}
-                  on={option.id === chosenProvider}
-                  disabled={!option.supported}
-                  styles={styles}
-                  onPress={() => {
-                    setProvider(option.id);
-                    setModel(option.defaultModel ?? "");
-                    setModeId(null);
-                    setThinking(null);
-                    setOptions({});
-                  }}
-                />
-              ))}
-            </View>
+            <SettingsSelect label="Provider" value={chosenProvider} options={options.filter((option) => option.supported).map((option) => ({ value: option.id, label: option.label }))} onValueChange={(value) => { const option = options.find((option) => option.id === value); setProvider(value); setModel(option?.defaultModel ?? ""); setModeId(null); setThinking(null); setOptions({}); }} />
             {selected?.note ? <Text style={styles.small}>{selected.note}</Text> : null}
-          </Field>
+          </View>
           {selected && selected.models.length > 0 ? (
-            <Field label="Model" styles={styles}>
-              <View accessibilityRole="radiogroup" style={styles.row}>
-                {selected.models.map((option) => (
-                  <Chip key={option.id} label={option.label} on={option.id === chosenModel} styles={styles} onPress={() => { setModel(option.id); setThinking(null); setOptions({}); }} />
-                ))}
-              </View>
-            </Field>
+            <SettingsSelect label="Model" value={chosenModel} options={selected.models.map((option) => ({ value: option.id, label: option.label }))} onValueChange={(value) => { setModel(value); setThinking(null); setOptions({}); }} />
           ) : null}
           {selected && selected.modes.length > 0 ? (
-            <Field label="Permissions" styles={styles} help="For a bot that reads other people's messages (Slack, GitHub, Jira), pick one that asks before running commands.">
-              <View accessibilityRole="radiogroup" style={styles.row}>
-                <Chip label="Same as chats" on={modeId === null} styles={styles} onPress={() => setModeId(null)} />
-                {selected.modes.map((mode) => (
-                  <Chip key={mode.id} label={mode.label} on={mode.id === modeId} styles={styles} onPress={() => setModeId(mode.id)} />
-                ))}
-              </View>
-            </Field>
+            <View style={{ gap: 6 }}>
+              <SettingsSelect label="Permission mode" value={modeId ?? ""} options={[{ value: "", label: "Provider default" }, ...selected.modes.map((mode) => ({ value: mode.id, label: mode.label }))]} onValueChange={(value) => setModeId(value || null)} />
+              <Text style={styles.small}>Connector chats keep their own approval mode.</Text>
+            </View>
           ) : null}
           <Field label="Working folder" styles={styles} help={`Optional. Where its chats start. Empty: its own folder${bot ? "" : ", made when you create it"}.`}>
             <TextInput accessibilityLabel="Working folder" style={styles.input} value={cwd} onChangeText={setCwd} autoCapitalize="none" autoCorrect={false} placeholder="Its own folder" />
@@ -145,7 +125,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
           </Field>
           {!bot ? <Text style={styles.small}>Permissions: {modeLabel}</Text> : null}
         </View>
-      )}
+      ) : null}
 
       {template && !bot ? (
         <Text style={styles.small}>

@@ -1,6 +1,6 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useMemo } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { ScrollView, Text, View } from "react-native";
 import { TipPressable } from "./tip-pressable";
 import type { TooltipColors } from "./tooltip";
@@ -82,6 +82,17 @@ export function useStyles(theme: Theme, compact: boolean) {
   }, [theme, compact]);
 }
 export type Styles = ReturnType<typeof useStyles>;
+
+export function Disclosure({ title, summary, children, styles, initiallyOpen = false }: { title: string; summary?: string; children: ReactNode; styles: Styles; initiallyOpen?: boolean }) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return <View style={{ borderTopWidth: 1, borderColor: styles.colors.border }}>
+    <Tip styles={styles} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} tooltip={`${open ? "Collapse" : "Expand"} ${title.toLowerCase()}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 6 }}>
+      <View style={{ flex: 1, gap: 3 }}><Text style={styles.section}>{title}</Text>{summary ? <Text style={styles.small} numberOfLines={2}>{summary}</Text> : null}</View>
+      <FixedIcon name={open ? "ChevronUp" : "ChevronDown"} size={15} color={styles.colors.foregroundMuted} />
+    </Tip>
+    <View style={open ? { paddingTop: 4, paddingBottom: 20, gap: 16 } : { display: "none" }}>{children}</View>
+  </View>;
+}
 
 type ButtonKind = "primary" | "secondary" | "danger" | "quiet";
 const BUTTON: Record<ButtonKind, { box: "primary" | "secondary" | "dangerButton" | "quiet"; text: "primaryText" | "secondaryText" | "dangerText" | "quietText" }> = {

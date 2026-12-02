@@ -213,9 +213,10 @@ export class BotStore {
     return this.serialize(async () => {
       const fields = botInputSchema.parse(input);
       const stamp = now.toISOString();
-      const { soul, templateId, cwd, ...botFields } = fields;
+      const { soul, templateId, cwd, expectedUpdatedAt, ...botFields } = fields;
       if (fields.id) {
         const existing = await this.get(fields.id);
+        if (expectedUpdatedAt !== undefined && existing.updatedAt !== expectedUpdatedAt) throw new Error("Bot settings changed elsewhere. Your draft is kept. Reload this page and review the latest settings before saving.");
         const bot = botSchema.parse({ ...existing, ...botFields, cwd: cwd?.trim() || existing.cwd, id: existing.id, createdAt: existing.createdAt, updatedAt: stamp });
         this.invalidateTidy(existing, bot);
         await this.writeAtomic(join(this.dir(bot.id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);

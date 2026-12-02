@@ -7,7 +7,7 @@ import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, ty
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
 import { memoryContextRpc } from "../shared/bots";
-import { Button, Chip, errorText, relativeTime, type Styles } from "./ui";
+import { Button, Chip, Disclosure, errorText, relativeTime, type Styles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
@@ -83,10 +83,6 @@ function SoulAndMemory({ bot, styles }: { bot: Bot; styles: Styles }) {
     <View style={{ gap: 24 }}>
       <FileEditor botId={bot.id} kind="soul" file={files.data.soul} styles={styles} />
       <View style={{ gap: 10 }}>
-        <View style={styles.spread}>
-          <Text style={styles.section}>Bot-specific memory</Text>
-          <Text style={styles.small}>MEMORY.md</Text>
-        </View>
         <SettingsSwitch label="Bot-specific memory" hint="Let this bot use and update saved notes. Off keeps notes and history; it does not disable Memorise or erase existing chats. New prompt settings apply when a session reopens." value={bot.memoryEnabled} disabled={save.isPending} onValueChange={(memoryEnabled) => save.mutate({ memoryEnabled })} />
         <Text style={styles.muted}>{availability.data?.reason ?? (availability.error ? "Could not check Memorise. Your setting has not changed." : "Checking shared-memory availability…")}</Text>
         <Text style={styles.muted}>Keep the bot's role in Instructions, work in items, and shared project knowledge in Memorise when available. These notes belong to {bot.name}. You can edit them while bot memory is off.</Text>
@@ -189,46 +185,46 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
   return (
     <View style={{ gap: 28 }}>
       <SettingsSection title="Bot">
-        <BotForm key={bot.updatedAt} bot={bot} styles={styles} onSaved={() => undefined} />
+        <BotForm key={bot.id} bot={bot} styles={styles} onSaved={() => undefined} />
       </SettingsSection>
 
-      <SettingsSection title="Notifications">
+      <Disclosure title="Notifications" summary="Approvals, completed work and failures" styles={styles}>
         <SettingsCard>
           <SettingsSwitch label="Needs you" hint="An item needs your decision, or a background chat waits for approval." value={bot.notifications.needsPermission} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, needsPermission: value } })} />
           <SettingsSwitch label="Task complete" hint="An item is done." value={bot.notifications.taskComplete} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, taskComplete: value } })} />
           <SettingsSwitch label="Couldn't finish" hint="An automation run or a chat fails." value={bot.notifications.couldNotFinish} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, couldNotFinish: value } })} />
         </SettingsCard>
-      </SettingsSection>
+      </Disclosure>
 
-      <SettingsSection title="Look around">
+      <Disclosure title="Look around" summary={bot.lookAround.on ? LOOK_AROUND_LABELS[bot.lookAround.every] : "Off · suggest next steps without changing files"} styles={styles}>
         <SettingsCard>
           <SettingsSwitch label="Look around" hint={background ? "A few times a day it reads what's waiting for you and lists next steps under Suggestions. Read-only: anything that would write, run or send is refused. Uses your agent plan." : "Needs Claude Code."} disabled={!background} value={bot.lookAround.on} onValueChange={(on) => look({ on })} />
           <SettingsSelect label="How often" disabled={!bot.lookAround.on} value={bot.lookAround.every} options={(Object.keys(LOOK_AROUND_LABELS) as Array<keyof typeof LOOK_AROUND_LABELS>).map((value) => ({ value, label: LOOK_AROUND_LABELS[value] }))} onValueChange={(every) => look({ every })} />
           <SettingsSwitch label="Weekdays only" disabled={!bot.lookAround.on} value={bot.lookAround.weekdaysOnly} onValueChange={(weekdaysOnly) => look({ weekdaysOnly })} />
         </SettingsCard>
         <LookFor value={bot.lookAround.focus} disabled={!bot.lookAround.on} styles={styles} onSave={(focus) => look({ focus })} />
-      </SettingsSection>
+      </Disclosure>
 
-      <SettingsSection title="Tidy memory">
+      <Disclosure title="Tidy memory" summary={!bot.memoryEnabled ? "Paused · bot memory is off" : bot.tidyUp.on ? TIDY_UP_LABELS[bot.tidyUp.every] : "Off"} styles={styles}>
         <SettingsCard>
           <SettingsSwitch label="Tidy memory" hint={!bot.memoryEnabled ? "Paused while bot-specific memory is off. Your cleanup preference is kept." : background ? "After a day with new chats it merges and drops memory lines overnight. Each change has Undo." : "Needs Claude Code."} disabled={!background || !bot.memoryEnabled} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
           <SettingsSelect label="When" disabled={!bot.tidyUp.on || !bot.memoryEnabled} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
         </SettingsCard>
-      </SettingsSection>
+      </Disclosure>
 
-      <SettingsSection title="Items">
+      <Disclosure title="Items" summary={bot.itemsStaleDays === null ? "No stale-item reminders" : `Flag quiet work after ${bot.itemsStaleDays} days`} styles={styles}>
         <SettingsCard>
           <SettingsSelect label="Mark items stale after" value={bot.itemsStaleDays === null ? "never" : String(bot.itemsStaleDays)} options={[...STALE_CHOICES.map((days) => ({ value: String(days), label: `${days} days` })), { value: "never", label: "Never" }]} onValueChange={(value) => save.mutate({ itemsStaleDays: value === "never" ? null : Number(value) })} />
         </SettingsCard>
-      </SettingsSection>
+      </Disclosure>
 
-      <SettingsSection title="Soul and memory">
+      <Disclosure title="Instructions & memory" summary={`Role instructions · bot memory ${bot.memoryEnabled ? "on" : "off"}`} styles={styles}>
         <SoulAndMemory bot={bot} styles={styles} />
-      </SettingsSection>
+      </Disclosure>
 
-      <SettingsSection title="Who can ask">
+      <Disclosure title="Who can ask" summary={bot.whoCanAsk.length ? `You and ${bot.whoCanAsk.length} approved ${bot.whoCanAsk.length === 1 ? "person" : "people"}` : "Only you · Slack, GitHub and Jira access"} styles={styles}>
         <WhoCanAsk bot={bot} styles={styles} />
-      </SettingsSection>
+      </Disclosure>
 
       <SettingsSection title={bot.enabled ? "Pause" : "Paused"}>
         <View style={{ gap: 8 }}>
@@ -239,7 +235,7 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
         </View>
       </SettingsSection>
 
-      <SettingsSection title="Delete">
+      <Disclosure title="Delete bot" summary="Move saved files to trash; chats stay in Paseo" styles={styles}>
         <View style={{ gap: 8 }}>
           <Text style={styles.muted}>Moves {bot.name}'s folder (instructions, memory, items, automations) to Botwise's trash folder. Its chats stay in Paseo but stop receiving its instructions.</Text>
           <View style={styles.row}>
@@ -254,7 +250,7 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
           </View>
           {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
         </View>
-      </SettingsSection>
+      </Disclosure>
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
     </View>
   );

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.8.1 - 2026-12-02
+
+- Cleaner bot settings: compact model summary, host selectors instead of model-chip walls, and labelled expandable sections with current-state summaries. Advanced settings stay available without dominating the page.
+- Skills opens as a simple list. New/edit/import forms appear only when requested; unrelated toggles preserve drafts, and destructive actions wait until the draft is saved or canceled.
+- Reviewed changes show readable field previews alongside the complete before/proposed record. Approval still requires opening the preview.
+- Settings disclosures preserve mounted editor state, and unrelated settings saves no longer remount the bot identity editor.
+- Full-form saves reject stale settings instead of overwriting another client's changes. Canceled import previews cannot replace newer Skill drafts, and editing locks the selected Skill's availability until Save or Cancel.
+
 ## 2.8.0 - 2026-12-02
 
 - Optional bot-specific memory: switching off preserves notes/history, blocks bot memory writes and cleanup, and omits notes on new session opens. Memorise availability is advisory; no automatic memory copying or backend switching.
