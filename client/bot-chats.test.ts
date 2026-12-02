@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { BotChat } from "../shared/bots";
 import { chatMenuActions, chatState, chatTitle, chatTooltip, modelName, providerName, shortAge } from "./bot-chats-model";
 import { lastAssistantText, plainLine } from "./chat-preview";
+import { providerIcon } from "./provider-icons";
 import { placeFor } from "./rail-lift";
 
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
@@ -81,6 +82,12 @@ describe("row details", () => {
     expect(modelName("claude-opus-5")).toBe("Opus 5");
     expect(modelName("claude-sonnet-4-5")).toBe("Sonnet 4.5");
     expect(modelName("gpt-5")).toBe("gpt-5");
+  });
+
+  it("has a mark for Paseo's built-in providers and none for others", () => {
+    expect(providerIcon("claude")).toMatch(/^<svg [^>]*fill="currentColor"/);
+    expect(providerIcon("codex/gpt-5")).toMatch(/^<svg /);
+    expect(providerIcon("someone-else")).toBeNull();
   });
 
   it("puts every fact in the tooltip, one per line", () => {

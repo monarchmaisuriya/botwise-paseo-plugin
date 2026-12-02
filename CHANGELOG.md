@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2 - 2026-12-02
+
+- Bots rows show the provider as its mark (Claude, Codex, OpenCode, Copilot) under the bot's picture, as Paseo's chat rows do, instead of writing "Claude Code" in the text. Hover the mark for the provider and model.
+
 ## 2.5.1 - 2026-12-02
 
 - Hovering a chat row in the Bots section opens its details card beside the sidebar, after a short pause, instead of over the rows and toolbar below it. The card no longer repeats a workspace named like its project, drops the "click to open" line, and keeps the message quote short.

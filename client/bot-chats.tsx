@@ -7,13 +7,14 @@ import { BotAvatar } from "./avatar";
 import { CHATS_SHOWN, chatState, chatTitle, chatTooltip, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
 import { createChatMenu } from "./chat-menu";
 import { useChatPreview } from "./chat-preview";
+import { providerIcon } from "./provider-icons";
 import { liftOutOfRail } from "./rail-lift";
 import { type TooltipColors, useTooltip } from "./tooltip";
 import { useStyles } from "./ui";
 
 // "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
 // count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
-// with its age, the bot (and runtime) with the bot's latest message, and where it works (branch, workspace, changed
+// with its age, the bot with the bot's latest message, and where it works (branch, workspace, changed
 // lines). Chats that need the owner come first. Every control has a tooltip. Nothing is drawn while no bot chat is open.
 
 // Survive the item remounting when the sidebar reorders; reset with the app.
@@ -73,6 +74,8 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
   const toneColor = { warning: c.statusWarning, danger: c.statusDanger, active: c.accent, muted: c.foregroundMuted }[state.tone];
   const stateIcon = TONE_ICON[state.tone];
   const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
+  const mark = providerIcon(chat.provider);
+  const providerTip = useTooltip(runtime || undefined, tipColors(c));
   const waitingRow = chat.needsYou !== null;
   const meta: ReactNode[] = [];
   if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} />);
@@ -114,9 +117,17 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
         backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : waitingRow ? `${c.statusWarning}14` : "transparent",
       })}
     >
-      <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ marginTop: 2, borderRadius: 9, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
-        <BotAvatar avatar={chat.avatar} size={28} dot={chat.needsYou ? "needs" : chat.status === "running" || chat.status === "initializing" ? "working" : null} styles={avatarStyles} />
-      </Pressable>
+      {/* The leading column, as in a Paseo chat row: the bot's picture on the title line, the provider's mark under it. */}
+      <View style={{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }}>
+        <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
+          <BotAvatar avatar={chat.avatar} size={22} dot={chat.needsYou ? "needs" : chat.status === "running" || chat.status === "initializing" ? "working" : null} styles={avatarStyles} />
+        </Pressable>
+        {mark ? (
+          <View ref={providerTip as never} accessible accessibilityLabel={runtime} style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center" }}>
+            <Icon icon={{ svg: mark }} size={13} color={c.foregroundMuted} />
+          </View>
+        ) : null}
+      </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
           {stateIcon ? <Icon name={stateIcon} size={12} color={toneColor} /> : null}
@@ -147,7 +158,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
         </View>
         <Text style={{ color: c.foregroundMuted, fontSize: 12 }} numberOfLines={1}>
           <Text style={{ color: state.tone === "muted" ? c.foregroundMuted : toneColor, fontWeight: state.tone === "muted" ? "400" : "500" }}>{state.text}</Text>
-          {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : runtime && state.tone === "muted" ? <Text style={{ opacity: 0.7 }}>{` · ${runtime}`}</Text> : null}
+          {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : !mark && runtime && state.tone === "muted" ? <Text style={{ opacity: 0.7 }}>{` · ${runtime}`}</Text> : null}
         </Text>
         {meta.length ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }}>{meta}</View> : null}
       </View>

@@ -27,7 +27,7 @@ Both use your agent plan and need a Claude Code bot: they run in Claude's read-o
 
 A **Bots** section sits right above your workspaces and their toolbar. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. Each chat row has three lines, like a chat row in Paseo or Morphise:
 
-1. The bot's picture (with a dot while it works or waits), a status icon when it matters, the chat's name and how long ago it changed.
+1. The bot's picture (with a dot while it works or waits) and, under it, the provider's mark (Claude, Codex and others; hover it for the model); then a status icon when it matters, the chat's name and how long ago it changed.
 2. The bot and its state ("Needs your approval", "Working", "Stopped with an error"), then the bot's latest message.
 3. The branch or workspace, lines changed, "From outside" for chats from Slack, GitHub, Jira or Hub, and the number of waiting requests when there is more than one.
 
@@ -57,4 +57,4 @@ Paseo Hub triggers are still available under **Advanced** for anyone already usi
 - Bot files live in `plugin-data/botwise` under the daemon's Paseo home; deleting a bot moves its folder to `plugin-data/botwise/trash`.
 - Automations, look around and tidy memory run while the Paseo daemon runs; a run missed by less than 30 minutes still runs.
 - Not in Botwise (no Paseo plugin surface for them): Orca Cloud's per-bot Slack apps, bot groups across computers, sharing bots by link, and importing from other bot apps.
-- Template texts and template skills come from Orca (MIT, `assets/orca/LICENSE`). The bot pictures are Botwise's own.
+- Template texts and template skills come from Orca (MIT, `assets/orca/LICENSE`). The bot pictures are Botwise's own. The provider marks are adapted from Paseo (Apache 2.0, `assets/paseo/LICENSE`); they identify their products, and no endorsement is claimed.
