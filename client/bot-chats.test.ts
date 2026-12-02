@@ -3,7 +3,7 @@ import type { BotChat } from "../shared/bots";
 import { chatMenuActions, chatState, chatTitle, chatTooltip, modelName, providerName, shortAge } from "./bot-chats-model";
 import { lastAssistantText, plainLine } from "./chat-preview";
 import { providerIcon } from "./provider-icons";
-import { placeFor } from "./rail-lift";
+import { liftOutOfRail, placeFor } from "./rail-lift";
 
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
@@ -126,6 +126,10 @@ describe("row menu", () => {
 });
 
 describe("placement above the workspaces", () => {
+  it("does nothing when browser APIs are unavailable", () => {
+    expect(liftOutOfRail({}, {})).toBeUndefined();
+  });
+
   it("finds the list outside a chrome wrapper instead of moving chats into their own navigation", () => {
     const anchor = node();
     const toolbar = node();
