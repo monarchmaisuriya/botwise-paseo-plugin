@@ -10,7 +10,7 @@ type OpenScreen = (input: { screenId: string; params?: Record<string, string> })
 
 const avatarOf = templateAvatar;
 
-// Orca's new-bot screen: a name, a picture, who it is, where it runs, Create. Templates are one tap away.
+// New-bot screen: a name, a picture, who it is, where it runs, Create. Templates are one tap away.
 export function NewBotScreen({ theme, layout, params, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
   const styles = useStyles(theme, layout.compact);
   const template = TEMPLATES.find((candidate) => candidate.id === params.template);
@@ -115,7 +115,7 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
   );
 }
 
-// Orca's template browser: categories, search, a list, and the chosen template's details.
+// Template browser: categories, search, a list, and the chosen template's details.
 export function TemplatesScreen({ theme, layout, params, openScreen }: PluginScreenProps & { openScreen: OpenScreen }) {
   const styles = useStyles(theme, layout.compact);
   const [category, setCategory] = useState<TemplateCategory | "all">("all");

@@ -201,8 +201,8 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
     return { agentId: await ensureHomeChat(services, paseo, await bots.get(botId), prompt) };
   });
 
-  // A bot made from one of Orca's templates: its purpose, its skills in skills/, and its schedules as paused
-  // automations (Orca's templates start with schedules off).
+  // A bot made from a template: its purpose, its skills in skills/, and its schedules as paused
+  // automations.
   handle(createFromTemplateRpc, async ({ templateId, ...input }) => {
     const template = TEMPLATES.find((candidate) => candidate.id === templateId);
     if (!template) throw new Error("That template no longer exists.");

@@ -1,7 +1,7 @@
 import type { Schedule } from "../shared/items";
 
 // A five-field cron subset (minute hour day-of-month month day-of-week) with numbers, "*", lists, ranges and
-// steps, in the daemon machine's local time. Enough for Orca's presets and templates; nothing else is needed.
+// steps, in the daemon machine's local time. Enough for the presets and templates; nothing else is needed.
 type Field = Set<number>;
 
 const BOUNDS: Array<[number, number]> = [
@@ -116,7 +116,7 @@ function clock(time: string): string {
   return `${hour % 12 || 12}:${String(minute).padStart(2, "0")} ${suffix}`;
 }
 
-// Orca's wording for when an automation runs.
+// Human-readable wording for when an automation runs.
 export function describeSchedule(schedule: Schedule): string {
   switch (schedule.kind) {
     case "hourly":
@@ -132,7 +132,7 @@ export function describeSchedule(schedule: Schedule): string {
   }
 }
 
-// A template's cron as a preset when it is one, so its row reads like Orca's.
+// A template's cron as a preset when it matches one.
 export function scheduleFromCron(cron: string): Schedule {
   const match = /^(\d+) (\d+) \* \* (\*|1-5|[0-6])$/.exec(cron.trim());
   if (match) {

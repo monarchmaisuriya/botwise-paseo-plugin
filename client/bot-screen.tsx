@@ -28,7 +28,7 @@ export function headerLine(data: HomeData): string {
   return parts.length ? parts.join(" · ") : "Idle";
 }
 
-// A bot's page, laid out like Orca's bot panel: picture, name and what needs you, then Home, Chats, Connectors
+// A bot's page: picture, name and what needs you, then Home, Chats, Connectors
 // and Settings. An item opens in place of Home (param `item`).
 export function BotScreen({ theme, layout, params, navigation, openScreen }: Props) {
   const styles = useStyles(theme, layout.compact);

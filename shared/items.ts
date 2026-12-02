@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// A bot's work, tracked the way Orca Bots does: one numbered item per deliverable or decision, with a status
+// A bot's work: one numbered item per deliverable or decision, with a status
 // the bot moves as the work moves, and a question with quick-reply options when it needs its owner.
 export const ITEM_STATUSES = ["planned", "working", "waiting", "needs_you", "done", "canceled"] as const;
 export const itemStatusSchema = z.enum(ITEM_STATUSES);

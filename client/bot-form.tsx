@@ -8,7 +8,7 @@ import type { BotTemplate } from "../shared/templates";
 import { BotAvatar as Avatar, PicturePicker, templateAvatar } from "./avatar";
 import { Button, Chip, errorText, Field, type Styles, Tip } from "./ui";
 
-// Orca's new-bot form: picture and name, "Who it is and what it does", then where it runs with Change. Editing
+// New-bot form: picture and name, "Who it is and what it does", then where it runs with Change. Editing
 // a bot uses the same form with the run settings open.
 export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bot; template?: BotTemplate; styles: Styles; onSaved(bot: Bot): void; onCancel?(): void }) {
   const listProviders = useRpc(listProvidersRpc);

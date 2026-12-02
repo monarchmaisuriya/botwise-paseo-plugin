@@ -91,11 +91,11 @@ export const botSchema = z.object({
   enabled: z.boolean(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  // Fields added in 2.0. Each has Orca's default, so a 1.x bot.json reads unchanged.
+  // Fields added in 2.0. Defaults let a 1.x bot.json read unchanged.
   avatar: avatarSchema.default({ mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }),
   notifications: notificationsSchema.default({ needsPermission: true, taskComplete: true, couldNotFinish: true }),
   // Bots from before 2.0 have neither field and read them as off, so an upgrade never starts paid background
-  // runs on its own. New bots are created with Orca's defaults (on).
+  // runs on its own. New bots are created with background routines on.
   lookAround: lookAroundSchema.default({ ...LOOK_AROUND_DEFAULTS, on: false }),
   tidyUp: tidyUpSchema.default({ ...TIDY_UP_DEFAULTS, on: false }),
   itemsStaleDays: z.number().int().positive().nullable().default(7),
@@ -380,7 +380,7 @@ export const botAttentionSchema = z.object({
   error: z.number().int().nonnegative(),
   // Conversations that are not archived, including the ones that need you.
   open: z.number().int().nonnegative(),
-  // Items waiting on the owner's decision (Orca's Needs you).
+  // Items waiting on the owner's decision.
   items: z.number().int().nonnegative().default(0),
   avatar: avatarSchema.default({ mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }),
 });

@@ -1,8 +1,8 @@
 {
   "name": "botwise",
   "private": true,
-  "version": "2.7.1",
-  "description": "Named, reusable agent roles for Paseo: instructions and memory in plain files, native chats, and Hub triggers.",
+  "version": "2.7.2",
+  "description": "Personal bots for Paseo: instructions and memory in plain files, tracked items, automations, native chats, and Slack, GitHub and Jira connectors.",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",

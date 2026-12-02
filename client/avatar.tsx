@@ -91,7 +91,7 @@ export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; o
   );
 }
 
-// Orca's status icons: Needs you a filled dot, In progress a ring, Waiting a hollow ring, Planned a dashed
+// Status icons: Needs you a filled dot, In progress a ring, Waiting a hollow ring, Planned a dashed
 // circle, Done a check, Canceled a slashed circle. Always shown with the status word nearby.
 export function StatusIcon({ status, styles, size = 14 }: { status: ItemStatus; styles: Styles; size?: number }) {
   const c = styles.colors;

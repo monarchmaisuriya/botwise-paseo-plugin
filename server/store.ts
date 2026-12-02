@@ -174,7 +174,7 @@ export class BotStore {
       }
       const id = newBotId(fields.name);
       const dir = this.dir(id);
-      // Without a working folder the bot works in its own home folder, as an Orca bot does.
+      // Without a working folder the bot works in its own home folder.
       const home = join(dir, "home");
       const bot = botSchema.parse({ lookAround: LOOK_AROUND_DEFAULTS, tidyUp: TIDY_UP_DEFAULTS, ...botFields, cwd: cwd?.trim() || home, id, templateId: templateId ?? null, firstRun: true, createdAt: stamp, updatedAt: stamp });
       await mkdir(home, { recursive: true });
@@ -246,7 +246,7 @@ export class BotStore {
     });
   }
 
-  // Takes every line stating `fact` out of MEMORY.md (Orca's "Forget").
+  // Takes every line stating `fact` out of MEMORY.md.
   forgetMemory(id: string, fact: string, author: MemoryAuthor, now = new Date()): Promise<number> {
     return this.serialize(async () => {
       const needle = fact.trim().toLowerCase();

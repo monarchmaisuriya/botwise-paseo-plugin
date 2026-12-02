@@ -38,7 +38,7 @@ describe("cron", () => {
     expect(dueSlot(daily, at("2026-12-01T09:00:00"), at("2026-12-01T09:10:00"), grace)).toBeNull();
   });
 
-  it("words schedules the way Orca does and maps template crons to presets", () => {
+  it("describes schedules and maps template crons to presets", () => {
     expect(describeSchedule(scheduleFromCron("0 9 * * 1-5"))).toBe("Weekdays at 9:00 AM");
     expect(describeSchedule(scheduleFromCron("0 16 * * 5"))).toBe("Fridays at 4:00 PM");
     expect(describeSchedule(scheduleFromCron("0 16 * * *"))).toBe("Daily at 4:00 PM");

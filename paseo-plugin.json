@@ -1,7 +1,7 @@
 {
   "id": "botwise",
   "name": "Botwise",
-  "description": "Orca-style bots for Paseo: named bots with instructions and memory that track their work as items, ask you with suggested replies, run automations, look around for next steps and tidy their memory.",
+  "description": "Personal bots for Paseo: named bots with instructions and memory that track their work as items, ask you with suggested replies, run automations, look around for next steps and tidy their memory.",
   "icon": "assets/icon.png",
   "media": [
     "assets/screenshot-bot.jpg",

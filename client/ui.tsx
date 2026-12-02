@@ -200,7 +200,7 @@ export function Section({ title, count, action, styles, children, live }: { titl
   );
 }
 
-// Underlined tabs in a scrolling row (Orca's Home / Chats / Connectors / Settings). The selected tab lives in the
+// Underlined tabs in a scrolling row (Home / Chats / Connectors / Settings). The selected tab lives in the
 // screen URL.
 export function Tabs<Id extends string>({ tabs, value, onChange, styles }: { tabs: ReadonlyArray<{ id: Id; label: string; count?: number }>; value: Id; onChange(id: Id): void; styles: Styles }) {
   return (

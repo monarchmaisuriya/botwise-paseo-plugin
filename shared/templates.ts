@@ -1,5 +1,5 @@
 // Orca's 24 bot templates, copied from stablyai/orca (MIT, assets/orca/LICENSE) at b15da09,
-// src/shared/bots/bot-template-catalog/*.ts. Schedules are created paused, as in Orca.
+// src/shared/bots/bot-template-catalog/*.ts. Schedules are created paused.
 
 export type TemplateSchedule = { id: string; when: string; what: string; cron: string; prompt: string };
 export type TemplateEvent = { id: string; name: string; source: string; prompt: string };
@@ -138,9 +138,9 @@ export const TEMPLATES: readonly BotTemplate[] = [
     "category": "coding",
     "name": "Unreviewed agent work",
     "line": "A daily list of finished agent work nobody has looked at yet.",
-    "firstChat": "Lists workspaces whose agent finished with changes you haven’t reviewed or turned into a pull request. Orca already tells you when an agent is waiting on you; this covers what’s done.",
+    "firstChat": "Lists workspaces whose agent finished with changes you haven’t reviewed or turned into a pull request. Paseo already tells you when an agent is waiting on you; this covers what’s done.",
     "mascot": "echo",
-    "watches": "Your Orca workspaces",
+    "watches": "Your Paseo workspaces",
     "does": "Lists workspaces whose agent finished with changes nobody reviewed or opened a pull request for.",
     "reports": "Here, weekdays at 9 AM",
     "connectors": [],
@@ -167,7 +167,7 @@ export const TEMPLATES: readonly BotTemplate[] = [
     "line": "Finds finished or abandoned workspaces and offers to remove them.",
     "firstChat": "Lists workspaces whose pull request merged or that haven’t changed in two weeks, with any uncommitted changes. It removes only the ones you pick.",
     "mascot": "nova",
-    "watches": "Your Orca workspaces and their pull requests",
+    "watches": "Your Paseo workspaces and their pull requests",
     "does": "Lists workspaces that are done or abandoned, with uncommitted changes; removes only the ones you pick.",
     "reports": "Here, Fridays at 4 PM",
     "connectors": [

@@ -45,7 +45,7 @@ export function nextLookAround(bot: Bot, now: Date): Date | null {
   return null;
 }
 
-// Memory upkeep runs once between 3 and 8 AM, after a day with new chats (Orca's rule), nightly or weekly.
+// Memory upkeep runs once between 3 and 8 AM, after a day with new chats, nightly or weekly.
 export function tidyDue(bot: Bot, now: Date): boolean {
   if (!bot.enabled || !bot.tidyUp.on || !backgroundSupported(bot)) return false;
   if (now.getHours() < TIDY_FROM_HOUR || now.getHours() >= TIDY_UNTIL_HOUR) return false;

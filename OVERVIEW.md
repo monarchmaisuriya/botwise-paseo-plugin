@@ -1,8 +1,8 @@
-Botwise brings Orca-style bots to Paseo. A bot has a name, a picture, a purpose, its own instructions (`SOUL.md`) and memory (`MEMORY.md`), and works on this computer with your own Claude Code or Codex. It keeps track of everything it does for you as numbered items, asks you when it needs a decision, runs automations on a schedule, looks around for next steps, and tidies its memory overnight.
+Botwise brings personal bots to Paseo. A bot has a name, a picture, a purpose, its own instructions (`SOUL.md`) and memory (`MEMORY.md`), and works on this computer with your own Claude Code or Codex. It keeps track of everything it does for you as numbered items, asks you when it needs a decision, runs automations on a schedule, looks around for next steps, and tidies its memory overnight.
 
 ## Create a bot
 
-Open **Bots** in the sidebar and select **New bot**: give it a name and a picture (20 robot faces, 11 colors), optionally say who it is and what it does, and check where it runs (**Change** picks another agent, model, permissions or folder). Nothing is created until you select **Create**. Or select **Templates** and pick one of Orca's 24 jobs (Pull request review, CI failures, Daily standup notes, Release notes and more): it comes with its purpose, its skills, and its schedules turned off.
+Open **Bots** in the sidebar and select **New bot**: give it a name and a picture (20 robot faces, 11 colors), optionally say who it is and what it does, and check where it runs (**Change** picks another agent, model, permissions or folder). Nothing is created until you select **Create**. Or select **Templates** and pick one of 24 jobs (Pull request review, CI failures, Daily standup notes, Release notes and more): it comes with its purpose, its skills, and its schedules turned off.
 
 A new bot greets you in its Home Chat and asks what to work on first. It does one small piece right away, then writes down what it is for.
 
@@ -54,5 +54,5 @@ Each thread or issue gets one chat; the bot answers there with `bot_reply`, sign
 - Requires Paseo 0.18.1 or later. Look around and tidy memory need Claude Code. OpenCode can be selected but is untested; ACP agents cannot be used.
 - Bot files live in `plugin-data/botwise` under the daemon's Paseo home; deleting a bot moves its folder to `plugin-data/botwise/trash`.
 - Automations, look around and tidy memory run while the Paseo daemon runs; a run missed by less than 30 minutes still runs.
-- Not in Botwise (no Paseo plugin surface for them): Orca Cloud's per-bot Slack apps, bot groups across computers, sharing bots by link, and importing from other bot apps.
-- Template texts and template skills come from Orca (MIT, `assets/orca/LICENSE`). The bot pictures are Botwise's own. The provider marks are adapted from Paseo (Apache 2.0, `assets/paseo/LICENSE`); they identify their products, and no endorsement is claimed.
+- Not in Botwise (no Paseo plugin surface for them): per-bot Slack apps, bot groups across computers, sharing bots by link, and importing from other bot apps.
+- Source credits and licenses are listed in the repository's README.

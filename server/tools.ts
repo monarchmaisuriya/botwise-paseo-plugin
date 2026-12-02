@@ -52,7 +52,7 @@ function safe(run: (context: Context) => Promise<string>) {
   };
 }
 
-// The status names the bot writes, Orca's CLI spelling.
+// The status names the bot writes, with hyphens for multiword names.
 const statusInput = z.enum(["planned", "in-progress", "waiting", "needs-you", "done", "canceled"]);
 const toStatus = (value: z.infer<typeof statusInput>): ItemStatus => (value === "in-progress" ? "working" : value === "needs-you" ? "needs_you" : value);
 
@@ -210,7 +210,7 @@ export function memoryTools({ bots }: Stores) {
   ];
 }
 
-// The bot writes its own SOUL.md after its first job, as an Orca bot does; the owner can edit it any time,
+// The bot writes its own SOUL.md after its first job; the owner can edit it any time,
 // and the 1.3 file versions keep what it replaced.
 export function instructionsTool({ bots }: Stores) {
   return defineAgentTool({

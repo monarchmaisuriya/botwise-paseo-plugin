@@ -26,7 +26,7 @@ function when(iso: string | null): string {
   return `${date.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
 
-// A collapsible group with Orca's heading: title, count, chevron.
+// A collapsible group with a title, count and chevron.
 function Group({ title, count, styles, children, open: initial = true, trailing }: { title: string; count: number; styles: Styles; children: ReactNode; open?: boolean; trailing?: ReactNode }) {
   const [open, setOpen] = useState(initial);
   const c = styles.colors;
@@ -155,7 +155,7 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
   const stale = new Set(data.stale);
   const by = (status: ItemStatus) => items.filter((item) => item.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const closed = items.filter((item) => !isOpen(item.status)).sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
-  // Approvals first and never hidden, then items that need the owner, five shown (Orca's Needs you fold).
+  // Approvals first and never hidden, then items that need the owner, five shown.
   const approvals: Conversation[] = conversations.filter((conversation) => conversation.needsYou && !conversation.archived);
   const needs = by("needs_you");
   const needsCount = approvals.length + needs.length;

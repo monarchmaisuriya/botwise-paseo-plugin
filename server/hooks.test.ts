@@ -188,7 +188,7 @@ describe("composeInstructions", () => {
     expect(text).not.toContain("## First run");
   });
 
-  it("adds Orca's first-run rules to a new bot's owner chats only", () => {
+  it("adds first-run rules to a new bot's owner chats only", () => {
     expect(composeInstructions(bot({ firstRun: true }), "", "", "app")).toContain("## First run");
     expect(composeInstructions(bot({ firstRun: true }), "", "", "env")).not.toContain("## First run");
   });

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.7.2 - 2026-12-02
+
+- Describe Botwise directly in product copy, templates and documentation. Source attribution and license notices remain in credits and source headers.
+- Workspace templates use Paseo terminology and ask for the host's workspace tools instead of a different application's command.
+
 ## 2.7.1 - 2026-12-02
 
 - Bot chats stay attached above the workspace list when the sidebar view is replaced repeatedly, with or without Morphise. Placement no longer permanently stops after a burst of changes or competes with other sections for the first position.
@@ -82,11 +87,11 @@ A pass over every Botwise screen for UI and UX issues.
 
 ## 2.1.0 - 2026-12-01
 
-- Bots have new pictures: 20 robot faces drawn for Botwise (Spark, Bolt, Pip, Echo and more) on the bot's color, in place of Orca's mascots. Existing bots keep a picture in the same place in the list; templates each have their own face.
+- Bots have new pictures: 20 robot faces drawn for Botwise (Spark, Bolt, Pip, Echo and more) on the bot's color, replacing the previous mascots. Existing bots keep a picture in the same place in the list; templates each have their own face.
 
 ## 2.0.0 - 2026-12-01
 
-Botwise now works like Orca Bots.
+Botwise now tracks work as items and supports background routines.
 
 - **Items.** Each bot tracks its work as numbered items: Needs you, In progress, Waiting (with what it waits on), Planned, Done and Canceled. The bot adds and moves them with new tools (`bot_item_add`, `bot_item_set`, `bot_item_comment`, `bot_item_done`, `bot_item_cancel`, `bot_item_list`, `bot_item_show`).
 - **Questions with suggested replies.** A bot asks on an item with options and one marked **Recommended**; your answer goes to its chat and moves the item to In progress.
@@ -95,10 +100,10 @@ Botwise now works like Orca Bots.
 - **Look around** (Suggestions with Start and Dismiss, Look now) and **Tidy memory** overnight, both read-only and limited to Claude Code bots (Codex in Paseo has no selectable read-only mode).
 - **Memory history** with Undo for every change, plus What it knows with Add memory and Forget.
 - **Workers**: `bot_worker_start` hands code work to a new agent in its own worktree, linked to the item.
-- **New bot** like Orca's: picture (20 mascots, 11 colors), name, identity, where it runs. The working folder is optional; a bot without one gets its own folder.
-- **24 templates** from Orca with categories, search and details; each brings its skills and its schedules turned off.
+- **New bot**: picture (20 mascots, 11 colors), name, identity, where it runs. The working folder is optional; a bot without one gets its own folder.
+- **24 templates** with categories, search and details; each brings its skills and its schedules turned off.
 - **Settings**: notifications (Needs you, Task complete, Couldn't finish), look around, tidy memory, stale items, soul and memory, who can ask, pause, delete.
-- First-run rules from Orca: a new bot greets you, does one small piece, then writes its instructions with `bot_set_instructions`.
+- First-run rules: a new bot greets you, does one small piece, then writes its instructions with `bot_set_instructions`.
 - The sidebar shows each bot's picture, and counts items that need you.
 - A bot's own bookkeeping tools never wait for your approval.
 - Bots made before 2.0 keep working; look around and tidy memory start off for them.

@@ -111,7 +111,7 @@ export class ItemStore {
     });
   }
 
-  // Orca's `bot item set`: fields, status, a comment recorded with the move, and questions for Needs you.
+  // Sets fields, status, a comment recorded with the move, and questions for Needs you.
   set(
     botId: string,
     number: number,
@@ -164,7 +164,7 @@ export class ItemStore {
   }
 
   // The owner's answer: recorded on the question and as a comment, and the item goes back to In progress
-  // once no question is left open (Orca: "it comes in your mail and moves the item to In progress").
+  // once no question is left open.
   answer(botId: string, number: number, questionId: string | null, answer: string, now = new Date()): Promise<Item> {
     if (!answer.trim()) throw new Error("The answer is empty.");
     return this.update(botId, number, now, (item) => {

@@ -152,7 +152,7 @@ describe("BotStore", () => {
 });
 
 describe("BotStore 2.0 fields", () => {
-  it("gives a new bot its own home folder, Orca's background defaults and first run", async () => {
+  it("gives a new bot its own home folder, background defaults and first run", async () => {
     const { cwd: _cwd, ...noFolder } = input;
     const bot = await store.save(noFolder);
     expect(bot.cwd).toBe(join(root, "bots", bot.id, "home"));
