@@ -13,6 +13,8 @@ const conversation = (agentId: string, needsYou: "permission" | "error" | null, 
   archived,
   updatedAt,
   source: "app" as const,
+  provider: "claude",
+  model: null,
   requests: [],
   lastError: null,
 });

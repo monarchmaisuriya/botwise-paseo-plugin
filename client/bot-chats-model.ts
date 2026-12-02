@@ -36,3 +36,40 @@ export function shortAge(iso: string, now = Date.now()): string {
   const days = Math.floor(hours / 24);
   return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
 }
+
+const PROVIDERS: Record<string, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", copilot: "Copilot", gemini: "Gemini" };
+
+export function providerName(provider: string): string {
+  const id = provider.split("/")[0] ?? "";
+  return PROVIDERS[id] ?? (id ? id[0].toUpperCase() + id.slice(1) : "");
+}
+
+// "claude-opus-5" -> "Opus 5"; other ids are shown as given.
+export function modelName(model: string | null): string {
+  if (!model) return "";
+  const claude = /^claude-([a-z]+)-(\d+(?:[-.]\d+)?)/.exec(model);
+  if (claude) return `${claude[1][0].toUpperCase()}${claude[1].slice(1)} ${claude[2].replace("-", ".")}`;
+  return model;
+}
+
+export type RowPlace = { branch: string | null; workspace: string | null; project: string | null; additions: number; deletions: number };
+
+// Everything the row knows, for its hover tooltip, one fact per line.
+export function chatTooltip(chat: BotChat, place: RowPlace | null, preview: string | null, now = Date.now()): string {
+  const state = chatState(chat);
+  const age = shortAge(chat.updatedAt, now);
+  const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
+  const where = place ? [place.project, place.branch ?? place.workspace].filter(Boolean).join(" · ") : "";
+  return [
+    chatTitle(chat),
+    `${state.text} · ${age === "now" ? "updated just now" : `updated ${age} ago`}`,
+    chat.pending > 1 ? `${chat.pending} requests waiting for your approval` : "",
+    runtime,
+    where,
+    place && (place.additions || place.deletions) ? `+${place.additions} −${place.deletions} lines changed` : "",
+    preview ? `“${preview}”` : "",
+    "Click to open",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}

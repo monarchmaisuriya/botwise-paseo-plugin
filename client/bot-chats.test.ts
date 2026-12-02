@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { BotChat } from "../shared/bots";
-import { chatState, chatTitle, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, chatTooltip, modelName, providerName, shortAge } from "./bot-chats-model";
+import { lastAssistantText, plainLine } from "./chat-preview";
 import { placeFor } from "./rail-lift";
 
-const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", ...fields });
+const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
   it("shows a short age", () => {
@@ -72,6 +73,33 @@ const element = (n: Node): never =>
     },
     node: n,
   }) as never;
+
+describe("row details", () => {
+  it("names the provider and model", () => {
+    expect(providerName("claude")).toBe("Claude Code");
+    expect(providerName("codex/gpt-5")).toBe("Codex");
+    expect(modelName("claude-opus-5")).toBe("Opus 5");
+    expect(modelName("claude-sonnet-4-5")).toBe("Sonnet 4.5");
+    expect(modelName("gpt-5")).toBe("gpt-5");
+  });
+
+  it("puts every fact in the tooltip, one per line", () => {
+    const now = Date.parse("2026-12-01T10:05:00Z");
+    const text = chatTooltip(chat("a", { title: "Scout · Home Chat", needsYou: "permission", pending: 2 }), { branch: "fix-login", workspace: "work", project: "acme", additions: 12, deletions: 3 }, "Looks good overall", now);
+    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs your approval · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”", "Click to open"]);
+  });
+
+  it("previews the bot's last message as one plain line", () => {
+    const entries = [
+      { item: { type: "user_message", text: "hi" } },
+      { item: { type: "assistant_message", text: "**Bottom line:** the ", messageId: "m1" } },
+      { item: { type: "assistant_message", text: "plan is `ready`.\n\n- one", messageId: "m1" } },
+    ];
+    expect(plainLine(lastAssistantText(entries)!)).toBe("Bottom line: the plan is ready. one");
+    expect(lastAssistantText([{ item: { type: "user_message", text: "x" } }])).toBeNull();
+    expect(plainLine("a".repeat(200), 10)).toBe("aaaaaaaaa…");
+  });
+});
 
 describe("placement above the workspaces", () => {
   it("goes to the top of Morphise's content column with Paseo's own list and the app rail", () => {

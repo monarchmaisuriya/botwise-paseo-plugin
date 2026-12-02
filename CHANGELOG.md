@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4.0 - 2026-12-02
+
+- **Richer chat rows in the sidebar's Bots section**, like Paseo's and Morphise's chat rows:
+  - First line: a status icon when it matters, the chat's name and its age.
+  - Second line: the bot and its state, then the bot's latest message.
+  - Third line: the branch (or workspace), the lines changed (+/−), "From outside" for Slack, GitHub, Jira or Hub chats, and how many requests wait when more than one.
+  - Chats waiting for you get a warning-coloured edge and tint.
+- **Tooltips on everything:** each row shows the chat's full name, state, provider and model, project and branch, changes and latest message; the heading, New bot, Open Botwise, Show more and the Botwise entry's buttons all say what they do.
+- The heading shows the open count and "waiting" and "working" badges, with New bot and Open Botwise buttons.
+
 ## 2.3.1 - 2026-12-02
 
 - The sidebar section of open bot chats is now called **Bots**, and the entry listing bots that need you is labelled **Botwise**.

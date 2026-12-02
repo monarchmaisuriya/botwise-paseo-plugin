@@ -48,6 +48,10 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
         needsYou: conversation.needsYou,
         updatedAt: conversation.updatedAt,
         source: conversation.source,
+        workspaceId: conversation.workspaceId,
+        provider: conversation.provider,
+        model: conversation.model,
+        pending: conversation.requests.length,
       });
     }
   }

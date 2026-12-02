@@ -1,20 +1,136 @@
-import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, View } from "react-native";
 import { type BotChat, chatsSubscription } from "../shared/bots";
 import { BotAvatar } from "./avatar";
-import { CHATS_SHOWN, chatState, chatTitle, shortAge } from "./bot-chats-model";
+import { CHATS_SHOWN, chatState, chatTitle, chatTooltip, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
+import { useChatPreview } from "./chat-preview";
 import { liftOutOfRail } from "./rail-lift";
+import { type TooltipColors, useTooltip } from "./tooltip";
 import { useStyles } from "./ui";
 
-// "Bots" above the workspaces: the bots' open chats, drawn like Morphise's Reminders section. A heading with the count,
-// a "waiting" marker and a fold chevron, a button to open Botwise, then two-line rows (bot picture, chat name and age,
-// then the bot and any state worth reading). Chats that need the owner come first. Nothing is drawn while no bot chat
-// is open.
+// "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
+// count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
+// with its age, the bot (and runtime) with the bot's latest message, and where it works (branch, workspace, changed
+// lines). Chats that need the owner come first. Every control has a tooltip. Nothing is drawn while no bot chat is open.
+
 // Survive the item remounting when the sidebar reorders; reset with the app.
 let foldedOnThisDevice = false;
 let expandedOnThisDevice = false;
+
+type Colors = PluginSidebarItemProps["theme"]["colors"];
+
+function tipColors(c: Colors): TooltipColors {
+  return { background: c.surface1, foreground: c.foreground, border: c.border };
+}
+
+const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
+
+// A small square icon button with a tooltip, sized for the pointer or for touch.
+function IconButton({ icon, label, onPress, c, touch }: { icon: string; label: string; onPress(): void; c: Colors; touch: boolean }) {
+  const tip = useTooltip(label, tipColors(c));
+  return (
+    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ width: touch ? 40 : 26, height: touch ? 40 : 26, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
+      <Icon name={icon} size={14} color={c.foregroundMuted} />
+    </Pressable>
+  );
+}
+
+function TextButton({ icon, label, spoken, tooltip, onPress, c, touch }: { icon: string; label: string; spoken: string; tooltip: string; onPress(): void; c: Colors; touch: boolean }) {
+  const tip = useTooltip(tooltip, tipColors(c));
+  return (
+    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={spoken} onPress={onPress} style={(state) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 40 : 28, marginHorizontal: 8, paddingHorizontal: 8, borderRadius: 8, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
+      <View style={{ width: 26, alignItems: "center" }}>
+        <Icon name={icon} size={14} color={c.foregroundMuted} />
+      </View>
+      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const TONE_ICON = { warning: "CircleAlert", danger: "OctagonX", active: "LoaderCircle", muted: null } as const;
+
+function ChatRow({ chat, now, c, touch, avatarStyles, onOpen }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; onOpen(): void }) {
+  const workspace = useWorkspace(chat.workspaceId ?? "");
+  const preview = useChatPreview(workspace?.hostId ?? "", chat.agentId, chat.updatedAt);
+  const place: RowPlace | null = workspace ? { branch: workspace.branch, workspace: workspace.title || workspace.name, project: workspace.projectDisplayName, additions: workspace.diffStat?.additions ?? 0, deletions: workspace.diffStat?.deletions ?? 0 } : null;
+  const title = chatTitle(chat);
+  const state = chatState(chat);
+  const age = shortAge(chat.updatedAt, now);
+  const tooltip = chatTooltip(chat, place, preview, now);
+  const tip = useTooltip(tooltip, tipColors(c));
+  const toneColor = { warning: c.statusWarning, danger: c.statusDanger, active: c.accent, muted: c.foregroundMuted }[state.tone];
+  const stateIcon = TONE_ICON[state.tone];
+  const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
+  const waitingRow = chat.needsYou !== null;
+  const meta: ReactNode[] = [];
+  if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} />);
+  else if (place?.workspace) meta.push(<Meta key="workspace" icon="Folder" text={place.workspace} c={c} />);
+  if (place && (place.additions || place.deletions)) {
+    meta.push(
+      <View key="diff" style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>
+        <Text style={{ color: c.statusSuccess, fontSize: 11 }}>+{place.additions}</Text>
+        <Text style={{ color: c.statusDanger, fontSize: 11 }}>−{place.deletions}</Text>
+      </View>,
+    );
+  }
+  if (chat.source === "env") meta.push(<Meta key="outside" icon="Radio" text="From outside" c={c} />);
+  if (chat.pending > 1) meta.push(<Meta key="pending" icon="Hand" text={`${chat.pending} requests`} c={c} color={c.statusWarning} />);
+
+  return (
+    <Pressable
+      ref={tip as never}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${title}, ${state.text}, ${age === "now" ? "just now" : `${age} ago`}${preview ? `. ${preview}` : ""}`}
+      onPress={onOpen}
+      style={(pressState) => ({
+        flexDirection: "row",
+        alignItems: "flex-start",
+        gap: 10,
+        marginHorizontal: 8,
+        paddingLeft: 8,
+        paddingRight: 8,
+        paddingVertical: touch ? 9 : 7,
+        borderRadius: 8,
+        borderLeftWidth: 2,
+        borderLeftColor: waitingRow ? c.statusWarning : "transparent",
+        backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : waitingRow ? `${c.statusWarning}14` : "transparent",
+      })}
+    >
+      <View style={{ paddingTop: 2 }}>
+        <BotAvatar avatar={chat.avatar} size={28} dot={chat.needsYou ? "needs" : chat.status === "running" || chat.status === "initializing" ? "working" : null} styles={avatarStyles} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
+          {stateIcon ? <Icon name={stateIcon} size={12} color={toneColor} /> : null}
+          <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={{ color: c.foregroundMuted, fontSize: 11, opacity: 0.75, flexShrink: 0 }} numberOfLines={1}>
+            {age}
+          </Text>
+        </View>
+        <Text style={{ color: c.foregroundMuted, fontSize: 12 }} numberOfLines={1}>
+          <Text style={{ color: state.tone === "muted" ? c.foregroundMuted : toneColor, fontWeight: state.tone === "muted" ? "400" : "500" }}>{state.text}</Text>
+          {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : runtime && state.tone === "muted" ? <Text style={{ opacity: 0.7 }}>{` · ${runtime}`}</Text> : null}
+        </Text>
+        {meta.length ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }}>{meta}</View> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors; color?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>
+      <Icon name={icon} size={11} color={color ?? c.foregroundMuted} />
+      <Text style={{ color: color ?? c.foregroundMuted, fontSize: 11, opacity: color ? 1 : 0.85, flexShrink: 1 }} numberOfLines={1}>
+        {text}
+      </Text>
+    </View>
+  );
+}
 
 export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItemProps) {
   const [chats, setChats] = useState<BotChat[]>([]);
@@ -42,10 +158,9 @@ export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItem
   const c = theme.colors;
   const avatarStyles = useStyles(theme, layout.compact);
   const touch = layout.compact;
-  const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
-  const ordered = chats;
-  const shown = expanded ? ordered : ordered.slice(0, CHATS_SHOWN);
-  const waiting = ordered.filter((chat) => chat.needsYou).length;
+  const shown = expanded ? chats : chats.slice(0, CHATS_SHOWN);
+  const waiting = chats.filter((chat) => chat.needsYou).length;
+  const working = chats.filter((chat) => chat.status === "running" || chat.status === "initializing").length;
   const toggleFold = () => {
     foldedOnThisDevice = !folded;
     setFolded(!folded);
@@ -54,93 +169,65 @@ export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItem
     expandedOnThisDevice = next;
     setExpanded(next);
   };
-  const more = (label: string, spoken: string, icon: string, count: number | null, onPress: () => void) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={spoken} onPress={onPress} style={(state) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 40 : 28, marginHorizontal: 8, paddingHorizontal: 8, borderRadius: 8, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}>
-      <View style={{ width: 16, alignItems: "center" }}>
-        <Icon name={icon} size={14} color={c.foregroundMuted} />
-      </View>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{label}</Text>
-      {count ? <Text style={{ color: c.foregroundMuted, fontSize: 12, opacity: 0.6 }}>{count}</Text> : null}
-    </Pressable>
-  );
-
-  const toneColor = { warning: c.statusWarning, danger: c.statusDanger, active: c.accent, muted: c.foregroundMuted } as const;
   const openChat = (chat: BotChat) => openScreen({ screenId: "open-chat", params: { agentId: chat.agentId, botId: chat.botId } });
   const openBots = () => openScreen({ screenId: "bots" });
-  const countLabel = `${total} open ${total === 1 ? "chat" : "chats"}${waiting ? `, ${waiting} need${waiting === 1 ? "s" : ""} you` : ""}`;
+  const summary = [`${total} open ${total === 1 ? "chat" : "chats"}`, waiting ? `${waiting} waiting for you` : "", working ? `${working} working` : ""].filter(Boolean).join(", ");
+  const headingTip = useTooltip(`${folded ? "Show" : "Hide"} your bots' chats · ${summary}`, tipColors(c));
 
   // The anchor always exists, so the web rail step has a fixed place to return the section to.
   return (
     <View ref={anchor} collapsable={false}>
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
-        {ordered.length === 0 ? null : (
+        {chats.length === 0 ? null : (
           <View style={{ paddingBottom: 6 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", minHeight: touch ? 40 : 30, paddingLeft: 8, paddingRight: 8, marginTop: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: touch ? 40 : 30, paddingHorizontal: 8, marginTop: 4 }}>
               <Pressable
+                ref={headingTip as never}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: !folded }}
-                accessibilityLabel={`${folded ? "Show" : "Hide"} bot chats. ${countLabel}`}
+                accessibilityLabel={`${folded ? "Show" : "Hide"} bot chats. ${summary}`}
                 onPress={toggleFold}
                 style={(state) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 40 : 26, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
               >
-                <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "500" }} numberOfLines={1}>
-                  Bots
-                </Text>
-                <Text style={{ color: c.foregroundMuted, fontSize: 12, opacity: 0.6 }}>{total}</Text>
-                {waiting ? (
-                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 18, borderRadius: 9, backgroundColor: c.surface2 }}>
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusWarning }} />
-                    <Text style={{ color: c.statusWarning, fontSize: 11 }}>{waiting} waiting</Text>
-                  </View>
-                ) : null}
-                <View style={{ flex: 1 }} />
                 <View accessible={false}>
                   <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
                 </View>
+                <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600", letterSpacing: 0.2, flexShrink: 0 }} numberOfLines={1}>
+                  Bots
+                </Text>
+                <View style={{ minWidth: 18, height: 16, paddingHorizontal: 5, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ color: c.foregroundMuted, fontSize: 10, fontWeight: "600" }}>{total}</Text>
+                </View>
+                {waiting ? (
+                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 1, minWidth: 0, backgroundColor: `${c.statusWarning}22` }}>
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusWarning }} />
+                    <Text style={{ color: c.statusWarning, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
+                      {waiting} waiting
+                    </Text>
+                  </View>
+                ) : null}
+                {working ? (
+                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${c.accent}22` }}>
+                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent }} />
+                    <Text style={{ color: c.accent, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
+                      {working}
+                    </Text>
+                  </View>
+                ) : null}
               </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open Botwise"
-                onPress={openBots}
-                style={(state) => ({ width: touch ? 40 : 26, height: touch ? 40 : 26, marginLeft: 2, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
-              >
-                <Icon name="ArrowUpRight" size={13} color={c.foregroundMuted} />
-              </Pressable>
+              <IconButton icon="Plus" label="New bot" onPress={() => openScreen({ screenId: "new-bot" })} c={c} touch={touch} />
+              <IconButton icon="ArrowUpRight" label="Open Botwise" onPress={openBots} c={c} touch={touch} />
             </View>
-            {folded
-              ? null
-              : shown.map((chat) => {
-                  const title = chatTitle(chat);
-                  const state = chatState(chat);
-                  const age = shortAge(chat.updatedAt, now);
-                  return (
-                    <Pressable
-                      key={chat.agentId}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open ${title}, ${state.text}, ${age === "now" ? "just now" : `${age} ago`}`}
-                      onPress={() => openChat(chat)}
-                      style={(pressState) => ({ flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 8, paddingHorizontal: 8, paddingVertical: touch ? 8 : 5, minHeight: touch ? 52 : 44, borderRadius: 8, backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : "transparent" })}
-                    >
-                      <BotAvatar avatar={chat.avatar} size={26} dot={chat.needsYou ? "needs" : chat.status === "running" ? "working" : null} styles={avatarStyles} />
-                      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                        <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8 }}>
-                          <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: chat.needsYou ? "600" : "400" }} numberOfLines={1}>
-                            {title}
-                          </Text>
-                          <Text style={{ color: c.foregroundMuted, fontSize: 11, opacity: 0.75, flexShrink: 0 }} numberOfLines={1}>
-                            {age}
-                          </Text>
-                        </View>
-                        <Text style={{ color: toneColor[state.tone], fontSize: 12 }} numberOfLines={1}>
-                          {state.text}
-                        </Text>
-                      </View>
-                    </Pressable>
-                  );
-                })}
-            {!folded && shown.length < ordered.length ? more(`Show ${ordered.length - shown.length} more`, `Show ${ordered.length - shown.length} more bot chats`, "ChevronDown", null, () => toggleMore(true)) : null}
-            {!folded && expanded && ordered.length > CHATS_SHOWN ? more("Show less", "Show fewer bot chats", "ChevronUp", null, () => toggleMore(false)) : null}
-            {!folded && total > ordered.length && (expanded || ordered.length <= CHATS_SHOWN) ? more(`All ${total} chats in Botwise`, `Open Botwise to see all ${total} bot chats`, "ArrowUpRight", null, openBots) : null}
+            {folded ? null : (
+              <View style={{ gap: 2 }}>
+                {shown.map((chat) => (
+                  <ChatRow key={chat.agentId} chat={chat} now={now} c={c} touch={touch} avatarStyles={avatarStyles} onOpen={() => openChat(chat)} />
+                ))}
+              </View>
+            )}
+            {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show ${chats.length - shown.length} more`} spoken={`Show ${chats.length - shown.length} more bot chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
+            {!folded && expanded && chats.length > CHATS_SHOWN ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer bot chats" tooltip={`Show only the first ${CHATS_SHOWN}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
+            {!folded && total > chats.length && (expanded || chats.length <= CHATS_SHOWN) ? <TextButton icon="ArrowUpRight" label={`All ${total} chats in Botwise`} spoken={`Open Botwise to see all ${total} bot chats`} tooltip="The sidebar lists up to 30; Botwise has them all" onPress={openBots} c={c} touch={touch} /> : null}
           </View>
         )}
       </View>

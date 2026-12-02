@@ -68,6 +68,8 @@ export function toConversation(agent: Agent): Conversation {
     archived,
     updatedAt: agent.updatedAt,
     source: binding(agent.metadata)?.source === "env" ? "env" : "app",
+    provider: agent.provider ?? "",
+    model: agent.model ?? null,
     requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest),
     lastError: needsYou === "error" ? clip(agent.lastError) : null,
   };

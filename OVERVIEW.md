@@ -25,7 +25,13 @@ Both use your agent plan and need a Claude Code bot: they run in Claude's read-o
 
 ## Bots in the sidebar
 
-A **Bots** section sits right above your workspaces and their toolbar, drawn like Morphise's Reminders. Its heading shows how many bot chats are open and, in a small badge, how many are waiting for you; the arrow next to it opens Botwise. Each row shows the bot's picture (with a dot while it works or waits), the chat's name and age, then the bot, plus "Needs your approval", "Working" or "Stopped with an error" when that applies. Chats waiting for you come first and stand out. Five show at first; **Show more** lists up to 30, and a link opens Botwise when there are more. Select a row to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
+A **Bots** section sits right above your workspaces and their toolbar. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. Each chat row has three lines, like a chat row in Paseo or Morphise:
+
+1. The bot's picture (with a dot while it works or waits), a status icon when it matters, the chat's name and how long ago it changed.
+2. The bot and its state ("Needs your approval", "Working", "Stopped with an error"), then the bot's latest message.
+3. The branch or workspace, lines changed, "From outside" for chats from Slack, GitHub, Jira or Hub, and the number of waiting requests when there is more than one.
+
+Chats waiting for you come first, with a coloured edge. Hover any row or button for a tooltip: a row's tooltip lists everything about the chat, including its provider, model and project. Five show at first; **Show more** lists up to 30, and a link opens Botwise when there are more. Select a row to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
 
 It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail. The entry above it (the list of your bots that need you) is labelled **Botwise**.
 

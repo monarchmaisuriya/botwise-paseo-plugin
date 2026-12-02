@@ -1,7 +1,8 @@
 import { type PluginSidebarItemProps, useRpc, useSubscription } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
+import { TipPressable } from "./tip-pressable";
 import { attentionSubscription, type BotAttention, schedulerPingRpc, needingYou, needs, sidebarState } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { useStyles } from "./ui";
@@ -27,6 +28,11 @@ export function attentionSummary(bot: BotAttention): string {
 // chevron, then two-line rows. Shows only bots that need the owner, or every bot, by the device setting. The list
 // comes from the daemon, which sees pending approvals. While turned on it always draws at least one row, so the way
 // to Botwise never disappears: a quiet "Botwise" row when there are no bots or nothing needs the owner.
+// The row tooltips say what a press does: "Botwise" alone on the quiet row reads as a label, not an action.
+function tooltipFor(label: string): string {
+  return label === "Botwise" ? "Open Botwise" : label;
+}
+
 export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemProps) {
   const [bots, setBots] = useState<BotAttention[] | null>(null);
   useSubscription(attentionSubscription, {}, (event) => setBots(event.bots));
@@ -41,6 +47,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
   const [showAll, setShowAll] = useState(false);
 
   const c = theme.colors;
+  const tipColors = { background: c.surface1, foreground: c.foreground, border: c.border };
   const avatarStyles = useStyles(theme, layout.compact);
   const rowHeight = layout.compact ? 48 : 40;
   const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
@@ -54,7 +61,9 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
     </View>
   );
   const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void, avatar?: BotAttention["avatar"]) => (
-    <Pressable
+    <TipPressable
+      tipColors={tipColors}
+      tooltip={tooltipFor(label)}
       key={key}
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -80,7 +89,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
           </Text>
         ) : null}
       </View>
-    </Pressable>
+    </TipPressable>
   );
 
   if (state.kind === "connecting") return block(row("bots", "Botwise", null, "muted", "Botwise", openBots));
@@ -105,7 +114,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
   return block(
     <>
       <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Pressable
+        <TipPressable tipColors={tipColors}
           accessibilityRole="button"
           accessibilityState={{ expanded: !folded }}
           accessibilityLabel={`${folded ? "Expand" : "Collapse"} ${headingLabel}`}
@@ -121,15 +130,16 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
           <View>
             <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
           </View>
-        </Pressable>
-        <Pressable
+        </TipPressable>
+        <TipPressable tipColors={tipColors}
           accessibilityRole="button"
           accessibilityLabel="Botwise"
+          tooltip="Open Botwise"
           onPress={openBots}
           style={(pressState) => ({ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
         >
           <Icon name="ArrowUpRight" size={12} color={c.foregroundMuted} />
-        </Pressable>
+        </TipPressable>
       </View>
       {folded
         ? null
@@ -138,11 +148,11 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
             return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar);
           })}
       {!folded && listed.length > SHOWN ? (
-        <Pressable accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8 }}>
+        <TipPressable tipColors={tipColors} accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8 }}>
           <Icon name={showAll ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
           <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{showAll ? "Show less" : "Show more"}</Text>
           {showAll ? null : <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{listed.length - SHOWN}</Text>}
-        </Pressable>
+        </TipPressable>
       ) : null}
     </>,
   );

@@ -159,6 +159,8 @@ export const conversationSchema = z.object({
   archived: z.boolean(),
   updatedAt: z.string(),
   source: z.enum(["app", "env"]),
+  provider: z.string().default(""),
+  model: z.string().nullable().default(null),
   requests: z.array(permissionSummarySchema),
   lastError: z.string().nullable(),
 });
@@ -398,6 +400,11 @@ export const botChatSchema = z.object({
   needsYou: z.enum(["permission", "error"]).nullable(),
   updatedAt: z.string(),
   source: z.enum(["app", "env"]),
+  // For the row's details line and its tooltip; defaults keep an older server's events readable.
+  workspaceId: z.string().nullable().default(null),
+  provider: z.string().default(""),
+  model: z.string().nullable().default(null),
+  pending: z.number().int().nonnegative().default(0),
 });
 export type BotChat = z.infer<typeof botChatSchema>;
 export const MAX_SIDEBAR_CHATS = 30;
