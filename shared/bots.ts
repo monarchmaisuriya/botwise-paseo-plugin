@@ -29,7 +29,7 @@ export function isSupportedProvider(provider: string): boolean {
 
 // Where a binding came from, which decides what the agent is given.
 // "app": the owner started the chat in Paseo, or an automation the owner turned on did: full bot tools.
-// "env": started with PASEO_BOT, for example by a Hub trigger reading Slack or GitHub text: item tools only,
+// "env": started by a connector, or created with PASEO_BOT (a script or a trigger you run): item tools only,
 //        memory read-only, no automations or workers.
 // "look": a look-around run (read-only mode, bot_suggest only). "tidy": a memory upkeep run (no tools).
 // "worker": code work a bot handed to a new agent in its own worktree: no bot tools or rules.
@@ -372,15 +372,6 @@ export const createFromTemplateRpc = defineRpc({
 
 // Starts the scheduler's daemon connection when the app opens; harmless to call often.
 export const schedulerPingRpc = defineRpc({ name: "botwise.scheduler.ping", input: z.object({}), output: z.object({ ok: z.literal(true) }) });
-
-export const hubSourceSchema = z.enum(["slack", "github", "linear", "schedule", "webhook"]);
-export type HubSource = z.infer<typeof hubSourceSchema>;
-
-export const hubTriggerRpc = defineRpc({
-  name: "botwise.hub.trigger",
-  input: z.object({ botId: botIdSchema, source: hubSourceSchema }),
-  output: z.object({ fileName: z.string(), yaml: z.string() }),
-});
 
 export const botAttentionSchema = z.object({
   botId: botIdSchema,

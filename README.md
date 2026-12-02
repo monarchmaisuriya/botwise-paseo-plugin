@@ -1,6 +1,6 @@
 # botwise-paseo-plugin
 
-Botwise is a Paseo plugin that replicates Orca Bots (https://orca.dev/bots): named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and its own Slack, GitHub and Jira connectors (Paseo Hub triggers remain as an option). What it does for the user is in `OVERVIEW.md`.
+Botwise is a Paseo plugin that replicates Orca Bots (https://orca.dev/bots): named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and its own Slack, GitHub and Jira connectors. What it does for the user is in `OVERVIEW.md`.
 
 The 24 template definitions (`shared/templates.ts`), the template skills (`server/template-skills.ts`) and the adapted bot rules (`server/prompt.ts`) come from Orca, MIT licensed; the licence is in `assets/orca/LICENSE`. The bot pictures (`client/avatars.ts`) are drawn for Botwise. The provider marks (`client/provider-icons.ts`) are adapted from Paseo's own icons, Apache 2.0; the licence is in `assets/paseo/LICENSE`.
 
@@ -8,16 +8,15 @@ The 24 template definitions (`shared/templates.ts`), the template skills (`serve
 
 | Owner | Owns |
 | --- | --- |
-| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the trigger template, the Slack, GitHub and Jira connectors (`server/connectors/`) |
+| This plugin | Bot records and files (bot.json, SOUL.md, MEMORY.md, items.json, automations.json, suggestions.json, memory-history.json, skills/), the instruction hook, the bot tools, the scheduler (automations, look around, tidy memory), the Botwise screens, the Slack, GitHub and Jira connectors (`server/connectors/`) |
 | Paseo | Agents, chats, permissions, workspaces and worktrees |
-| Paseo Hub (optional) | Hub trigger events, sender allowlists and replies, for owners who deploy Hub triggers |
 
 An agent is bound to a bot by agent metadata `botwise: { botId, source?, thread? }`. `thread` is set only on chats a connector starts. The source decides what it gets (`shared/bots.ts`, `BINDING_SOURCES`):
 
 | Source | Started by | Instructions | Tools |
 | --- | --- | --- | --- |
 | `app` (or none) | You, an automation, the composer picker | bot rules, SOUL.md, MEMORY.md | items, memory, automations, workers, instructions |
-| `env` | A connector (Slack, GitHub, Jira) or a Hub trigger (`PASEO_BOT`) | bot rules, read-only memory | items; connector chats also get `bot_reply` and run in Claude `default` mode (Codex has no mode that asks first, so it cannot take connector chats) |
+| `env` | A connector (Slack, GitHub, Jira) or an agent created with `PASEO_BOT` | bot rules, read-only memory | items; connector chats also get `bot_reply` and run in Claude `default` mode (Codex has no mode that asks first, so it cannot take connector chats) |
 | `look` | Look around | read-only look around | `bot_suggest`; provider read-only mode; any write request is denied |
 | `tidy` | Tidy memory | tidy framing | none; output validated before it is written |
 | `worker` | `bot_worker_start` | none | none |
@@ -61,17 +60,9 @@ The data folder is found by resolving `PASEO_HOME` through `@getpaseo/server/dae
 
 Verified live on a test daemon: GitHub connect through the `gh` login and a poll of a real repo (ETag stored, no posts). Slack and Jira were not run against real accounts (no workspace or site available); they are covered by unit tests against the documented payloads.
 
-## Connect a bot to Hub (optional)
+## Agents started with PASEO_BOT
 
-Hub is not connected on this daemon today (`paseo hub status` reports `not_connected`). To connect it:
-
-1. `paseo hub login`, then `paseo hub connect`.
-2. `paseo hub permissions grant hub.execute`. This lets Hub start agents anywhere on this daemon, not only for bots.
-3. On the bot page, pick a source, copy the trigger into `.paseo/triggers/` of a repository, and replace every `REPLACE_WITH` value. Keep `from_users` to people you trust at your keyboard.
-4. `paseo hub deploy --dry-run`, then `paseo hub deploy`.
-5. Trigger it once, then open the bot page: the run should appear under Conversations. If it does not, run `paseo plugin logs botwise` and look for `bound new agent to <botId> via PASEO_BOT`.
-
-Tested on 2026-11-29 with a self-hosted Hub (`@getpaseo/hub` 0.12.0), Paseo 0.18.1 and Codex, using the generated webhook trigger with only the daemon name filled in. Hub validated and deployed it; a webhook delivery started an agent bound to the bot with read-only memory; the agent answered from the bot's instructions and memory; the run appeared on the bot page; webhook text asking it to save a rule did not change memory; with the bot turned off, Hub's run failed with "Bot <name> is turned off". Slack, GitHub and Linear triggers use the same `run.env` binding but were not run, because they need those apps connected to Hub.
+Any agent created with the environment variable `PASEO_BOT=<botId>` (for example by a script, or a Paseo Hub trigger you write yourself) is bound to that bot as an `env` chat: bot rules, read-only memory, item tools only. Botwise no longer generates Hub trigger files; its own Slack, GitHub and Jira connectors replace them.
 
 ## Remove
 

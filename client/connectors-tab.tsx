@@ -3,10 +3,10 @@ import { copyText, Icon, SettingsSwitch, useToast } from "@getpaseo/plugin/clien
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { type Bot, type BotPatch, type Conversation, type HubSource, hubTriggerRpc, patchBotRpc } from "../shared/bots";
+import { type Bot, type BotPatch, type Conversation, patchBotRpc } from "../shared/bots";
 import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, slackManifestRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
-import { Badge, Button, Chip, errorText, Field, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
+import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles, Tip } from "./ui";
 
 const ICONS: Record<ConnectorKind, string> = { slack: "MessagesSquare", github: "GitPullRequest", jira: "SquareKanban" };
 const PLACES: Record<ConnectorKind, { label: string; placeholder: string; help: string }> = {
@@ -164,54 +164,6 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
   );
 }
 
-const HUB_SOURCES: Array<{ id: HubSource; name: string }> = [
-  { id: "schedule", name: "Schedule" },
-  { id: "webhook", name: "Webhook" },
-  { id: "slack", name: "Slack" },
-  { id: "github", name: "GitHub" },
-];
-
-// Paseo Hub triggers, for people who already deploy them. Botwise's own connectors above do not need Hub.
-function HubAdvanced({ bot, styles }: { bot: Bot; styles: Styles }) {
-  const hubTrigger = useRpc(hubTriggerRpc);
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [source, setSource] = useState<HubSource>("webhook");
-  const trigger = useQuery({ queryKey: ["bots", "trigger", bot.id, source], queryFn: () => hubTrigger({ botId: bot.id, source }), enabled: open });
-  return (
-    <View style={{ gap: 8 }}>
-      <Tip styles={styles} tooltip={open ? "Hide Hub triggers" : "Only if you already deploy Paseo Hub triggers"} accessibilityRole="button" accessibilityLabel="Advanced: Paseo Hub triggers" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: styles.compact ? 40 : 32, alignSelf: "flex-start", paddingHorizontal: 4, marginLeft: -4, borderRadius: 6 }}>
-        <FixedIcon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={styles.colors.foregroundMuted} />
-        <Text style={styles.groupTitle}>Advanced: Paseo Hub triggers</Text>
-      </Tip>
-      {open ? (
-        <>
-          <Text style={styles.small}>Only if you already use Paseo Hub. Copy a trigger into your repository at the path shown, fill in the REPLACE_WITH values and run paseo hub deploy.</Text>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Trigger source" style={styles.row}>
-            {HUB_SOURCES.map((entry) => (
-              <Chip key={entry.id} label={entry.name} on={source === entry.id} styles={styles} onPress={() => setSource(entry.id)} />
-            ))}
-          </View>
-          {trigger.error ? <Text style={styles.danger}>{errorText(trigger.error)}</Text> : null}
-          {trigger.data ? (
-            <>
-              <View style={styles.spread}>
-                <Text style={[styles.label, { flexShrink: 1 }]} selectable numberOfLines={1}>
-                  {trigger.data.fileName}
-                </Text>
-                <Button kind="secondary" size="small" icon="Copy" label="Copy trigger" tooltip="Copy the trigger file's contents" styles={styles} onPress={() => void copyText(trigger.data.yaml).then(() => toast.show("Trigger copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
-              </View>
-              <Text selectable style={styles.code}>
-                {trigger.data.yaml}
-              </Text>
-            </>
-          ) : null}
-        </>
-      ) : null}
-    </View>
-  );
-}
-
 // Where people reach the bot: Slack, GitHub and Jira, connected straight from this computer by Botwise itself.
 export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot: Bot; conversations: Conversation[]; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
   const statusRpc = useRpc(connectorsStatusRpc);
@@ -261,7 +213,6 @@ export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot:
         <ConversationList conversations={fromOutside} styles={styles} navigation={navigation} empty="None yet." />
       </View>
 
-      <HubAdvanced bot={bot} styles={styles} />
     </View>
   );
 }

@@ -1,11 +1,10 @@
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { archiveChatRpc, attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
+import { archiveChatRpc, attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
 import { type Automation, isOpen } from "../shared/items";
 import type { ItemStore } from "./items";
 import { AttentionFeed, attentionFromConversations, recentChats } from "./attention";
 import { collectConversations } from "./conversations";
-import { hubTrigger } from "./hub";
 import { boundBotId } from "./hooks";
 import { respondToRequest } from "./permissions";
 import { providerOptions } from "./providers";
@@ -207,5 +206,4 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
 
   handle(fileVersionRpc, async ({ botId, file, id }) => ({ text: await (await getStore()).version(botId, file, id) }));
 
-  handle(hubTriggerRpc, async ({ botId, source }) => hubTrigger(await (await getStore()).get(botId), source));
 }

@@ -274,10 +274,3 @@ describe("credentials", () => {
     expect(await readFile(join(root, "connectors", "credentials.json"), "utf8")).not.toContain("ATATT");
   });
 });
-
-describe("Hub triggers", () => {
-  it("take only this service's Who can ask entries, without the prefix", async () => {
-    const { fromUsers } = await import("../hub");
-    expect(fromUsers("ME", ["slack:U2", "github:maya", "legacy"], "slack")).toBe("      from_users: [ME, U2, legacy]");
-  });
-});

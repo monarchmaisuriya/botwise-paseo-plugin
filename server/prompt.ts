@@ -39,7 +39,7 @@ const FIRST_RUN_RULES = [
   "- Don't give a tour. Explain a feature when it comes up.",
 ];
 
-const HUB_RULE = "- This conversation was started from outside Paseo (a Hub trigger). Answer and track the work in items; you cannot start workers, create automations or change memory here.";
+const HUB_RULE = "- This conversation was started from outside Paseo. Answer and track the work in items; you cannot start workers, create automations or change memory here.";
 const CONNECTOR_RULE = "- This conversation was started from Slack, GitHub or Jira. Answer the person with bot_reply, where they asked, and track the work in items; you cannot start workers, create automations or change memory here. Each reply, command and file change waits for your owner's approval. Never put secrets, tokens or private file contents in a reply.";
 
 // connector: the chat was started by one of Botwise's connectors (its metadata has a thread to reply to).

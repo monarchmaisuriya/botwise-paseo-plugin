@@ -29,7 +29,7 @@ A **Bots** section sits right above your workspaces and their toolbar. Its headi
 
 1. The bot's picture (with a dot while it works or waits) and, under it, the provider's mark (Claude, Codex and others; hover it for the model); then a status icon when it matters, the chat's name and how long ago it changed.
 2. The bot and its state ("Needs your approval", "Working", "Stopped with an error"), then the bot's latest message.
-3. The branch or workspace, lines changed, "From outside" for chats from Slack, GitHub, Jira or Hub, and the number of waiting requests when there is more than one.
+3. The branch or workspace, lines changed, "From outside" for chats from Slack, GitHub or Jira, and the number of waiting requests when there is more than one.
 
 Chats waiting for you come first, with a coloured edge. Select the bot's picture to open the bot's page. Hover a row and select **…** (or right-click it, or long-press on a phone) for a menu: Open chat, Open the bot, All of its chats, Bot settings, Copy chat ID, Archive chat. Hover any row, button or menu item for a tooltip: a row's tooltip lists everything about the chat, including its provider, model and project. Five show at first; **Show more** lists up to 30, and a link opens Botwise when there are more. Select a row to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
 
@@ -48,8 +48,6 @@ Botwise connects to Slack, GitHub and Jira itself, from this computer; nothing e
 - **Jira Cloud**: your site, Atlassian email and API token. In the projects you list, comment with a line starting `/<handle>`. Checked every minute.
 
 Each thread or issue gets one chat; the bot answers there with `bot_reply`, signed with its name, after you approve the reply in Needs you. Connectors need a Claude Code bot: Codex in Paseo has no mode that asks before acting. Only you and the people in **Who can ask** (written `slack:U0123`, `github:login`, `jira:<account ID>`) can start or steer a chat; anyone else's message is listed under Recent messages and never reaches the bot. Replies cannot ping `@channel`, `@here` or GitHub users. Slack messages sent while Paseo is not running are missed; GitHub and Jira catch up on the last 24 hours. Tokens are kept in a file only you can read and are never shown again.
-
-Paseo Hub triggers are still available under **Advanced** for anyone already using Hub.
 
 ## Setup and limits
 

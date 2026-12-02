@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.7.0 - 2026-12-02
+
+- Removed "Advanced: Paseo Hub triggers" from the Connectors tab, together with Botwise's Hub trigger file generator (`botwise.hub.trigger`). Botwise's own Slack, GitHub and Jira connectors cover what it was for. Agents created with `PASEO_BOT=<botId>` (a script, or a trigger you write yourself) still bind to the bot with read-only memory.
+
 ## 2.6.0 - 2026-12-02
 
 A pass over every Botwise screen for UI and UX issues.

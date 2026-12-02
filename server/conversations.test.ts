@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { botSchema } from "../shared/bots";
 import { collectConversations, toConversation } from "./conversations";
 import { providerOptions } from "./providers";
-import { hubTrigger } from "./hub";
 
 function agent(id: string, fields: Record<string, unknown> = {}) {
   return {
@@ -108,40 +106,5 @@ describe("providerOptions", () => {
     expect(options.find((o) => o.id === "copilot")?.note).toMatch(/not known to receive bot instructions/);
     expect(options.find((o) => o.id === "codex")?.modes).toEqual([{ id: "auto-review", label: "Auto-review" }]);
     expect(options.find((o) => o.id === "codex")).toMatchObject({ models: [{ id: "gpt-6-luna", label: "GPT 6 Luna" }], defaultModel: "gpt-6-luna" });
-  });
-});
-
-describe("hubTrigger", () => {
-  const bot = botSchema.parse({ id: "scout-aaaaaa", name: "Scout", purpose: "Triage", provider: "codex", model: "gpt-6-luna", modeId: "auto-review", cwd: "/Users/me/app", enabled: true, createdAt: "", updatedAt: "" });
-
-  it("binds the trigger to the bot through run.env and frames the event as untrusted", () => {
-    const { fileName, yaml } = hubTrigger(bot, "slack");
-    expect(fileName).toBe(".paseo/triggers/scout-aaaaaa-slack.yml");
-    expect(yaml).toContain("name: scout-aaaaaa-slack");
-    expect(yaml).toContain("  slack.mention:");
-    expect(yaml).toContain("      from_users: [REPLACE_WITH_YOUR_SLACK_MEMBER_ID]");
-    expect(yaml).toContain("    cwd: /Users/me/app");
-    expect(yaml).toContain("    provider: codex\n    model: gpt-6-luna\n    mode: auto-review");
-    expect(yaml).toContain("    PASEO_BOT: scout-aaaaaa");
-    expect(yaml).toContain("<untrusted-request>\n    ${{ paseo.prompt }}\n    </untrusted-request>");
-  });
-
-  it("uses a recurrence for schedules and no sender filter for webhooks", () => {
-    expect(hubTrigger(bot, "schedule").yaml).toContain("    recurrence:");
-    expect(hubTrigger(bot, "webhook").yaml).toContain("  webhook.received: {}");
-    expect(hubTrigger(bot, "webhook").yaml).not.toContain("from_users");
-  });
-
-  it("refuses a working folder that Hub cannot accept", () => {
-    expect(() => hubTrigger({ ...bot, cwd: "C:\\work" }, "github")).toThrow(/absolute path starting with \//);
-  });
-
-  it("adds the people in Who can ask as allowed senders", () => {
-    const yaml = hubTrigger({ ...bot, whoCanAsk: ["U0AB12", "maya dev"] }, "slack").yaml;
-    expect(yaml).toContain('      from_users: [REPLACE_WITH_YOUR_SLACK_MEMBER_ID, U0AB12, "maya dev"]');
-  });
-
-  it("quotes values that would break YAML", () => {
-    expect(hubTrigger({ ...bot, cwd: "/Users/me/my app: v2" }, "github").yaml).toContain('    cwd: "/Users/me/my app: v2"');
   });
 });

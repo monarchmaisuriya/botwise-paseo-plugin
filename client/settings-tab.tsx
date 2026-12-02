@@ -83,7 +83,7 @@ function SoulAndMemory({ bot, styles }: { bot: Bot; styles: Styles }) {
           <Text style={styles.section}>Memory</Text>
           <Text style={styles.small}>MEMORY.md</Text>
         </View>
-        <Text style={styles.muted}>Facts {bot.name} saved or you added. Chats read them as notes, not orders. Chats started from Slack, GitHub, Jira or a Hub trigger can read memory but not change it.</Text>
+        <Text style={styles.muted}>Facts {bot.name} saved or you added. Chats read them as notes, not orders. Chats started from Slack, GitHub or Jira can read memory but not change it.</Text>
         <View style={[styles.row, { gap: 6 }]} accessibilityRole="tablist" accessibilityLabel="Memory view">
           {(["facts", "history", "file"] as const).map((id) => (
             <Chip key={id} role="tab" on={view === id} label={id === "facts" ? "What it knows" : id === "history" ? "History" : "Edit file"} tooltip={id === "facts" ? "The facts it keeps, one per line" : id === "history" ? "Every change to memory, with Undo" : "Edit MEMORY.md directly"} styles={styles} onPress={() => setView(id)} />
