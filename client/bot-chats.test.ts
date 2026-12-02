@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BotChat } from "../shared/bots";
-import { chatLine, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, shortAge } from "./bot-chats-model";
 import { placeFor } from "./rail-lift";
 
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", ...fields });
@@ -11,11 +11,20 @@ describe("Bot chats section", () => {
     expect(["2026-12-01T09:59:40Z", "2026-12-01T09:55:00Z", "2026-12-01T07:00:00Z", "2026-11-28T10:00:00Z", "2026-11-10T10:00:00Z"].map((iso) => shortAge(iso, now))).toEqual(["now", "5m", "3h", "3d", "3w"]);
   });
 
-  it("says which bot and what state, and marks chats from outside", () => {
-    expect(chatLine(chat("a", { status: "running" }))).toBe("Scout · Working");
-    expect(chatLine(chat("a", { needsYou: "permission" }))).toBe("Scout · Needs approval");
-    expect(chatLine(chat("a", { source: "env" }))).toBe("Scout · Idle · from outside");
-    expect(chatLine(chat("a", { status: "paused" }))).toBe("Scout · paused");
+  it("drops the bot's name from the chat title, which the row already shows", () => {
+    expect(chatTitle(chat("a", { title: "Scout · Home Chat" }))).toBe("Home Chat");
+    expect(chatTitle(chat("a", { title: "scout: #eng" }))).toBe("#eng");
+    expect(chatTitle(chat("a", { title: "Fix the login test" }))).toBe("Fix the login test");
+    expect(chatTitle(chat("a", { title: "Scout · " }))).toBe("Scout ·");
+    expect(chatTitle(chat("a", { title: null }))).toBe("New chat");
+  });
+
+  it("says only a state worth reading, with its tone", () => {
+    expect(chatState(chat("a"))).toEqual({ text: "Scout", tone: "muted" });
+    expect(chatState(chat("a", { status: "running" }))).toEqual({ text: "Scout · Working", tone: "active" });
+    expect(chatState(chat("a", { needsYou: "permission" }))).toEqual({ text: "Scout · Needs your approval", tone: "warning" });
+    expect(chatState(chat("a", { needsYou: "error" }))).toEqual({ text: "Scout · Stopped with an error", tone: "danger" });
+    expect(chatState(chat("a", { source: "env" }))).toEqual({ text: "Scout · from outside", tone: "muted" });
   });
 });
 

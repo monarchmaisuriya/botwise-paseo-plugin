@@ -16,8 +16,8 @@ export default function contribute(client: PluginClientContext) {
     client.addScreen({ id: "new-bot", title: "New bot", Component: (props: PluginScreenProps) => <NewBotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "templates", title: "Bot templates", Component: (props: PluginScreenProps) => <TemplatesScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "open-chat", title: "Bot chat", Component: (props: PluginScreenProps) => <OpenChatScreen {...props} openScreen={openScreen} /> }),
-    client.addSidebarHeaderItem({ id: "bots", title: "Bots", Component: BotsAttention }),
-    client.addSidebarHeaderItem({ id: "chats", title: "Bot chats", Component: BotChatsSection }),
+    client.addSidebarHeaderItem({ id: "bots", title: "Botwise", Component: BotsAttention }),
+    client.addSidebarHeaderItem({ id: "chats", title: "Bots", Component: BotChatsSection }),
     client.addSettingsScreen({ id: "sidebar", title: "Sidebar", icon: "PanelLeft", Component: SidebarSettingsScreen }),
     client.addCommandCenterItem({
       id: "sidebar-settings",

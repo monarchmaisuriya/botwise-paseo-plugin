@@ -2,11 +2,27 @@ import type { BotChat } from "../shared/bots";
 
 export const CHATS_SHOWN = 5;
 
-const STATUS: Record<string, string> = { initializing: "Starting", idle: "Idle", running: "Working", error: "Stopped", closed: "Closed" };
+// The chat's own name. Botwise titles chats "<bot> · Home Chat" or "<bot> · #eng"; the bot is already on the row, so
+// that prefix is dropped.
+export function chatTitle(chat: BotChat): string {
+  const title = (chat.title ?? "").trim();
+  for (const separator of [" · ", ": ", " - "]) {
+    const prefix = `${chat.botName}${separator}`;
+    if (title.toLowerCase().startsWith(prefix.toLowerCase()) && title.length > prefix.length) return title.slice(prefix.length);
+  }
+  return title || "New chat";
+}
 
-export function chatLine(chat: BotChat): string {
-  const state = chat.needsYou === "permission" ? "Needs approval" : chat.needsYou === "error" ? "Stopped with an error" : (STATUS[chat.status] ?? chat.status);
-  return `${chat.botName} · ${state}${chat.source === "env" ? " · from outside" : ""}`;
+export type ChatTone = "warning" | "danger" | "active" | "muted";
+
+// The row's second line: the bot, then only a state worth reading. An idle chat says nothing about its state.
+export function chatState(chat: BotChat): { text: string; tone: ChatTone } {
+  const from = chat.source === "env" ? " · from outside" : "";
+  if (chat.needsYou === "permission") return { text: `${chat.botName} · Needs your approval`, tone: "warning" };
+  if (chat.needsYou === "error" || chat.status === "error") return { text: `${chat.botName} · Stopped with an error`, tone: "danger" };
+  if (chat.status === "running") return { text: `${chat.botName} · Working${from}`, tone: "active" };
+  if (chat.status === "initializing") return { text: `${chat.botName} · Starting${from}`, tone: "active" };
+  return { text: `${chat.botName}${from}`, tone: "muted" };
 }
 
 // The row's age, short enough for the sidebar: now, 5m, 3h, 2d, 4w.

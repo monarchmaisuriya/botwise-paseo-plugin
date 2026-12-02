@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.1 - 2026-12-02
+
+- The sidebar section of open bot chats is now called **Bots**, and the entry listing bots that need you is labelled **Botwise**.
+- Clearer rows: a larger bot picture with a working or waiting dot, the chat's own name (no repeated bot name, so "Pull request review · Home Chat" reads "Home Chat"), and only states worth reading ("Needs your approval", "Working", "Stopped with an error"; idle chats just show the bot).
+- Chats waiting for you stand out in bold, and the heading shows a "waiting" badge next to the open count.
+- An arrow in the heading opens Botwise, and a link appears when there are more chats than the sidebar lists.
+
 ## 2.3.0 - 2026-12-02
 
 - **Bot chats in the sidebar.** A new section right above your workspaces lists open bot chats like Morphise's Reminders: the bot's picture, the chat, the bot and its state, and its age; the heading shows how many are open and how many need you. Chats that need you always come first, however old; five show, then Show more (up to 30). Select one to open it.

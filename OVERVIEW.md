@@ -23,11 +23,11 @@ Each bot's page has **Home**, **Chats**, **Connectors** and **Settings**. Home s
 
 Both use your agent plan and need a Claude Code bot: they run in Claude's read-only plan mode, and Codex in Paseo has no read-only mode Botwise can select. Bots made before Botwise 2.0 start with both off; turn them on in Settings.
 
-## Bot chats in the sidebar
+## Bots in the sidebar
 
-A **Bot chats** section sits right above your workspaces and their toolbar, drawn like Morphise's Reminders: a heading with a count and a fold arrow, then each open bot chat with the bot's picture, the chat's title, the bot and its state, and how long ago it changed. Chats that need you come first and their count shows in the heading. Five show at first; **Show more** lists up to 30. Select one to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
+A **Bots** section sits right above your workspaces and their toolbar, drawn like Morphise's Reminders. Its heading shows how many bot chats are open and, in a small badge, how many are waiting for you; the arrow next to it opens Botwise. Each row shows the bot's picture (with a dot while it works or waits), the chat's name and age, then the bot, plus "Needs your approval", "Working" or "Stopped with an error" when that applies. Chats waiting for you come first and stand out. Five show at first; **Show more** lists up to 30, and a link opens Botwise when there are more. Select a row to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
 
-It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail (where the other rows become icons).
+It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail. The entry above it (the list of your bots that need you) is labelled **Botwise**.
 
 ## Code work and safety
 

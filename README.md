@@ -24,7 +24,7 @@ An agent is bound to a bot by agent metadata `botwise: { botId, source?, thread?
 
 The scheduler runs inside the plugin server process. It takes the daemon connection the plugin process shares with every handler, from the first hook, RPC or subscription call; the sidebar pings it when the app opens.
 
-## Bot chats section
+## Bots section (open bot chats)
 
 `client/bot-chats.tsx` is a second sidebar header item, fed by the same `botwise.attention` subscription as the Bots item (its event now carries `chats`, the 30 newest open bot chats, from the scan the feed already makes). Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
 

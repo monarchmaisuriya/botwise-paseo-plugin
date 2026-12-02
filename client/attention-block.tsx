@@ -26,7 +26,7 @@ export function attentionSummary(bot: BotAttention): string {
 // The owner's bots in the sidebar, drawn the way Morphise draws due reminders: a heading with a count and fold
 // chevron, then two-line rows. Shows only bots that need the owner, or every bot, by the device setting. The list
 // comes from the daemon, which sees pending approvals. While turned on it always draws at least one row, so the way
-// to Botwise never disappears: a quiet "Bots" row when there are no bots or nothing needs the owner.
+// to Botwise never disappears: a quiet "Botwise" row when there are no bots or nothing needs the owner.
 export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemProps) {
   const [bots, setBots] = useState<BotAttention[] | null>(null);
   useSubscription(attentionSubscription, {}, (event) => setBots(event.bots));
@@ -83,11 +83,11 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
     </Pressable>
   );
 
-  if (state.kind === "connecting") return block(row("bots", "Bots", null, "muted", "Botwise", openBots));
-  if (state.kind === "empty") return block(row("bots", "Bots", "Create your first bot", "muted", "Botwise", openBots));
+  if (state.kind === "connecting") return block(row("bots", "Botwise", null, "muted", "Botwise", openBots));
+  if (state.kind === "empty") return block(row("bots", "Botwise", "Create your first bot", "muted", "Botwise", openBots));
   if (state.kind === "calm") {
     const detail = `Nothing needs you · ${state.bots} bot${state.bots === 1 ? "" : "s"}`;
-    return block(row("bots", "Bots", detail, "muted", "Botwise", openBots));
+    return block(row("bots", "Botwise", detail, "muted", "Botwise", openBots));
   }
 
   const listed = state.bots;
@@ -100,7 +100,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
   // The heading counts what matters: in "all" mode, how many bots need you (shown in the warning colour), else
   // the number of bots listed.
   const headingCount = mode === "all" ? waiting : listed.length;
-  const headingLabel = mode === "all" ? `Bots, ${listed.length} listed, ${waiting} need${waiting === 1 ? "s" : ""} you` : `Bots that need you, ${listed.length}`;
+  const headingLabel = mode === "all" ? `Botwise, ${listed.length} bots listed, ${waiting} need${waiting === 1 ? "s" : ""} you` : `Botwise, ${listed.length} bot${listed.length === 1 ? "" : "s"} that need you`;
 
   return block(
     <>
@@ -114,7 +114,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         >
           {/* Leading icon: Morphise's app rail shows this block as its first labelled button that starts with an icon. */}
           <Icon name="Bot" size={12} color={c.foregroundMuted} />
-          <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600" }}>Bots</Text>
+          <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600" }}>Botwise</Text>
           {headingCount > 0 ? <Text style={{ color: mode === "all" ? c.statusWarning : c.foregroundMuted, fontSize: 12 }}>{headingCount}</Text> : null}
           <View style={{ flex: 1 }} />
           {/* Wrapped, so Morphise's app rail (which keeps only a button's icons) hides it with the label. */}
