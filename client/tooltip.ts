@@ -14,7 +14,7 @@ type Target = {
   removeEventListener(type: string, listener: () => void): void;
 };
 type Tip = { textContent: string; style: Record<string, string>; remove(): void; getBoundingClientRect(): Rect; appendChild(node: Tip): void };
-declare const document: { createElement(tag: "div"): Tip; body: { appendChild(node: Tip): void }; addEventListener(type: string, listener: (event: { target: unknown }) => void, capture: boolean): void; removeEventListener(type: string, listener: (event: { target: unknown }) => void, capture: boolean): void } | undefined;
+declare const document: { querySelector(selector: string): unknown; createElement(tag: "div"): Tip; body: { appendChild(node: Tip): void }; addEventListener(type: string, listener: (event: { target: unknown }) => void, capture: boolean): void; removeEventListener(type: string, listener: (event: { target: unknown }) => void, capture: boolean): void } | undefined;
 declare const window: { innerWidth: number; matchMedia?(query: string): { matches: boolean } } | undefined;
 declare function setTimeout(callback: () => void, ms: number): number;
 declare function clearTimeout(handle: number): void;
@@ -45,7 +45,8 @@ export function hide() {
   owner = null;
 }
 
-export type TooltipSide = "above" | "right";
+// "outside": to the right of the sidebar column, so a large card never covers the rows and toolbar under the target.
+export type TooltipSide = "above" | "right" | "outside";
 
 function show(target: Target, label: string, colors: TooltipColors, side: TooltipSide) {
   if (typeof document === "undefined" || typeof window === "undefined") return;
@@ -82,10 +83,14 @@ function show(target: Target, label: string, colors: TooltipColors, side: Toolti
   const size = element.getBoundingClientRect();
   let top: number;
   let left: number;
-  // Beside the target (menu items), so the tip never covers the neighbouring items; above when there is no room.
-  if (side === "right" && anchor.left + anchor.width + GAP + size.width <= window.innerWidth - 4) {
+  // The sidebar column: the header rows' parent. Looked up from the page, because Botwise moves its section out of them.
+  const column = side === "outside" ? (document.querySelector('[data-testid="sidebar-nav-scroll"]') as { parentElement?: { getBoundingClientRect(): Rect } } | null)?.parentElement ?? null : null;
+  const edge = column ? column.getBoundingClientRect().left + column.getBoundingClientRect().width : anchor.left + anchor.width;
+  // Beside the target (menu items) or beside the sidebar (row cards); above when there is no room.
+  if ((side === "right" || side === "outside") && edge + GAP + size.width <= window.innerWidth - 4) {
     top = anchor.top + anchor.height / 2 - size.height / 2;
-    left = anchor.left + anchor.width + GAP;
+    left = edge + GAP;
+    top = Math.min(Math.max(4, top), (window as unknown as { innerHeight: number }).innerHeight - size.height - 4);
   } else {
     top = anchor.top - size.height - GAP >= 0 ? anchor.top - size.height - GAP : anchor.bottom + GAP;
     left = Math.min(Math.max(4, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - 4);
@@ -100,9 +105,9 @@ function show(target: Target, label: string, colors: TooltipColors, side: Toolti
 
 // The ref to pass to a Pressable or View: stable across renders; the label and colours are read when the pointer
 // arrives, so a changed label shows. No label means no tooltip.
-export function useTooltip(label: string | undefined, colors: TooltipColors, side: TooltipSide = "above") {
-  const latest = useRef({ label, colors, side });
-  latest.current = { label, colors, side };
+export function useTooltip(label: string | undefined, colors: TooltipColors, side: TooltipSide = "above", delayMs = DELAY_MS) {
+  const latest = useRef({ label, colors, side, delayMs });
+  latest.current = { label, colors, side, delayMs };
   const cleanup = useRef<(() => void) | null>(null);
   return useCallback((element: unknown) => {
     cleanup.current?.();
@@ -116,7 +121,7 @@ export function useTooltip(label: string | undefined, colors: TooltipColors, sid
         pending = null;
         const { label: text, colors: palette, side: where } = latest.current;
         if (text && target.isConnected !== false) show(target, text, palette, where);
-      }, DELAY_MS);
+      }, latest.current.delayMs);
     };
     const leave = () => {
       if (owner === target || pending !== null) hide();

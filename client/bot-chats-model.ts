@@ -54,12 +54,13 @@ export function modelName(model: string | null): string {
 
 export type RowPlace = { branch: string | null; workspace: string | null; project: string | null; additions: number; deletions: number };
 
-// Everything the row knows, for its hover tooltip, one fact per line.
+// What the row cannot show in full, for its hover card: the whole title, then one fact per line, with nothing repeated
+// (a workspace named like its project is said once). No usage hint: clicking a row is obvious, and the menu has a button.
 export function chatTooltip(chat: BotChat, place: RowPlace | null, preview: string | null, now = Date.now()): string {
   const state = chatState(chat);
   const age = shortAge(chat.updatedAt, now);
   const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
-  const where = place ? [place.project, place.branch ?? place.workspace].filter(Boolean).join(" · ") : "";
+  const where = place ? [...new Set([place.project, place.branch ?? place.workspace].filter((part): part is string => Boolean(part)))].join(" · ") : "";
   return [
     chatTitle(chat),
     `${state.text} · ${age === "now" ? "updated just now" : `updated ${age} ago`}`,
@@ -67,8 +68,7 @@ export function chatTooltip(chat: BotChat, place: RowPlace | null, preview: stri
     runtime,
     where,
     place && (place.additions || place.deletions) ? `+${place.additions} −${place.deletions} lines changed` : "",
-    preview ? `“${preview}”` : "",
-    "Click to open · right-click for more",
+    preview ? `“${preview.length > 110 ? `${preview.slice(0, 109).trimEnd()}…` : preview}”` : "",
   ]
     .filter(Boolean)
     .join("\n");

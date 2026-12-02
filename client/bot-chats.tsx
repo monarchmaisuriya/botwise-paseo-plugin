@@ -53,9 +53,14 @@ function TextButton({ icon, label, spoken, tooltip, onPress, c, touch }: { icon:
 const TONE_ICON = { warning: "CircleAlert", danger: "OctagonX", active: "LoaderCircle", muted: null } as const;
 
 function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
+  // The row and its "…" button track hover apart: on web, entering the button can end the row's hover, and the button
+  // must stay while the pointer is on it.
   const [rowHovered, setRowHovered] = useState(false);
+  const [menuHovered, setMenuHovered] = useState(false);
+  const showMenu = touch || rowHovered || menuHovered;
   const botTip = useTooltip(`Open ${chat.botName}'s page`, tipColors(c));
-  const menuTip = useTooltip("More actions", tipColors(c));
+  // No tooltip while the button is hidden, so an empty corner never says "More actions".
+  const menuTip = useTooltip(showMenu ? "More actions" : undefined, tipColors(c));
   const workspace = useWorkspace(chat.workspaceId ?? "");
   const preview = useChatPreview(workspace?.hostId ?? "", chat.agentId, chat.updatedAt);
   const place: RowPlace | null = workspace ? { branch: workspace.branch, workspace: workspace.title || workspace.name, project: workspace.projectDisplayName, additions: workspace.diffStat?.additions ?? 0, deletions: workspace.diffStat?.deletions ?? 0 } : null;
@@ -63,7 +68,8 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
   const state = chatState(chat);
   const age = shortAge(chat.updatedAt, now);
   const tooltip = chatTooltip(chat, place, preview, now);
-  const tip = useTooltip(tooltip, tipColors(c));
+  // The row's card opens beside the sidebar, never over the rows and toolbar below, after a longer pause.
+  const tip = useTooltip(tooltip, tipColors(c), "outside", 700);
   const toneColor = { warning: c.statusWarning, danger: c.statusDanger, active: c.accent, muted: c.foregroundMuted }[state.tone];
   const stateIcon = TONE_ICON[state.tone];
   const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
@@ -82,7 +88,6 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
   if (chat.source === "env") meta.push(<Meta key="outside" icon="Radio" text="From outside" c={c} />);
   if (chat.pending > 1) meta.push(<Meta key="pending" icon="Hand" text={`${chat.pending} requests`} c={c} color={c.statusWarning} />);
 
-  const showMenu = touch || rowHovered;
   return (
     <Pressable
       ref={tip as never}
@@ -128,9 +133,13 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
               accessibilityRole="button"
               accessibilityLabel={`More actions for ${title}`}
               onPress={onMenu}
-              onFocus={() => setRowHovered(true)}
+              onHoverIn={() => setMenuHovered(true)}
+              onHoverOut={() => setMenuHovered(false)}
+              onFocus={() => setMenuHovered(true)}
+              onBlur={() => setMenuHovered(false)}
+              pointerEvents={showMenu ? "auto" : "none"}
               hitSlop={6}
-              style={(state) => ({ position: "absolute", right: -2, top: 0, width: 22, height: 18, alignItems: "center", justifyContent: "center", borderRadius: 4, opacity: showMenu ? 1 : 0, backgroundColor: hovered(state) || state.pressed ? c.surface0 : "transparent" })}
+              style={(state) => ({ position: "absolute", right: -4, top: -2, width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: 5, opacity: showMenu ? 1 : 0, backgroundColor: hovered(state) || state.pressed ? c.surface0 : "transparent" })}
             >
               <Icon name="Ellipsis" size={14} color={c.foregroundMuted} />
             </Pressable>

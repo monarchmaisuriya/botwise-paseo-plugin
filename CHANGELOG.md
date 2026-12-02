@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.1 - 2026-12-02
+
+- Hovering a chat row in the Bots section opens its details card beside the sidebar, after a short pause, instead of over the rows and toolbar below it. The card no longer repeats a workspace named like its project, drops the "click to open" line, and keeps the message quote short.
+- The hidden "…" button no longer shows a "More actions" tooltip over an empty corner, and it stays visible while the pointer is on it.
+
 ## 2.5.0 - 2026-12-02
 
 - **A menu on every chat row** in the sidebar's Bots section: hover a row and select **…**, or right-click it (long-press on touch). It offers Open chat, Open the bot's page, All of the bot's chats, Bot settings, Copy chat ID and Archive chat, each with a tooltip saying what it does.

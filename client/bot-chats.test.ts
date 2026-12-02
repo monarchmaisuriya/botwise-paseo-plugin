@@ -86,7 +86,8 @@ describe("row details", () => {
   it("puts every fact in the tooltip, one per line", () => {
     const now = Date.parse("2026-12-01T10:05:00Z");
     const text = chatTooltip(chat("a", { title: "Scout · Home Chat", needsYou: "permission", pending: 2 }), { branch: "fix-login", workspace: "work", project: "acme", additions: 12, deletions: 3 }, "Looks good overall", now);
-    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs your approval · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”", "Click to open · right-click for more"]);
+    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs your approval · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”"]);
+    expect(chatTooltip(chat("a", { title: "Scout · Home Chat" }), { branch: null, workspace: "home", project: "home", additions: 0, deletions: 0 }, null, now).split("\n")).toEqual(["Home Chat", "Scout · updated 5m ago", "Claude Code · Opus 5", "home"]);
   });
 
   it("previews the bot's last message as one plain line", () => {
