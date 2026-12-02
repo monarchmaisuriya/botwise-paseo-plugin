@@ -112,10 +112,15 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
           onPress={toggle}
           style={(pressState) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
         >
+          {/* Leading icon: Morphise's app rail shows this block as its first labelled button that starts with an icon. */}
+          <Icon name="Bot" size={12} color={c.foregroundMuted} />
           <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600" }}>Bots</Text>
           {headingCount > 0 ? <Text style={{ color: mode === "all" ? c.statusWarning : c.foregroundMuted, fontSize: 12 }}>{headingCount}</Text> : null}
           <View style={{ flex: 1 }} />
-          <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+          {/* Wrapped, so Morphise's app rail (which keeps only a button's icons) hides it with the label. */}
+          <View>
+            <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+          </View>
         </Pressable>
         <Pressable
           accessibilityRole="button"

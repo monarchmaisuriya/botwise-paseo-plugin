@@ -24,6 +24,12 @@ An agent is bound to a bot by agent metadata `botwise: { botId, source?, thread?
 
 The scheduler runs inside the plugin server process. It takes the daemon connection the plugin process shares with every handler, from the first hook, RPC or subscription call; the sidebar pings it when the app opens.
 
+## Bot chats section
+
+`client/bot-chats.tsx` is a second sidebar header item, fed by the same `botwise.attention` subscription as the Bots item (its event now carries `chats`, the 30 newest open bot chats, from the scan the feed already makes). Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
+
+On web, `client/rail-lift.ts` moves the section's element to the top of the column that holds the workspace list, so it sits directly above the list and its toolbar whatever header rows other plugins add: Paseo's list column (after `sidebar-nav-scroll`), a plugin sidebar view (`plugin-sidebar-view`, such as Morphise's), or Morphise's app rail content column (`data-morphise-rail="content"`). It is put back under its own anchor when the item unmounts. Native keeps the item where Paseo places it.
+
 ## Develop
 
 ```bash

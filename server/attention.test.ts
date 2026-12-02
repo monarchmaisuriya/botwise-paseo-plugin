@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { botsToShow, needingYou, sidebarState } from "../shared/bots";
-import { attentionFromConversations, AttentionFeed } from "./attention";
+import { attentionFromConversations, AttentionFeed, recentChats } from "./attention";
 
 const avatar = { mascot: "spark" as const, color: "#b3dbf4" };
 
@@ -81,6 +81,35 @@ describe("sidebarState", () => {
     expect(sidebarState([waiting, quiet], "needs-you")).toEqual({ kind: "list", bots: [waiting] });
     expect(sidebarState([waiting, quiet], "all")).toEqual({ kind: "list", bots: [waiting, quiet] });
     expect(sidebarState([quiet], "all")).toEqual({ kind: "list", bots: [quiet] });
+  });
+});
+
+describe("recentChats", () => {
+  it("lists open chats of turned-on bots, newest first, capped, with the bot's name and picture", () => {
+    const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true, avatar };
+    const off = { id: "off-bbbbbb", name: "Off", enabled: false };
+    const byBot = new Map([
+      ["scout-aaaaaa", [conversation("a1", null, "2026-11-29T09:00:00Z"), conversation("a2", "permission", "2026-11-29T11:00:00Z"), conversation("a3", null, "2026-11-29T12:00:00Z", true)]],
+      ["off-bbbbbb", [conversation("b1", null, "2026-11-29T13:00:00Z")]],
+      ["gone-cccccc", [conversation("c1", null)]],
+    ]);
+    const { chats, total } = recentChats(byBot, [scout, off]);
+    expect(chats.map((chat) => chat.agentId)).toEqual(["a2", "a1"]);
+    expect(total).toBe(2);
+    expect(chats[0]).toMatchObject({ botId: "scout-aaaaaa", botName: "Scout", avatar, needsYou: "permission", status: "idle", source: "app" });
+    expect(recentChats(byBot, [scout], 1).chats).toHaveLength(1);
+  });
+
+  it("always keeps chats that need you, even past the cap, and leaves out closed chats", () => {
+    const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true, avatar };
+    const many = Array.from({ length: 31 }, (_, index) => conversation(`n${index}`, null, `2026-11-29T10:${String(30 - index).padStart(2, "0")}:00Z`));
+    const oldWaiting = conversation("old", "permission", "2026-11-01T00:00:00Z");
+    const closed = { ...conversation("gone", null, "2026-11-30T00:00:00Z"), status: "closed" as const };
+    const { chats, total } = recentChats(new Map([["scout-aaaaaa", [...many, oldWaiting, closed]]]), [scout], 30);
+    expect(chats).toHaveLength(30);
+    expect(chats[0].agentId).toBe("old");
+    expect(chats.some((chat) => chat.agentId === "gone")).toBe(false);
+    expect(total).toBe(32);
   });
 });
 

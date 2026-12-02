@@ -1,4 +1,4 @@
-import { type Bot, type BotAttention, type Conversation, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT } from "../shared/bots";
+import { type Bot, type BotAttention, type BotChat, type Conversation, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MAX_SIDEBAR_CHATS } from "../shared/bots";
 
 type BotFields = Pick<Bot, "id" | "name" | "enabled"> & Partial<Pick<Bot, "avatar">>;
 // Per bot: how many items need the owner and when the newest of them last changed.
@@ -28,19 +28,48 @@ export function attentionFromConversations(byBot: ReadonlyMap<string, readonly C
   return [...waiting, ...rest].map(({ newest: _newest, ...bot }) => bot);
 }
 
-type Listener = (bots: BotAttention[]) => void;
+// The open bot chats (not archived, not closed) of turned-on bots, for the sidebar's Bot chats section: every chat that
+// needs the owner, newest first, then the newest others up to `limit` in all. `total` counts every open chat.
+export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS): { chats: BotChat[]; total: number } {
+  const byId = new Map(bots.filter((bot) => bot.enabled).map((bot) => [bot.id, bot]));
+  const chats: BotChat[] = [];
+  for (const [botId, conversations] of byBot) {
+    const bot = byId.get(botId);
+    if (!bot) continue;
+    for (const conversation of conversations) {
+      if (conversation.archived || conversation.status === "closed") continue;
+      chats.push({
+        agentId: conversation.agentId,
+        botId,
+        botName: bot.name,
+        avatar: bot.avatar ?? { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR },
+        title: conversation.title,
+        status: conversation.status,
+        needsYou: conversation.needsYou,
+        updatedAt: conversation.updatedAt,
+        source: conversation.source,
+      });
+    }
+  }
+  chats.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const waiting = chats.filter((chat) => chat.needsYou);
+  const rest = chats.filter((chat) => !chat.needsYou);
+  return { chats: [...waiting, ...rest.slice(0, Math.max(0, limit - waiting.length))], total: chats.length };
+}
+
+type Listener<T> = (value: T) => void;
 
 // One shared list for every connected client. Refreshes run one at a time; a refresh asked for while one runs
 // is folded into a single follow-up. Listeners hear only changes. A failed refresh keeps the last list.
-export class AttentionFeed {
-  private listeners = new Set<Listener>();
-  private last: BotAttention[] | null = null;
+export class AttentionFeed<T = BotAttention[]> {
+  private listeners = new Set<Listener<T>>();
+  private last: T | null = null;
   private lastKey = "";
   private running: Promise<void> | null = null;
   private queued: Promise<void> | null = null;
 
   constructor(
-    private readonly read: () => Promise<BotAttention[]>,
+    private readonly read: () => Promise<T>,
     private readonly log: (message: string) => void = (message) => console.error(message),
   ) {}
 
@@ -48,7 +77,7 @@ export class AttentionFeed {
     return this.listeners.size;
   }
 
-  async subscribe(listener: Listener): Promise<() => void> {
+  async subscribe(listener: Listener<T>): Promise<() => void> {
     // With no other subscriber, nothing has refreshed the list since the last one left, so it may be stale.
     const fresh = this.listeners.size === 0 || this.last === null;
     this.listeners.add(listener);
@@ -76,7 +105,7 @@ export class AttentionFeed {
   }
 
   private async run(): Promise<void> {
-    let bots: BotAttention[];
+    let bots: T;
     try {
       bots = await this.read();
     } catch (error) {

@@ -18,7 +18,7 @@ function Row({ conversation, styles, navigation }: { conversation: Conversation;
       </View>
       <View style={styles.row}>
         <StatusText conversation={conversation} styles={styles} />
-        {conversation.source === "env" ? <Text style={styles.small}>· From Hub</Text> : null}
+        {conversation.source === "env" ? <Text style={styles.small}>· From outside</Text> : null}
         {conversation.archived ? <Text style={styles.small}>· Archived</Text> : null}
       </View>
     </View>

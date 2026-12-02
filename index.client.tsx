@@ -1,5 +1,6 @@
 import type { PluginClientContext, PluginScreenProps } from "@getpaseo/plugin/client";
 import { BotsAttention } from "./client/attention-block";
+import { BotChatsSection, OpenChatScreen } from "./client/bot-chats";
 import { BotScreen } from "./client/bot-screen";
 import { BotsScreen } from "./client/bots-screen";
 import { ComposerBotPicker } from "./client/composer-picker";
@@ -14,7 +15,9 @@ export default function contribute(client: PluginClientContext) {
     client.addScreen({ id: "bot", title: "Bot", Component: (props: PluginScreenProps) => <BotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "new-bot", title: "New bot", Component: (props: PluginScreenProps) => <NewBotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "templates", title: "Bot templates", Component: (props: PluginScreenProps) => <TemplatesScreen {...props} openScreen={openScreen} /> }),
+    client.addScreen({ id: "open-chat", title: "Bot chat", Component: (props: PluginScreenProps) => <OpenChatScreen {...props} openScreen={openScreen} /> }),
     client.addSidebarHeaderItem({ id: "bots", title: "Bots", Component: BotsAttention }),
+    client.addSidebarHeaderItem({ id: "chats", title: "Bot chats", Component: BotChatsSection }),
     client.addSettingsScreen({ id: "sidebar", title: "Sidebar", icon: "PanelLeft", Component: SidebarSettingsScreen }),
     client.addCommandCenterItem({
       id: "sidebar-settings",

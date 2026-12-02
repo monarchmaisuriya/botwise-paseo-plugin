@@ -386,12 +386,37 @@ export const botAttentionSchema = z.object({
 });
 export type BotAttention = z.infer<typeof botAttentionSchema>;
 
+// One open bot chat, for the sidebar's Bot chats section.
+export const botChatSchema = z.object({
+  agentId: z.string(),
+  botId: z.string(),
+  botName: z.string(),
+  avatar: avatarSchema,
+  title: z.string().nullable(),
+  // Anything the daemon reports; the client words the ones it knows.
+  status: z.string(),
+  needsYou: z.enum(["permission", "error"]).nullable(),
+  updatedAt: z.string(),
+  source: z.enum(["app", "env"]),
+});
+export type BotChat = z.infer<typeof botChatSchema>;
+export const MAX_SIDEBAR_CHATS = 30;
+
 // Every turned-on bot with its conversation counts, bots that need the owner first. The daemon sees pending
 // approvals; the app's agent cache does not. The sidebar filters by the owner's setting.
 export const attentionSubscription = defineSubscription({
   name: "botwise.attention",
   input: z.object({}),
   event: z.object({ bots: z.array(botAttentionSchema) }),
+});
+
+// The open bot chats for the sidebar's Bot chats section, kept apart from the attention feed: chats change on every
+// turn, and the screens that refetch on attention events should not refetch that often. Every chat that needs the
+// owner is included; the rest fill up to MAX_SIDEBAR_CHATS. `total` counts all open chats.
+export const chatsSubscription = defineSubscription({
+  name: "botwise.chats",
+  input: z.object({}),
+  event: z.object({ chats: z.array(botChatSchema), total: z.number().int().nonnegative() }),
 });
 
 export const sidebarModeSchema = z.enum(["needs-you", "all"]);

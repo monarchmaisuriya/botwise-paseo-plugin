@@ -23,6 +23,12 @@ Each bot's page has **Home**, **Chats**, **Connectors** and **Settings**. Home s
 
 Both use your agent plan and need a Claude Code bot: they run in Claude's read-only plan mode, and Codex in Paseo has no read-only mode Botwise can select. Bots made before Botwise 2.0 start with both off; turn them on in Settings.
 
+## Bot chats in the sidebar
+
+A **Bot chats** section sits right above your workspaces and their toolbar, drawn like Morphise's Reminders: a heading with a count and a fold arrow, then each open bot chat with the bot's picture, the chat's title, the bot and its state, and how long ago it changed. Chats that need you come first and their count shows in the heading. Five show at first; **Show more** lists up to 30. Select one to open that chat. The section hides when no bot chat is open, and you can move or hide it in Paseo's sidebar settings.
+
+It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail (where the other rows become icons).
+
 ## Code work and safety
 
 For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Chats started from outside Paseo (Slack, GitHub, Jira, or Hub triggers) can read memory but cannot change it, start workers or create automations, and every command or file change in them waits for your approval. Automations a bot creates without your asking start paused. A paused bot runs nothing until you resume it.

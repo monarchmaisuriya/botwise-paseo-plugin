@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.3.0 - 2026-12-02
+
+- **Bot chats in the sidebar.** A new section right above your workspaces lists open bot chats like Morphise's Reminders: the bot's picture, the chat, the bot and its state, and its age; the heading shows how many are open and how many need you. Chats that need you always come first, however old; five show, then Show more (up to 30). Select one to open it.
+- Works in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail.
+- Chats started from Slack, GitHub, Jira or Hub are labelled "From outside".
+- In Morphise's app rail, the Bots entry shows as a bot icon.
+
 ## 2.2.0 - 2026-12-01
 
 - **Slack, GitHub and Jira, built in.** Botwise connects to them itself, from your computer, with no Paseo Hub and no public URL. Connect each once in a bot's Connectors tab, then turn it on per bot with a handle and where it listens.

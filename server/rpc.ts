@@ -1,9 +1,9 @@
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
-import { attentionSubscription, BOT_METADATA_KEY, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
+import { attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, hubTriggerRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
 import { type Automation, isOpen } from "../shared/items";
 import type { ItemStore } from "./items";
-import { AttentionFeed, attentionFromConversations } from "./attention";
+import { AttentionFeed, attentionFromConversations, recentChats } from "./attention";
 import { collectConversations } from "./conversations";
 import { hubTrigger } from "./hub";
 import { respondToRequest } from "./permissions";
@@ -62,12 +62,18 @@ export async function itemNeeds(items: ItemStore, bots: readonly Bot[]) {
 export function createAttentionFeed(server: PluginServerContext, getStores: () => Promise<Stores>, connect: (paseo: PaseoApi) => void = () => undefined) {
   // The daemon connection from the latest subscription or hook; every one of them is the same daemon.
   let paseo: PaseoApi | null = null;
-  const feed = new AttentionFeed(async () => {
+  // One daemon scan feeds both feeds: the chats feed reads what the attention refresh just read.
+  let lastChats: { chats: BotChat[]; total: number } = { chats: [], total: 0 };
+  const feed = new AttentionFeed<BotAttention[]>(async () => {
     if (!paseo) return [];
     const stores = await getStores();
     const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
-    return attentionFromConversations(scan.byBot, bots, await itemNeeds(stores.items, bots));
+    lastChats = recentChats(scan.byBot, bots);
+    const attention = attentionFromConversations(scan.byBot, bots, await itemNeeds(stores.items, bots));
+    void chatsFeed.refresh();
+    return attention;
   });
+  const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => lastChats);
   let timer: ReturnType<typeof setInterval> | null = null;
   const stopPolling = () => {
     if (timer) clearInterval(timer);
@@ -81,13 +87,24 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
     timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
     context.signal.addEventListener("abort", () => {
       void stop.then((unsubscribe) => unsubscribe());
-      if (feed.size <= 1) stopPolling();
+      if (feed.size + chatsFeed.size <= 1) stopPolling();
+    });
+  });
+  server.handle(chatsSubscription, (_input, context) => {
+    paseo = context.paseo;
+    connect(context.paseo);
+    // A fresh scan, so a client that subscribes to chats alone never gets a stale or empty list.
+    const stop = feed.refresh().then(() => chatsFeed.subscribe((snapshot) => void context.push(snapshot)));
+    timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
+    context.signal.addEventListener("abort", () => {
+      void stop.then((unsubscribe) => unsubscribe());
+      if (feed.size + chatsFeed.size <= 1) stopPolling();
     });
   });
   return {
     refresh(connection: PaseoApi): Promise<void> {
       paseo = connection;
-      return feed.size > 0 ? feed.refresh() : Promise.resolve();
+      return feed.size + chatsFeed.size > 0 ? feed.refresh() : Promise.resolve();
     },
     dispose: stopPolling,
   };
