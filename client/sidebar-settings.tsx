@@ -36,7 +36,7 @@ export function SidebarSettingsScreen({ theme }: PluginSurfaceProps) {
           onValueChange={(value) => void setMode(value)}
         />
       </SettingsCard>
-      {!ready ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings...</Text> : null}
+      {!ready ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings…</Text> : null}
     </SettingsSection>
   );
 }

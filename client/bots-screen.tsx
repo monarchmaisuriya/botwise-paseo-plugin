@@ -1,12 +1,12 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Loading } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
 import { type BotSummary, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listBotsRpc, MAX_SCANNED_AGENTS } from "../shared/bots";
 import { TEMPLATES } from "../shared/templates";
 import { BotAvatar, templateAvatar } from "./avatar";
 import { needsYouItems, NeedsYouCard, useLiveBots } from "./needs-you";
-import { Button, errorText, relativeTime, type Styles, useStyles } from "./ui";
+import { Button, errorText, FixedIcon, relativeTime, type Styles, Tip, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
@@ -28,7 +28,7 @@ function BotRow({ summary, styles, onPress }: { summary: BotSummary; styles: Sty
   const latest = summary.conversations[0]?.updatedAt;
   const status = botStatusLine(summary);
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${bot.name}. ${status}`} onPress={onPress} style={(state) => [styles.itemRow, { minHeight: 60, gap: 12 }, (state as { hovered?: boolean }).hovered || state.pressed ? { backgroundColor: c.surface1 } : null]}>
+    <Tip styles={styles} tooltip={`Open ${bot.name} · ${status}`} accessibilityRole="button" accessibilityLabel={`Open ${bot.name}. ${status}`} onPress={onPress} style={[styles.itemRow, { minHeight: 60, gap: 12 }]}>
       <BotAvatar avatar={bot.avatar} size={40} dot={needs ? "needs" : working ? "working" : null} styles={styles} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={[styles.title, !bot.enabled && { color: c.foregroundMuted }]} numberOfLines={1}>
@@ -38,9 +38,9 @@ function BotRow({ summary, styles, onPress }: { summary: BotSummary; styles: Sty
           {status}
         </Text>
       </View>
-      {latest ? <Text style={styles.small}>{relativeTime(latest)}</Text> : null}
-      <Icon name="ChevronRight" size={16} color={c.foregroundMuted} />
-    </Pressable>
+      {latest ? <Text style={[styles.small, { flexShrink: 0 }]}>{relativeTime(latest)}</Text> : null}
+      <FixedIcon name="ChevronRight" size={16} color={c.foregroundMuted} />
+    </Tip>
   );
 }
 
@@ -84,7 +84,7 @@ export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScre
             <BotAvatar avatar={{ mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR }} size={64} styles={styles} />
             <Text style={styles.section}>Your AI teammate</Text>
             <Text style={[styles.muted, { textAlign: "center", maxWidth: 460 }]}>
-              A bot takes jobs from its chat, Hub triggers or a schedule, works on this computer with your own agent, and waits for you here when it needs a decision.
+              A bot takes jobs from its chat, Slack, GitHub, Jira or a schedule, works on this computer with your own agent, and waits for you here when it needs a decision.
             </Text>
             <View style={styles.row}>
               <Button kind="primary" icon="Plus" label="New bot" styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
@@ -95,15 +95,15 @@ export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScre
             <Text style={styles.groupTitle}>Start with one job</Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
               {TEMPLATES.filter((template) => ["bug-investigation", "pr-review", "ci-failures", "meeting-prep"].includes(template.id)).map((template) => (
-                <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} onPress={() => openScreen({ screenId: "templates", params: { template: template.id } })} style={[styles.card, { flexBasis: layout.compact ? "100%" : "47%", flexGrow: 1, flexDirection: "row", gap: 12, alignItems: "center" }]}>
+                <Tip key={template.id} styles={styles} tooltip={`Start from ${template.name}`} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} onPress={() => openScreen({ screenId: "templates", params: { template: template.id } })} style={[styles.card, { flexBasis: layout.compact ? "100%" : "47%", flexGrow: 1, flexDirection: "row", gap: 12, alignItems: "center" }]}>
                   <BotAvatar avatar={templateAvatar(template)} size={40} styles={styles} />
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text style={styles.title}>{template.name}</Text>
                     <Text style={styles.small} numberOfLines={2}>
                       {template.line}
                     </Text>
                   </View>
-                </Pressable>
+                </Tip>
               ))}
             </View>
           </View>

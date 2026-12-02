@@ -1,12 +1,12 @@
-import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { Icon, Markdown } from "@getpaseo/plugin/client/ui";
+import { openExternalUrl, type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
+import { Markdown } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { itemAnswerRpc, itemStatusRpc } from "../shared/bots";
 import { ITEM_STATUSES, type Item, type ItemEvent, type ItemQuestion, type ItemStatus, STATUS_NAMES } from "../shared/items";
 import { StatusIcon } from "./avatar";
-import { Button, errorText, type Styles } from "./ui";
+import { Button, errorText, FixedIcon, type Styles, Tip } from "./ui";
 
 const ACTOR: Record<ItemEvent["by"], string> = { bot: "", owner: "You", botwise: "Botwise" };
 
@@ -50,13 +50,15 @@ function QuestionCard({ question, botName, styles, busy, onAnswer }: { question:
           <Text style={styles.label}>{question.recommended !== null ? "Suggested" : "Options"}</Text>
           <View style={styles.row}>
             {question.options.map((option, index) => (
-              <Pressable
+              <Tip
                 key={option.label}
+                styles={styles}
+                tooltip={`Answer “${option.label}”${question.recommended === index ? " (recommended)" : ""}; it goes to ${botName}'s chat`}
                 accessibilityRole="button"
                 accessibilityLabel={`${option.label}${question.recommended === index ? ", recommended" : ""}${option.detail ? `. ${option.detail}` : ""}`}
                 disabled={busy}
                 onPress={() => onAnswer(option.label)}
-                style={(state) => [styles.optionButton, question.recommended === index ? { borderColor: c.accent } : null, (state as { hovered?: boolean }).hovered ? { backgroundColor: c.surface2 } : null, busy ? styles.disabled : null]}
+                style={[styles.optionButton, question.recommended === index ? { borderColor: c.accent } : null]}
               >
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <Text style={styles.body}>{option.label}</Text>
@@ -67,13 +69,13 @@ function QuestionCard({ question, botName, styles, busy, onAnswer }: { question:
                   ) : null}
                 </View>
                 {option.detail ? <Text style={styles.small}>{option.detail}</Text> : null}
-              </Pressable>
+              </Tip>
             ))}
             {other === null ? (
-              <Pressable accessibilityRole="button" accessibilityLabel="Other answer" disabled={busy} onPress={() => setOther("")} style={[styles.optionButton, { flexDirection: "row", alignItems: "center", gap: 6 }]}>
-                <Icon name="Pencil" size={13} color={c.foregroundMuted} />
+              <Tip styles={styles} tooltip="Write your own answer" accessibilityRole="button" accessibilityLabel="Other answer" disabled={busy} onPress={() => setOther("")} style={[styles.optionButton, { flexDirection: "row", alignItems: "center", gap: 6 }]}>
+                <FixedIcon name="Pencil" size={13} color={c.foregroundMuted} />
                 <Text style={styles.muted}>Other…</Text>
-              </Pressable>
+              </Tip>
             ) : null}
           </View>
         </View>
@@ -124,31 +126,39 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
           {item.title}
         </Text>
         <View style={styles.row}>
-          <Pressable accessibilityRole="button" accessibilityLabel={`Status ${STATUS_NAMES[item.status]}. Change status`} accessibilityState={{ expanded: statusOpen }} onPress={() => setStatusOpen(!statusOpen)} style={styles.statusPill}>
-            <StatusIcon status={item.status} styles={styles} size={13} />
+          <Tip styles={styles} tooltip="Change status" accessibilityRole="button" accessibilityLabel={`Status ${STATUS_NAMES[item.status]}. Change status`} accessibilityState={{ expanded: statusOpen }} onPress={() => setStatusOpen(!statusOpen)} style={styles.statusPill}>
+            <View style={{ width: 14, height: 14, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+              <StatusIcon status={item.status} styles={styles} size={13} />
+            </View>
             <Text style={styles.body}>{STATUS_NAMES[item.status]}</Text>
-            <Icon name="ChevronDown" size={12} color={c.foregroundMuted} />
-          </Pressable>
-          <Text style={styles.small}>
+            <FixedIcon name={statusOpen ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
+          </Tip>
+          <Text style={[styles.small, { flexShrink: 1 }]} numberOfLines={1}>
             Item {item.number} · {chat?.title ?? "Chat"} · {time(item.createdAt)}
           </Text>
         </View>
         {statusOpen ? (
-          <View style={[styles.panel, { padding: 6, gap: 0, alignSelf: "flex-start" }]}>
+          <View accessibilityRole="menu" accessibilityLabel="Status" style={[styles.panel, { padding: 6, gap: 0, alignSelf: "flex-start" }]}>
             {ITEM_STATUSES.map((status) => (
-              <Pressable
+              <Tip
                 key={status}
+                styles={styles}
+                tooltip={status === item.status ? `Already ${STATUS_NAMES[status]}` : `Move to ${STATUS_NAMES[status]}`}
                 accessibilityRole="menuitem"
+                accessibilityLabel={STATUS_NAMES[status]}
+                accessibilityState={{ checked: status === item.status }}
                 onPress={() => {
                   setStatusOpen(false);
                   if (status !== item.status) setStatus.mutate(status);
                 }}
-                style={(state) => [{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: 32, borderRadius: 6 }, (state as { hovered?: boolean }).hovered ? { backgroundColor: c.surface2 } : null]}
+                style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 10, minHeight: styles.compact ? 40 : 32, borderRadius: 6 }}
               >
-                <StatusIcon status={status} styles={styles} size={13} />
+                <View style={{ width: 14, height: 14, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+                  <StatusIcon status={status} styles={styles} size={13} />
+                </View>
                 <Text style={styles.body}>{STATUS_NAMES[status]}</Text>
-                {status === item.status ? <Icon name="Check" size={13} color={c.accent} /> : null}
-              </Pressable>
+                {status === item.status ? <FixedIcon name="Check" size={13} color={c.accent} /> : null}
+              </Tip>
             ))}
           </View>
         ) : null}
@@ -157,8 +167,8 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
 
       {item.status === "waiting" && item.wait ? (
         <View style={[styles.banner, { flexDirection: "row", gap: 8, alignItems: "center" }]}>
-          <Icon name="CircleDashed" size={14} color={c.statusWarning} />
-          <Text style={[styles.body, { flex: 1 }]}>Waiting on {item.wait}</Text>
+          <FixedIcon name="CircleDashed" size={14} color={c.statusWarning} />
+          <Text style={[styles.body, { flex: 1, minWidth: 0 }]}>Waiting on {item.wait}</Text>
         </View>
       ) : null}
 
@@ -167,10 +177,12 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
           <View style={styles.fieldRow}>
             <Text style={styles.fieldLabel}>Chat</Text>
             {navigation ? (
-              <Pressable accessibilityRole="link" onPress={() => navigation.openAgent({ agentId: chat.ref })} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Text style={styles.link}>{chat.title ?? "Open chat"}</Text>
-                <Icon name="ArrowUpRight" size={12} color={c.accent} />
-              </Pressable>
+              <Tip styles={styles} tooltip="Open the chat this item came from" accessibilityRole="link" accessibilityLabel={`Open chat ${chat.title ?? ""}`.trim()} onPress={() => navigation.openAgent({ agentId: chat.ref })} style={{ flexDirection: "row", alignItems: "center", gap: 4, flexShrink: 1, minWidth: 0, borderRadius: 4, paddingHorizontal: 2, marginHorizontal: -2 }}>
+                <Text style={[styles.link, { flexShrink: 1 }]} numberOfLines={1}>
+                  {chat.title ?? "Open chat"}
+                </Text>
+                <FixedIcon name="ArrowUpRight" size={12} color={c.accent} />
+              </Tip>
             ) : (
               <Text style={styles.body}>{chat.title ?? chat.ref}</Text>
             )}
@@ -187,12 +199,22 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
             <Text style={styles.fieldLabel}>Linked</Text>
             <View style={[styles.row, { flex: 1 }]}>
               {others.map((link) => (
-                <Pressable key={link.ref} accessibilityRole="link" disabled={link.kind !== "worker" || !navigation} onPress={() => navigation?.openAgent({ agentId: link.ref })} style={styles.chipLink}>
-                  <Icon name={link.kind === "worker" ? "GitBranch" : "Link"} size={12} color={c.foregroundMuted} />
-                  <Text style={styles.small} numberOfLines={1}>
+                <Tip
+                  key={link.ref}
+                  styles={styles}
+                  tooltip={link.kind === "url" ? `Open ${link.ref}` : link.kind === "worker" ? (navigation ? "Open the worker's chat" : "This app can't open chats from here") : "Open the chat"}
+                  accessibilityRole="link"
+                  accessibilityLabel={link.title ?? link.ref}
+                  accessibilityState={{ disabled: link.kind !== "url" && !navigation }}
+                  disabled={link.kind !== "url" && !navigation}
+                  onPress={() => (link.kind === "url" ? void openExternalUrl(link.ref) : navigation?.openAgent({ agentId: link.ref }))}
+                  style={styles.chipLink}
+                >
+                  <FixedIcon name={link.kind === "worker" ? "GitBranch" : link.kind === "url" ? "Link" : "MessageSquare"} size={12} color={c.foregroundMuted} />
+                  <Text style={[styles.small, { flexShrink: 1, minWidth: 0 }]} numberOfLines={1}>
                     {link.title ?? link.ref}
                   </Text>
-                </Pressable>
+                </Tip>
               ))}
             </View>
           </View>
@@ -220,9 +242,9 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
       <View style={{ gap: 10 }}>
         <Text style={styles.groupTitle}>Activity</Text>
         {item.events.length > events.length ? (
-          <Pressable accessibilityRole="button" onPress={() => setShowAll(true)}>
+          <Tip styles={styles} tooltip={`Show ${item.events.length - events.length} earlier events`} accessibilityRole="button" accessibilityLabel="Show earlier activity" onPress={() => setShowAll(true)} style={[styles.moreRow, { paddingLeft: 4, alignSelf: "flex-start", paddingRight: 8 }]}>
             <Text style={styles.link}>Show earlier</Text>
-          </Pressable>
+          </Tip>
         ) : null}
         <View style={{ gap: 0 }}>
           {events.map((event) => (

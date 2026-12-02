@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.6.0 - 2026-12-02
+
+A pass over every Botwise screen for UI and UX issues.
+
+- **Tooltips on every control:** buttons, chips, tabs, item and chat rows, automations, answer options, status menu, links, connectors, templates, the picture and colour pickers, and Show more rows. Disabled buttons say why on hover. The only exceptions are three settings dropdowns drawn by Paseo itself.
+- **Resume works:** the Resume button on a paused bot turns it back on instead of opening Settings.
+- **Links open:** URL links on items now open in the browser; the Slack setup has a "Create the Slack app" button instead of a plain URL.
+- **Clearer pickers:** the bot's picture has a pencil badge; colours have names (Sky, Peach, Mint…) instead of hex codes.
+- **Fixed icon sizes everywhere:** icons beside long text no longer shrink, and long names are cut with "…" instead of pushing buttons off the row.
+- **Consistent hover, pressed and disabled looks** on every row and link, and larger touch targets on phones.
+- **Errors you can see:** a failed settings save also shows a toast; "Couldn't load agents" shows on the new-bot form; the Who can ask entry is kept if adding fails, and Add and Remove can't be pressed twice.
+- **Accessibility:** no buttons inside buttons (automation rows), real tabs for the memory views, a proper status menu, and labels on every Show more row.
+- **Wording:** "From outside" instead of "From Hub", Jira instead of Linear, "New chat" for untitled chats, "archived" everywhere, the real template count, and no Linear option in Hub triggers.
+
 ## 2.5.3 - 2026-12-02
 
 - The folder, branch and status icons on Bots rows keep the same size when the text beside them is long; before, a long workspace name squeezed its folder icon smaller.

@@ -76,7 +76,9 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         </View>
       ) : (
         <View style={{ height: 20, justifyContent: "center" }}>
-          <Icon name="Bot" size={14} color={tone === "warning" ? c.statusWarning : c.foregroundMuted} />
+          <View style={{ width: 14, height: 14, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+            <Icon name="Bot" size={14} color={tone === "warning" ? c.statusWarning : c.foregroundMuted} />
+          </View>
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
@@ -119,7 +121,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
           accessibilityState={{ expanded: !folded }}
           accessibilityLabel={`${folded ? "Expand" : "Collapse"} ${headingLabel}`}
           onPress={toggle}
-          style={(pressState) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
+          style={(pressState) => ({ flex: 1, flexDirection: "row", alignItems: "center", gap: 6, minHeight: layout.compact ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
         >
           {/* Leading icon: Morphise's app rail shows this block as its first labelled button that starts with an icon. */}
           <Icon name="Bot" size={12} color={c.foregroundMuted} />
@@ -136,7 +138,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
           accessibilityLabel="Botwise"
           tooltip="Open Botwise"
           onPress={openBots}
-          style={(pressState) => ({ width: 28, height: 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
+          style={(pressState) => ({ width: layout.compact ? 40 : 28, height: layout.compact ? 40 : 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}
         >
           <Icon name="ArrowUpRight" size={12} color={c.foregroundMuted} />
         </TipPressable>
@@ -148,8 +150,8 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
             return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar);
           })}
       {!folded && listed.length > SHOWN ? (
-        <TipPressable tipColors={tipColors} accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28, paddingHorizontal: 8 }}>
-          <Icon name={showAll ? "ChevronUp" : "ChevronDown"} size={14} color={c.foregroundMuted} />
+        <TipPressable tipColors={tipColors} accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={(pressState) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: layout.compact ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}>
+          <Icon name={showAll ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
           <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{showAll ? "Show less" : "Show more"}</Text>
           {showAll ? null : <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{listed.length - SHOWN}</Text>}
         </TipPressable>

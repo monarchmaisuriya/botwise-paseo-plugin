@@ -2,14 +2,14 @@ import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import { automationActionRpc, type AutomationView, type Conversation, homeChatRpc, LOOK_AROUND_LABELS, lookNowRpc, suggestionActionRpc, TIDY_UP_LABELS } from "../shared/bots";
+import { Text, View } from "react-native";
+import { automationActionRpc, type AutomationView, type Conversation, homeChatRpc, LOOK_AROUND_LABELS, lookNowRpc, patchBotRpc, suggestionActionRpc, TIDY_UP_LABELS } from "../shared/bots";
 import type { HomeData } from "../shared/bots";
 import { isOpen, type Item, type ItemStatus, STATUS_NAMES, type Suggestion } from "../shared/items";
 import { StatusIcon } from "./avatar";
 import { AutomationEditor } from "./automation-editor";
 import { NeedsYouCard } from "./needs-you";
-import { Button, errorText, relativeTime, type Styles } from "./ui";
+import { Button, errorText, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
 
 const NEEDS_YOU_CAP = 5;
 const CLOSED_SHOWN = 3;
@@ -33,11 +33,13 @@ function Group({ title, count, styles, children, open: initial = true, trailing 
   return (
     <View>
       <View style={styles.spread}>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}, ${count}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 32, flexShrink: 1 }}>
-          <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
-          <Text style={styles.groupTitle}>{title}</Text>
-          <Text style={styles.small}>{count}</Text>
-        </Pressable>
+        <Tip styles={styles} tooltip={`${open ? "Hide" : "Show"} ${title.toLowerCase()} · ${count}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}, ${count}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: styles.compact ? 40 : 32, paddingHorizontal: 4, marginLeft: -4, borderRadius: 6, flexShrink: 1, minWidth: 0 }}>
+          <FixedIcon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+          <Text style={[styles.groupTitle, { flexShrink: 1 }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <Text style={[styles.small, { flexShrink: 0 }]}>{count}</Text>
+        </Tip>
         {trailing}
       </View>
       {open ? <View>{children}</View> : null}
@@ -49,7 +51,7 @@ export function ItemRow({ item, styles, onOpen, stale }: { item: Item; styles: S
   const ask = item.questions.find((question) => question.answer === null)?.text;
   const sub = item.status === "waiting" && item.wait ? item.wait : item.status === "needs_you" && ask ? ask : stale ? "Stale: no activity lately" : item.closeNote && !isOpen(item.status) ? item.closeNote : null;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Item ${item.number}, ${item.title}, ${STATUS_NAMES[item.status]}`} onPress={onOpen} style={(state) => [styles.itemRow, (state as { hovered?: boolean }).hovered || state.pressed ? { backgroundColor: styles.colors.surface1 } : null]}>
+    <Tip styles={styles} tooltip={`#${item.number} ${item.title} · ${STATUS_NAMES[item.status]}${sub ? ` · ${sub}` : ""}`} accessibilityRole="button" accessibilityLabel={`Item ${item.number}, ${item.title}, ${STATUS_NAMES[item.status]}`} onPress={onOpen} style={styles.itemRow}>
       <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
         <StatusIcon status={item.status} styles={styles} />
       </View>
@@ -64,8 +66,8 @@ export function ItemRow({ item, styles, onOpen, stale }: { item: Item; styles: S
           </Text>
         ) : null}
       </View>
-      <Text style={styles.small}>{relativeTime(item.updatedAt)}</Text>
-    </Pressable>
+      <Text style={[styles.small, { flexShrink: 0 }]}>{relativeTime(item.updatedAt)}</Text>
+    </Tip>
   );
 }
 
@@ -81,8 +83,8 @@ function SuggestionRow({ suggestion, botId, styles, navigation, compact }: { sug
   });
   const actions = (
     <View style={styles.row}>
-      <Button kind="secondary" size="small" label={run.isPending && run.variables === "start" ? "Starting…" : "Start"} disabled={run.isPending} styles={styles} onPress={() => run.mutate("start")} />
-      <Button kind="quiet" size="small" label="Dismiss" disabled={run.isPending} styles={styles} onPress={() => run.mutate("dismiss")} />
+      <Button kind="secondary" size="small" label={run.isPending && run.variables === "start" ? "Starting…" : "Start"} tooltip="Start a chat that does this" disabled={run.isPending} styles={styles} onPress={() => run.mutate("start")} />
+      <Button kind="quiet" size="small" label="Dismiss" tooltip="Remove this suggestion" disabled={run.isPending} styles={styles} onPress={() => run.mutate("dismiss")} />
     </View>
   );
   return (
@@ -109,8 +111,8 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
   const c = styles.colors;
   const actions = (
     <View style={styles.row}>
-      <Button kind="quiet" size="small" label={automation.active ? "Pause" : "Turn on"} disabled={run.isPending} styles={styles} onPress={() => run.mutate(automation.active ? "pause" : "resume")} />
-      <Button kind="quiet" size="small" label="Run now" disabled={run.isPending} styles={styles} onPress={() => run.mutate("run")} />
+      <Button kind="quiet" size="small" label={automation.active ? "Pause" : "Turn on"} tooltip={automation.active ? "Stop running on schedule" : "Run on schedule again"} disabled={run.isPending} styles={styles} onPress={() => run.mutate(automation.active ? "pause" : "resume")} />
+      <Button kind="quiet" size="small" label={run.isPending && run.variables === "run" ? "Starting…" : "Run now"} tooltip="Run once now; the schedule stays as it is" disabled={run.isPending} styles={styles} onPress={() => run.mutate("run")} />
     </View>
   );
   return (
@@ -118,7 +120,8 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
       <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
         <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} onPress={onEdit} style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+      <Tip styles={styles} tooltip={`Edit ${automation.name}: schedule, prompt and where it runs`} accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} onPress={onEdit} style={{ gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
         <Text style={[styles.title, !automation.active && { color: c.foregroundMuted }]} numberOfLines={1}>
           {automation.name}
         </Text>
@@ -127,10 +130,11 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
           {automation.active ? (automation.next ? ` · next ${when(automation.next)}` : "") : " · Paused"}
           {last ? ` · last ${last.status === "failed" ? "failed" : last.status === "running" ? "running" : "ran"} ${relativeTime(last.at)}` : ""}
         </Text>
+      </Tip>
         {last?.status === "failed" && last.note ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
         {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
         {compact ? <View style={{ marginTop: 4 }}>{actions}</View> : null}
-      </Pressable>
+      </View>
       {compact ? null : actions}
     </View>
   );
@@ -146,6 +150,8 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
   const queryClient = useQueryClient();
   const look = useMutation({ mutationFn: () => lookNow({ botId: bot.id }), onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }) });
   const sayHi = useMutation({ mutationFn: () => homeChat({ botId: bot.id }), onSuccess: ({ agentId }) => navigation?.openAgent({ agentId }) });
+  const patchBot = useRpc(patchBotRpc);
+  const resume = useMutation({ mutationFn: () => patchBot({ botId: bot.id, patch: { enabled: true } }), onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }) });
   const stale = new Set(data.stale);
   const by = (status: ItemStatus) => items.filter((item) => item.status === status).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   const closed = items.filter((item) => !isOpen(item.status)).sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
@@ -162,8 +168,11 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
     <View style={{ gap: 20 }}>
       {!bot.enabled ? (
         <View style={[styles.banner, styles.spread]}>
-          <Text style={[styles.body, { flexShrink: 1 }]}>Paused. Nothing runs for you until you turn it back on.</Text>
-          <Button kind="secondary" size="small" label="Resume" styles={styles} onPress={openSettings} />
+          <View style={{ flexShrink: 1, gap: 2 }}>
+            <Text style={styles.body}>Paused. Nothing runs for you until you turn it back on.</Text>
+            {resume.error ? <Text style={styles.danger}>{errorText(resume.error)}</Text> : null}
+          </View>
+          <Button kind="primary" size="small" label={resume.isPending ? "Resuming…" : "Resume"} tooltip="Turn the bot back on: automations, look around and new chats run again" disabled={resume.isPending} styles={styles} onPress={() => resume.mutate()} />
         </View>
       ) : null}
 
@@ -187,9 +196,9 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
             ))}
             {needsShown.map(row)}
             {needs.length > needsShown.length ? (
-              <Pressable accessibilityRole="button" onPress={() => setShowAllNeeds(true)} style={styles.moreRow}>
+              <Tip styles={styles} accessibilityRole="button" accessibilityLabel={`Show ${needs.length - needsShown.length} more items that need you`} onPress={() => setShowAllNeeds(true)} style={styles.moreRow}>
                 <Text style={styles.link}>Show {needs.length - needsShown.length} more</Text>
-              </Pressable>
+              </Tip>
             ) : null}
           </Group>
           {by("working").length ? (
@@ -211,9 +220,9 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
             <Group title="Closed" count={closed.length} styles={styles} open={false}>
               {(showClosed ? closed : closed.slice(0, CLOSED_SHOWN)).map(row)}
               {closed.length > CLOSED_SHOWN && !showClosed ? (
-                <Pressable accessibilityRole="button" onPress={() => setShowClosed(true)} style={styles.moreRow}>
+                <Tip styles={styles} accessibilityRole="button" accessibilityLabel={`Show ${closed.length - CLOSED_SHOWN} more closed items`} onPress={() => setShowClosed(true)} style={styles.moreRow}>
                   <Text style={styles.link}>Show {closed.length - CLOSED_SHOWN} more</Text>
-                </Pressable>
+                </Tip>
               ) : null}
             </Group>
           ) : null}
@@ -227,7 +236,7 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
           styles={styles}
           trailing={
             data.upNext.lookAround.supported ? (
-              <Button kind="quiet" size="small" icon="Telescope" label={data.upNext.lookAround.running || look.isPending ? "Looking around…" : "Look now"} disabled={data.upNext.lookAround.running || look.isPending || !bot.enabled} styles={styles} onPress={() => look.mutate()} />
+              <Button kind="quiet" size="small" icon="Telescope" tooltip="Look around now for next steps; suggestions show here" label={data.upNext.lookAround.running || look.isPending ? "Looking around…" : "Look now"} disabled={data.upNext.lookAround.running || look.isPending || !bot.enabled} styles={styles} onPress={() => look.mutate()} />
             ) : null
           }
         >
@@ -239,7 +248,7 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
         </Group>
       ) : null}
 
-      <Group title="Automations" count={data.automations.length} styles={styles} trailing={<Button kind="quiet" size="small" icon="Plus" label="New automation" styles={styles} onPress={() => setEditing("new")} />}>
+      <Group title="Automations" count={data.automations.length} styles={styles} trailing={<Button kind="quiet" size="small" icon="Plus" label="New automation" tooltip="Run a prompt on a schedule" styles={styles} onPress={() => setEditing("new")} />}>
         {editing ? <AutomationEditor botId={bot.id} automation={editing === "new" ? null : editing} styles={styles} onDone={() => setEditing(null)} /> : null}
         {data.automations.length === 0 && !editing ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Ask {bot.name} in chat to do something on a schedule ("every weekday at 9"), or add one here.</Text> : null}
         {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} compact={compact} />))}
@@ -250,25 +259,25 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
           <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
             <Icon name="Telescope" size={14} color={styles.colors.foregroundMuted} />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Look around settings" onPress={openSettings} style={{ flex: 1, gap: 2 }}>
+          <Tip styles={styles} tooltip="Change look around in Settings" accessibilityRole="button" accessibilityLabel="Look around settings" onPress={openSettings} style={{ flex: 1, minWidth: 0, gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
             <Text style={styles.title}>Look around</Text>
             <Text style={styles.small}>
               {!data.upNext.lookAround.supported ? `Needs Claude Code` : !bot.lookAround.on ? "Off" : `${LOOK_AROUND_LABELS[bot.lookAround.every]}${bot.lookAround.weekdaysOnly ? ", weekdays" : ""}${data.upNext.lookAround.next ? ` · next ${when(data.upNext.lookAround.next)}` : ""}`}
               {data.upNext.lookAround.last ? ` · last ${relativeTime(data.upNext.lookAround.last)}` : ""}
             </Text>
-          </Pressable>
+          </Tip>
         </View>
         <View style={styles.itemRow}>
           <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
             <Icon name="Sparkles" size={14} color={styles.colors.foregroundMuted} />
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Tidy memory settings" onPress={openSettings} style={{ flex: 1, gap: 2 }}>
+          <Tip styles={styles} tooltip="Change tidy memory in Settings" accessibilityRole="button" accessibilityLabel="Tidy memory settings" onPress={openSettings} style={{ flex: 1, minWidth: 0, gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
             <Text style={styles.title}>Tidy memory</Text>
             <Text style={styles.small}>
               {!data.upNext.tidyUp.supported ? "Needs Claude Code" : !bot.tidyUp.on ? "Off" : `${TIDY_UP_LABELS[bot.tidyUp.every]}, after a day with new chats`}
               {data.upNext.tidyUp.last ? ` · last ${relativeTime(data.upNext.tidyUp.last)}` : ""}
             </Text>
-          </Pressable>
+          </Tip>
         </View>
       </Group>
     </View>

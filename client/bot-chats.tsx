@@ -9,6 +9,7 @@ import { createChatMenu } from "./chat-menu";
 import { useChatPreview } from "./chat-preview";
 import { providerIcon } from "./provider-icons";
 import { liftOutOfRail } from "./rail-lift";
+import { TipPressable } from "./tip-pressable";
 import { type TooltipColors, useTooltip } from "./tooltip";
 import { useStyles } from "./ui";
 
@@ -33,7 +34,7 @@ const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hove
 function IconButton({ icon, label, onPress, c, touch }: { icon: string; label: string; onPress(): void; c: Colors; touch: boolean }) {
   const tip = useTooltip(label, tipColors(c));
   return (
-    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ width: touch ? 40 : 26, height: touch ? 40 : 26, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
+    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ width: touch ? 40 : 28, height: touch ? 40 : 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
       <Icon name={icon} size={14} color={c.foregroundMuted} />
     </Pressable>
   );
@@ -237,9 +238,9 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 ref={headingTip as never}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: !folded }}
-                accessibilityLabel={`${folded ? "Show" : "Hide"} bot chats. ${summary}`}
+                accessibilityLabel={`${folded ? "Show" : "Hide"} Bots. ${summary}`}
                 onPress={toggleFold}
-                style={(state) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 40 : 26, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
+                style={(state) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
               >
                 <View accessible={false}>
                   <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
@@ -287,9 +288,9 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 ))}
               </View>
             )}
-            {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show ${chats.length - shown.length} more`} spoken={`Show ${chats.length - shown.length} more bot chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
-            {!folded && expanded && chats.length > CHATS_SHOWN ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer bot chats" tooltip={`Show only the first ${CHATS_SHOWN}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
-            {!folded && total > chats.length && (expanded || chats.length <= CHATS_SHOWN) ? <TextButton icon="ArrowUpRight" label={`All ${total} chats in Botwise`} spoken={`Open Botwise to see all ${total} bot chats`} tooltip="The sidebar lists up to 30; Botwise has them all" onPress={openBots} c={c} touch={touch} /> : null}
+            {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show ${chats.length - shown.length} more`} spoken={`Show ${chats.length - shown.length} more chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
+            {!folded && expanded && chats.length > CHATS_SHOWN ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer chats" tooltip={`Show only the first ${CHATS_SHOWN}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
+            {!folded && total > chats.length && (expanded || chats.length <= CHATS_SHOWN) ? <TextButton icon="ArrowUpRight" label={`All ${total} chats in Botwise`} spoken={`Open Botwise to see all ${total} chats`} tooltip="The sidebar lists up to 30; Botwise has them all" onPress={openBots} c={c} touch={touch} /> : null}
           </View>
         )}
       </View>
@@ -316,9 +317,9 @@ export function OpenChatScreen({ params, navigation, theme, openScreen }: Plugin
   });
   const c = theme.colors;
   const button = (label: string, onPress: () => void, primary: boolean) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 6, borderWidth: 1, borderColor: primary ? c.accent : c.border, backgroundColor: primary ? c.accent : "transparent", opacity: state.pressed ? 0.7 : 1 })}>
+    <TipPressable tipColors={tipColors(c)} tooltip={label === "Open chat" ? "Open this chat in its workspace" : "Open the bot's page"} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 6, borderWidth: 1, borderColor: primary ? c.accent : c.border, backgroundColor: primary ? c.accent : "transparent", opacity: state.pressed ? 0.7 : 1 })}>
       <Text style={{ color: primary ? c.accentForeground : c.foreground, fontSize: 13 }}>{label}</Text>
-    </Pressable>
+    </TipPressable>
   );
   return (
     <View style={{ padding: 24, gap: 12 }}>

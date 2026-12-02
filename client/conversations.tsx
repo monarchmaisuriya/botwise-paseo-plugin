@@ -1,18 +1,18 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { Conversation } from "../shared/bots";
-import { relativeTime, StatusText, type Styles } from "./ui";
+import { relativeTime, StatusText, type Styles, Tip } from "./ui";
 
 function Row({ conversation, styles, navigation }: { conversation: Conversation; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
-  const title = conversation.title || "Untitled conversation";
+  const title = conversation.title || "New chat";
   const content = (
     <View style={styles.listRow}>
       <View style={styles.spread}>
         <Text style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>
           {title}
         </Text>
-        <Text style={styles.small} numberOfLines={1} accessibilityLabel={`Updated ${new Date(conversation.updatedAt).toLocaleString()}`}>
+        <Text style={[styles.small, { flexShrink: 0 }]} numberOfLines={1} accessibilityLabel={`Updated ${new Date(conversation.updatedAt).toLocaleString()}`}>
           {relativeTime(conversation.updatedAt)}
         </Text>
       </View>
@@ -25,9 +25,9 @@ function Row({ conversation, styles, navigation }: { conversation: Conversation;
   );
   if (!navigation) return content;
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={() => navigation.openAgent({ agentId: conversation.agentId })} style={(state) => ({ opacity: state.pressed ? 0.7 : 1 })}>
+    <Tip styles={styles} accessibilityRole="button" accessibilityLabel={`Open ${title}`} onPress={() => navigation.openAgent({ agentId: conversation.agentId })} style={{ borderRadius: 6 }}>
       {content}
-    </Pressable>
+    </Tip>
   );
 }
 
@@ -46,12 +46,12 @@ export function ConversationList({ conversations, styles, navigation, empty }: {
           ))}
         </View>
       ) : (
-        <Text style={styles.muted}>No open conversations.</Text>
+        <Text style={styles.muted}>No open chats.</Text>
       )}
       {archived.length > 0 ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showArchived }} onPress={() => setShowArchived(!showArchived)} style={{ paddingVertical: 10, minHeight: 36, justifyContent: "center" }}>
-          <Text style={styles.muted}>{showArchived ? "Hide archived" : `Show ${archived.length} archived`}</Text>
-        </Pressable>
+        <Tip styles={styles} accessibilityRole="button" accessibilityLabel={showArchived ? "Hide archived chats" : `Show ${archived.length} archived chats`} accessibilityState={{ expanded: showArchived }} onPress={() => setShowArchived(!showArchived)} style={[styles.moreRow, { paddingLeft: 4 }]}>
+          <Text style={styles.link}>{showArchived ? "Hide archived" : `Show ${archived.length} archived`}</Text>
+        </Tip>
       ) : null}
       {showArchived ? (
         <View style={styles.list}>

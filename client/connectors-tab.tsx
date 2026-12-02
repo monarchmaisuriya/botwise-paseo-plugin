@@ -1,12 +1,12 @@
-import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
+import { openExternalUrl, type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { copyText, Icon, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { type Bot, type BotPatch, type Conversation, type HubSource, hubTriggerRpc, patchBotRpc } from "../shared/bots";
 import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, slackManifestRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
-import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles } from "./ui";
+import { Badge, Button, Chip, errorText, Field, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
 
 const ICONS: Record<ConnectorKind, string> = { slack: "MessagesSquare", github: "GitPullRequest", jira: "SquareKanban" };
 const PLACES: Record<ConnectorKind, { label: string; placeholder: string; help: string }> = {
@@ -57,10 +57,8 @@ function ConnectForm({ kind, styles, onDone }: { kind: ConnectorKind; styles: St
           <Text style={styles.small}>1. Create a Slack app from this manifest (it turns on Socket Mode, so nothing needs a public URL). 2. Install it to your workspace and copy the Bot token (xoxb-). 3. Under Basic Information, create an app-level token with connections:write (xapp-). 4. Copy your own member ID from your Slack profile.</Text>
           {slackManifest.data ? (
             <View style={styles.row}>
-              <Button kind="secondary" size="small" icon="Copy" label="Copy manifest" styles={styles} onPress={() => void copyText(slackManifest.data.yaml).then(() => toast.show("Manifest copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
-              <Text style={styles.small} selectable>
-                {slackManifest.data.createUrl}
-              </Text>
+              <Button kind="secondary" size="small" icon="Copy" label="Copy manifest" tooltip="Copy the app manifest; paste it when Slack asks how to create the app" styles={styles} onPress={() => void copyText(slackManifest.data.yaml).then(() => toast.show("Manifest copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+              <Button kind="quiet" size="small" icon="ArrowUpRight" label="Create the Slack app" tooltip={slackManifest.data.createUrl} styles={styles} onPress={() => void openExternalUrl(slackManifest.data.createUrl)} />
             </View>
           ) : null}
           {input("botToken", "Bot token", "xoxb-…", true)}
@@ -70,9 +68,9 @@ function ConnectForm({ kind, styles, onDone }: { kind: ConnectorKind; styles: St
       ) : null}
       {kind === "github" ? (
         <>
-          <View style={styles.row}>
-            <Chip label="GitHub CLI login" on={githubMode === "gh-cli"} styles={styles} onPress={() => setGithubMode("gh-cli")} />
-            <Chip label="Personal access token" on={githubMode === "token"} styles={styles} onPress={() => setGithubMode("token")} />
+          <View accessibilityRole="radiogroup" accessibilityLabel="How to sign in to GitHub" style={styles.row}>
+            <Chip label="GitHub CLI login" tooltip="Use the account gh is logged in to on this computer" on={githubMode === "gh-cli"} styles={styles} onPress={() => setGithubMode("gh-cli")} />
+            <Chip label="Personal access token" tooltip="Paste a classic token with the repo scope" on={githubMode === "token"} styles={styles} onPress={() => setGithubMode("token")} />
           </View>
           {githubMode === "gh-cli" ? <Text style={styles.small}>Uses the account gh is logged in to on this computer (gh auth login). Replies are posted as that account.</Text> : input("token", "Token", "ghp_…", true, "A classic token with the repo scope. Replies are posted as its account.")}
         </>
@@ -118,7 +116,7 @@ function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; sty
         <TextInput accessibilityLabel={PLACES[kind].label} style={styles.input} value={placesText} onChangeText={setPlacesText} placeholder={PLACES[kind].placeholder} autoCapitalize={kind === "jira" ? "characters" : "none"} autoCorrect={false} />
       </Field>
       <View style={styles.row}>
-        <Button kind="secondary" size="small" label="Save" disabled={save.isPending} styles={styles} onPress={() => write(Boolean(current?.on))} />
+        <Button kind="secondary" size="small" label={save.isPending ? "Saving…" : save.isSuccess ? "Saved" : "Save"} tooltip="Save the handle and places" disabled={save.isPending} styles={styles} onPress={() => write(Boolean(current?.on))} />
       </View>
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
     </View>
@@ -136,7 +134,7 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
   const stateLabel = !status.connected ? "Not connected" : status.state === "error" ? "Error" : status.state === "connecting" ? "Connecting" : listening ? "Listening" : "Connected";
   return (
     <View style={[styles.card, open ? { borderColor: c.accent } : null]}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}. ${stateLabel}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Tip styles={styles} hoverFill={false} tooltip={`${open ? "Hide" : status.connected ? "Show settings for" : "Connect"} ${name}`} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${name}. ${stateLabel}`} onPress={() => setOpen(!open)} style={(state) => ({ flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 8, opacity: state.hovered ? 0.85 : 1 })}>
         <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
           <Icon name={ICONS[status.kind]} size={16} color={c.foreground} />
         </View>
@@ -147,7 +145,7 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
           </Text>
         </View>
         <Badge label={stateLabel} tone={tone} styles={styles} />
-      </Pressable>
+      </Tip>
       {status.error ? <Text style={[styles.danger, { marginTop: 6 }]}>{status.error}</Text> : null}
       {open ? (
         status.connected ? (
@@ -171,7 +169,6 @@ const HUB_SOURCES: Array<{ id: HubSource; name: string }> = [
   { id: "webhook", name: "Webhook" },
   { id: "slack", name: "Slack" },
   { id: "github", name: "GitHub" },
-  { id: "linear", name: "Linear" },
 ];
 
 // Paseo Hub triggers, for people who already deploy them. Botwise's own connectors above do not need Hub.
@@ -183,14 +180,14 @@ function HubAdvanced({ bot, styles }: { bot: Bot; styles: Styles }) {
   const trigger = useQuery({ queryKey: ["bots", "trigger", bot.id, source], queryFn: () => hubTrigger({ botId: bot.id, source }), enabled: open });
   return (
     <View style={{ gap: 8 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={styles.colors.foregroundMuted} />
+      <Tip styles={styles} tooltip={open ? "Hide Hub triggers" : "Only if you already deploy Paseo Hub triggers"} accessibilityRole="button" accessibilityLabel="Advanced: Paseo Hub triggers" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: styles.compact ? 40 : 32, alignSelf: "flex-start", paddingHorizontal: 4, marginLeft: -4, borderRadius: 6 }}>
+        <FixedIcon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={styles.colors.foregroundMuted} />
         <Text style={styles.groupTitle}>Advanced: Paseo Hub triggers</Text>
-      </Pressable>
+      </Tip>
       {open ? (
         <>
           <Text style={styles.small}>Only if you already use Paseo Hub. Copy a trigger into your repository at the path shown, fill in the REPLACE_WITH values and run paseo hub deploy.</Text>
-          <View style={styles.row}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Trigger source" style={styles.row}>
             {HUB_SOURCES.map((entry) => (
               <Chip key={entry.id} label={entry.name} on={source === entry.id} styles={styles} onPress={() => setSource(entry.id)} />
             ))}
@@ -199,10 +196,10 @@ function HubAdvanced({ bot, styles }: { bot: Bot; styles: Styles }) {
           {trigger.data ? (
             <>
               <View style={styles.spread}>
-                <Text style={styles.label} selectable>
+                <Text style={[styles.label, { flexShrink: 1 }]} selectable numberOfLines={1}>
                   {trigger.data.fileName}
                 </Text>
-                <Button kind="secondary" size="small" icon="Copy" label="Copy trigger" styles={styles} onPress={() => void copyText(trigger.data.yaml).then(() => toast.show("Trigger copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+                <Button kind="secondary" size="small" icon="Copy" label="Copy trigger" tooltip="Copy the trigger file's contents" styles={styles} onPress={() => void copyText(trigger.data.yaml).then(() => toast.show("Trigger copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
               </View>
               <Text selectable style={styles.code}>
                 {trigger.data.yaml}
@@ -230,6 +227,7 @@ export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot:
       {status.isPending ? <Text style={styles.muted}>Loading connections…</Text> : null}
       {status.error ? <Text style={styles.danger}>{errorText(status.error)}</Text> : null}
       <View style={{ gap: 8 }}>
+        {status.data && status.data.connections.length === 0 ? <Text style={styles.muted}>No connectors are available on this computer.</Text> : null}
         {(status.data?.connections ?? []).map((connection) => (
           <ConnectorCard key={connection.kind} bot={bot} status={connection} styles={styles} onChange={refresh} />
         ))}

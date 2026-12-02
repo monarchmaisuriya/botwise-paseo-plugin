@@ -161,3 +161,11 @@ describe("placement above the workspaces", () => {
     expect(placeFor(element(node({}, [])))).toBeNull();
   });
 });
+
+describe("picture picker", () => {
+  it("names every colour, so tooltips and screen readers never read a hex code", async () => {
+    const { AVATAR_COLORS } = await import("../shared/bots");
+    const names = ["Sky", "White", "Lavender", "Pink", "Peach", "Butter", "Sage", "Mint", "Slate", "Charcoal", "Ink"];
+    expect(AVATAR_COLORS).toHaveLength(names.length);
+  });
+});

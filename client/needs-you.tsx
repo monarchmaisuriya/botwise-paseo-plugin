@@ -1,10 +1,9 @@
 import { type PluginScreenProps, useRpc, useSubscription } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { attentionSubscription, type Conversation, type PermissionSummary, respondPermissionRpc } from "../shared/bots";
-import { Button, errorText, relativeTime, type Styles } from "./ui";
+import { Button, errorText, FixedIcon, relativeTime, type Styles } from "./ui";
 
 export type NeedsYouItem = { botId: string; botName: string; conversation: Conversation };
 
@@ -50,9 +49,11 @@ function RequestBlock({ item, request, styles, navigation }: { item: NeedsYouIte
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name={kind.icon} size={14} color={c.statusWarning} />
-        <Text style={[styles.label, { color: c.statusWarning }]}>{kind.label}</Text>
-        <Text style={styles.small}>· {request.title}</Text>
+        <FixedIcon name={kind.icon} size={14} color={c.statusWarning} />
+        <Text style={[styles.label, { color: c.statusWarning, flexShrink: 0 }]}>{kind.label}</Text>
+        <Text style={[styles.small, { flex: 1, minWidth: 0 }]} numberOfLines={1}>
+          · {request.title}
+        </Text>
       </View>
       {request.detail ? (
         <Text selectable style={styles.code}>
@@ -61,7 +62,7 @@ function RequestBlock({ item, request, styles, navigation }: { item: NeedsYouIte
       ) : null}
       {answer.isSuccess ? (
         <Text style={styles.muted} accessibilityLiveRegion="polite">
-          Answered. Updating...
+          Answered. Updating…
         </Text>
       ) : (
         <View style={styles.row}>
@@ -70,14 +71,15 @@ function RequestBlock({ item, request, styles, navigation }: { item: NeedsYouIte
                 <Button
                   key={choice.key}
                   kind={choice.behavior === "allow" ? "primary" : "secondary"}
-                  label={busy && pressed === choice.key ? (choice.behavior === "allow" ? "Allowing..." : "Denying...") : choice.label}
+                  label={busy && pressed === choice.key ? (choice.behavior === "allow" ? "Allowing…" : "Denying…") : choice.label}
+                  tooltip={choice.behavior === "allow" ? `${choice.label}: let ${item.botName} go ahead` : `${choice.label}: ${item.botName} is told no and carries on`}
                   disabled={busy}
                   styles={styles}
                   onPress={() => answer.mutate({ behavior: choice.behavior, actionId: choice.actionId, key: choice.key })}
                 />
               ))
             : null}
-          {navigation ? <Button kind={request.answerable ? "quiet" : "primary"} label={request.answerable ? "Open chat" : "Answer in chat"} icon="ArrowUpRight" styles={styles} onPress={() => navigation.openAgent({ agentId: item.conversation.agentId })} /> : null}
+          {navigation ? <Button kind={request.answerable ? "quiet" : "primary"} label={request.answerable ? "Open chat" : "Answer in chat"} tooltip={request.answerable ? "See the whole request in its chat" : "This request needs the chat: it shows more than fits here"} icon="ArrowUpRight" styles={styles} onPress={() => navigation.openAgent({ agentId: item.conversation.agentId })} /> : null}
           {!request.answerable && !navigation ? <Text style={styles.muted}>Answer it in the chat.</Text> : null}
         </View>
       )}
@@ -100,13 +102,13 @@ export function NeedsYouCard({ item, styles, navigation, showBot }: { item: Need
       <View style={styles.spread}>
         <Text style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>
           {showBot ? `${item.botName} · ` : ""}
-          {conversation.title || "Untitled conversation"}
+          {conversation.title || "New chat"}
         </Text>
-        <Text style={styles.small} numberOfLines={1} accessibilityLabel={`Updated ${new Date(conversation.updatedAt).toLocaleString()}`}>
+        <Text style={[styles.small, { flexShrink: 0 }]} numberOfLines={1} accessibilityLabel={`Updated ${new Date(conversation.updatedAt).toLocaleString()}`}>
           {relativeTime(conversation.updatedAt)}
         </Text>
       </View>
-      {conversation.source === "env" ? <Text style={styles.small}>From Hub · memory read-only</Text> : null}
+      {conversation.source === "env" ? <Text style={styles.small}>From outside · memory read-only</Text> : null}
       {conversation.needsYou === "permission"
         ? conversation.requests.map((request) => <RequestBlock key={request.id} item={item} request={request} styles={styles} navigation={navigation} />)
         : null}
@@ -114,7 +116,7 @@ export function NeedsYouCard({ item, styles, navigation, showBot }: { item: Need
       {conversation.needsYou === "error" ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Icon name="CircleAlert" size={14} color={c.statusDanger} />
+            <FixedIcon name="CircleAlert" size={14} color={c.statusDanger} />
             <Text style={[styles.label, { color: c.statusDanger }]}>Stopped with an error</Text>
           </View>
           {conversation.lastError ? (

@@ -41,7 +41,7 @@ function History({ botId, kind, styles, onRestore }: { botId: string; kind: File
                 <Text style={styles.muted} accessibilityLabel={`Replaced ${new Date(version.savedAt).toLocaleString()}, ${version.chars} characters`}>
                   Replaced {relativeTime(version.savedAt)} · {version.chars.toLocaleString()} chars
                 </Text>
-                <Button kind="quiet" icon="RotateCcw" label={restore.isPending && restore.variables === version.id ? "Loading..." : "Load"} hint="Puts this version in the editor. Save to keep it." disabled={restore.isPending} styles={styles} onPress={() => restore.mutate(version.id)} />
+                <Button kind="quiet" icon="RotateCcw" label={restore.isPending && restore.variables === version.id ? "Loading…" : "Load"} hint="Puts this version in the editor. Save to keep it." disabled={restore.isPending} styles={styles} onPress={() => restore.mutate(version.id)} />
               </View>
             ))}
           </View>
@@ -87,7 +87,7 @@ export function FileEditor({ botId, kind, file, styles, note }: { botId: string;
         </Text>
         <View style={styles.row}>
           {dirty ? <Button kind="quiet" label="Discard" styles={styles} onPress={() => setText(base.text)} /> : null}
-          <Button kind="primary" label={save.isPending ? "Saving..." : dirty ? "Save" : "Saved"} disabled={!dirty || over || save.isPending} styles={styles} onPress={() => save.mutate()} />
+          <Button kind="primary" label={save.isPending ? "Saving…" : dirty ? "Save" : "Saved"} disabled={!dirty || over || save.isPending} styles={styles} onPress={() => save.mutate()} />
         </View>
       </View>
       {stale && dirty ? (

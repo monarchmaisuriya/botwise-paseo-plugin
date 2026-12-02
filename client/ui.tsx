@@ -1,7 +1,9 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useMemo } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { ScrollView, Text, View } from "react-native";
+import { TipPressable } from "./tip-pressable";
+import type { TooltipColors } from "./tooltip";
 import type { Conversation } from "../shared/bots";
 
 type Theme = PluginScreenProps["theme"];
@@ -31,17 +33,17 @@ export function useStyles(theme: Theme, compact: boolean) {
       input: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20 },
       editor: { borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, color: c.foreground, backgroundColor: c.surface0, fontSize: 13, lineHeight: 20, fontFamily: "monospace", minHeight: 260, textAlignVertical: "top" as const },
       code: { borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface2, fontSize: 12, lineHeight: 18, fontFamily: "monospace" },
-      chip: { borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 12, minHeight: 32, justifyContent: "center" as const },
+      chip: { borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 12, minHeight: compact ? 40 : 32, justifyContent: "center" as const },
       chipOn: { borderColor: c.accent, backgroundColor: c.accent },
       chipText: { color: c.foreground, fontSize: 13 },
       chipTextOn: { color: c.accentForeground, fontSize: 13, fontWeight: "500" as const },
-      primary: { borderRadius: 8, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" as const, alignItems: "center" as const, backgroundColor: c.accent },
+      primary: { borderRadius: 8, paddingHorizontal: 14, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const, backgroundColor: c.accent },
       primaryText: { color: c.accentForeground, fontSize: 14, fontWeight: "600" as const },
-      secondary: { borderRadius: 8, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 },
+      secondary: { borderRadius: 8, paddingHorizontal: 14, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 },
       secondaryText: { color: c.foreground, fontSize: 14 },
-      dangerButton: { borderRadius: 8, paddingHorizontal: 14, minHeight: 36, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.statusDanger },
+      dangerButton: { borderRadius: 8, paddingHorizontal: 14, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.statusDanger },
       dangerText: { color: c.statusDanger, fontSize: 14, fontWeight: "600" as const },
-      quiet: { borderRadius: 8, paddingHorizontal: 8, minHeight: 36, justifyContent: "center" as const, alignItems: "center" as const },
+      quiet: { borderRadius: 8, paddingHorizontal: 8, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const },
       quietText: { color: c.foregroundMuted, fontSize: 14 },
       disabled: { opacity: 0.5 },
       badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: c.border },
@@ -51,28 +53,31 @@ export function useStyles(theme: Theme, compact: boolean) {
       number: { color: c.foregroundMuted, fontWeight: "400" as const },
       link: { color: c.accent, fontSize: 13, lineHeight: 18 },
       itemRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: compact ? 48 : 40, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8 },
-      moreRow: { minHeight: 32, justifyContent: "center" as const, paddingLeft: 30 },
+      moreRow: { minHeight: compact ? 40 : 32, justifyContent: "center" as const, paddingLeft: 30, borderRadius: 8 },
       banner: { borderRadius: 10, padding: 12, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border },
       emptyState: { alignItems: "center" as const, gap: 10, paddingVertical: 36, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderStyle: "dashed" as const, borderColor: c.border },
       optionButton: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center" as const, backgroundColor: c.surface1, gap: 2 },
       recommended: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: c.accent },
       recommendedText: { color: c.accentForeground, fontSize: 11, fontWeight: "600" as const },
-      statusPill: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 10, minHeight: 30 },
+      statusPill: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 10, minHeight: compact ? 40 : 30 },
       fields: { gap: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border, paddingVertical: 10 },
       fieldRow: { flexDirection: "row" as const, gap: 12, alignItems: "flex-start" as const },
       fieldLabel: { color: c.foregroundMuted, fontSize: 13, lineHeight: 20, width: 96 },
-      chipLink: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 8, minHeight: 26, maxWidth: 260 },
+      chipLink: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 8, minHeight: compact ? 36 : 28, maxWidth: 260 },
       markdown: { borderRadius: 8 },
       activityRow: { flexDirection: "row" as const, gap: 10, paddingVertical: 6 },
       activityDot: { width: 6, height: 6, borderRadius: 999, backgroundColor: c.border, marginTop: 7 },
       tabBar: { flexDirection: "row" as const, gap: 4, borderBottomWidth: 1, borderColor: c.border },
-      tab: { paddingHorizontal: 12, minHeight: 38, justifyContent: "center" as const, borderBottomWidth: 2, borderColor: "transparent", flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
+      tab: { paddingHorizontal: 12, minHeight: compact ? 44 : 38, justifyContent: "center" as const, borderBottomWidth: 2, borderColor: "transparent", flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
       tabOn: { borderColor: c.accent },
       tabText: { color: c.foregroundMuted, fontSize: 14 },
       tabTextOn: { color: c.foreground, fontSize: 14, fontWeight: "600" as const },
       countBadge: { minWidth: 18, height: 18, borderRadius: 999, paddingHorizontal: 5, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: c.statusWarning },
       countBadgeText: { color: c.surface0, fontSize: 11, fontWeight: "700" as const },
       card: { borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 14, gap: 8, backgroundColor: c.surface1 },
+      // The hover fill every pressable row and link on a screen uses.
+      hover: { backgroundColor: c.surface2 },
+      compact,
     };
   }, [theme, compact]);
 }
@@ -86,43 +91,75 @@ const BUTTON: Record<ButtonKind, { box: "primary" | "secondary" | "dangerButton"
   quiet: { box: "quiet", text: "quietText" },
 };
 
-function hovered(state: object): boolean {
+export function hovered(state: object): boolean {
   return Boolean((state as { hovered?: boolean }).hovered);
 }
 
-export function Button({ label, onPress, styles, kind = "secondary", disabled = false, hint, icon, size = "normal" }: { label: string; onPress(): void; styles: Styles; kind?: ButtonKind; disabled?: boolean; hint?: string; icon?: string; size?: "normal" | "small" }) {
+export function tipColors(styles: Styles): TooltipColors {
+  return { background: styles.colors.surface1, foreground: styles.colors.foreground, border: styles.colors.border };
+}
+
+// An icon in a fixed box that never shrinks, so long text beside it cannot squeeze it smaller.
+export function FixedIcon({ name, size, color }: { name: string; size: number; color: string }) {
+  return (
+    <View style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+      <Icon name={name} size={size} color={color} />
+    </View>
+  );
+}
+
+// A Pressable with a hover tooltip (defaulting to its accessibility label) and the screens' hover fill.
+export function Tip({ styles, tooltip, style, hoverFill = true, ...props }: Omit<React.ComponentProps<typeof TipPressable>, "tipColors" | "style"> & { styles: Styles; tooltip?: string; hoverFill?: boolean; style?: object | ((state: { pressed: boolean; hovered?: boolean }) => object) }) {
+  return (
+    <TipPressable
+      {...props}
+      tooltip={tooltip}
+      tipColors={tipColors(styles)}
+      style={(state) => [typeof style === "function" ? style(state as never) : style, hoverFill && hovered(state) && !props.disabled ? styles.hover : null, state.pressed ? { opacity: 0.75 } : null, props.disabled ? styles.disabled : null] as never}
+    />
+  );
+}
+
+// `hint` is spoken and shown as the tooltip (say why a button is disabled there); `tooltip` overrides what hovering shows.
+export function Button({ label, onPress, styles, kind = "secondary", disabled = false, hint, tooltip, icon, size = "normal" }: { label: string; onPress(): void; styles: Styles; kind?: ButtonKind; disabled?: boolean; hint?: string; tooltip?: string; icon?: string; size?: "normal" | "small" }) {
   const look = BUTTON[kind];
   const textStyle = styles[look.text];
   return (
-    <Pressable
+    <TipPressable
+      tooltip={tooltip ?? hint ?? label}
+      tipColors={tipColors(styles)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={(state) => [styles[look.box], size === "small" ? { minHeight: 30, paddingHorizontal: kind === "quiet" ? 6 : 10 } : null, hovered(state) && !disabled ? { opacity: 0.85 } : null, state.pressed ? { opacity: 0.7 } : null, disabled && styles.disabled]}
+      style={(state) => [styles[look.box], size === "small" ? { minHeight: styles.compact ? 40 : 30, paddingHorizontal: kind === "quiet" ? 6 : 10 } : null, hovered(state) && !disabled ? (kind === "quiet" ? styles.hover : { opacity: 0.85 }) : null, state.pressed ? { opacity: 0.7 } : null, disabled && styles.disabled]}
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        {icon ? <Icon name={icon} size={size === "small" ? 13 : 14} color={textStyle.color} /> : null}
-        <Text style={[textStyle, size === "small" ? { fontSize: 13 } : null]}>{label}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
+        {icon ? <FixedIcon name={icon} size={size === "small" ? 13 : 14} color={textStyle.color} /> : null}
+        <Text style={[textStyle, size === "small" ? { fontSize: 13 } : null, { flexShrink: 1 }]} numberOfLines={1}>
+          {label}
+        </Text>
       </View>
-    </Pressable>
+    </TipPressable>
   );
 }
 
-export function Chip({ label, on, onPress, styles, disabled = false, role = "radio" }: { label: string; on: boolean; onPress(): void; styles: Styles; disabled?: boolean; role?: "radio" | "tab" }) {
+export function Chip({ label, on, onPress, styles, disabled = false, role = "radio", tooltip }: { label: string; on: boolean; onPress(): void; styles: Styles; disabled?: boolean; role?: "radio" | "tab"; tooltip?: string }) {
   return (
-    <Pressable
+    <TipPressable
+      tooltip={tooltip ?? label}
+      tipColors={tipColors(styles)}
       accessibilityRole={role}
       accessibilityLabel={label}
       accessibilityState={role === "tab" ? { selected: on, disabled } : { checked: on, disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[styles.chip, on && styles.chipOn, disabled && styles.disabled]}
+      style={(state) => [styles.chip, on ? styles.chipOn : hovered(state) && !disabled ? styles.hover : null, disabled && styles.disabled]}
     >
       <Text style={on ? styles.chipTextOn : styles.chipText}>{label}</Text>
-    </Pressable>
+    </TipPressable>
   );
 }
 
@@ -171,14 +208,14 @@ export function Tabs<Id extends string>({ tabs, value, onChange, styles }: { tab
       {tabs.map((tab) => {
         const on = tab.id === value;
         return (
-          <Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onPress={() => onChange(tab.id)} style={[styles.tab, on && styles.tabOn]}>
+          <TipPressable key={tab.id} tipColors={tipColors(styles)} tooltip={tab.count ? `${tab.label} · ${tab.count} need${tab.count === 1 ? "s" : ""} you` : tab.label} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onPress={() => onChange(tab.id)} style={(state) => [styles.tab, on && styles.tabOn, !on && hovered(state) ? { borderColor: styles.colors.border } : null]}>
             <Text style={on ? styles.tabTextOn : styles.tabText}>{tab.label}</Text>
             {tab.count ? (
               <View style={styles.countBadge}>
                 <Text style={styles.countBadgeText}>{tab.count}</Text>
               </View>
             ) : null}
-          </Pressable>
+          </TipPressable>
         );
       })}
     </ScrollView>

@@ -1,11 +1,12 @@
 import { useRpc } from "@getpaseo/plugin/client";
+import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { Text, TextInput, View } from "react-native";
 import { type Bot, type BotAvatar, createFromTemplateRpc, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
 import type { BotTemplate } from "../shared/templates";
 import { BotAvatar as Avatar, PicturePicker, templateAvatar } from "./avatar";
-import { Button, Chip, errorText, Field, type Styles } from "./ui";
+import { Button, Chip, errorText, Field, type Styles, Tip } from "./ui";
 
 // Orca's new-bot form: picture and name, "Who it is and what it does", then where it runs with Change. Editing
 // a bot uses the same form with the run settings open.
@@ -51,9 +52,13 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
   return (
     <View style={[styles.panel, { gap: 18 }]}>
       <View style={{ flexDirection: "row", gap: 14, alignItems: "flex-end" }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Change picture" accessibilityState={{ expanded: picking }} onPress={() => setPicking(!picking)}>
+        <Tip styles={styles} hoverFill={false} tooltip={picking ? "Hide pictures" : "Change picture and colour"} accessibilityRole="button" accessibilityLabel="Change picture" accessibilityState={{ expanded: picking }} onPress={() => setPicking(!picking)} style={(state) => ({ borderRadius: 18, opacity: state.hovered ? 0.9 : 1 })}>
           <Avatar avatar={avatar} size={64} styles={styles} />
-        </Pressable>
+          {/* A pencil badge, so the picture reads as something to press. */}
+          <View style={{ position: "absolute", right: -4, bottom: -4, width: 22, height: 22, borderRadius: 11, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.border, alignItems: "center", justifyContent: "center" }}>
+            <Icon name={picking ? "ChevronUp" : "Pencil"} size={11} color={c.foreground} />
+          </View>
+        </Tip>
         <View style={{ flex: 1 }}>
           <Field label="Name" styles={styles}>
             <TextInput accessibilityLabel="Bot name" style={styles.input} value={name} onChangeText={setName} maxLength={MAX_NAME_CHARS} placeholder="Scout" />
@@ -67,9 +72,15 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
 
       {!changing ? (
         <View style={[styles.spread, { borderTopWidth: 1, borderColor: c.border, paddingTop: 12 }]}>
-          <Text style={[styles.muted, { flexShrink: 1 }]} numberOfLines={2}>
-            Runs on this computer · {selected?.label ?? "…"} · {modelLabel || "…"}
-          </Text>
+          {providers.error ? (
+            <Text style={[styles.danger, { flexShrink: 1 }]} numberOfLines={2}>
+              Couldn't load agents: {errorText(providers.error)}
+            </Text>
+          ) : (
+            <Text style={[styles.muted, { flexShrink: 1 }]} numberOfLines={2}>
+              Runs on this computer · {selected?.label ?? "…"} · {modelLabel || "…"}
+            </Text>
+          )}
           <Button kind="quiet" size="small" label="Change" styles={styles} onPress={() => setChanging(true)} />
         </View>
       ) : (
@@ -104,7 +115,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
             </Field>
           ) : null}
           {selected && selected.modes.length > 0 ? (
-            <Field label="Permissions" styles={styles} help="For a bot that reads other people's messages (Slack, GitHub, Linear), pick one that asks before running commands.">
+            <Field label="Permissions" styles={styles} help="For a bot that reads other people's messages (Slack, GitHub, Jira), pick one that asks before running commands.">
               <View accessibilityRole="radiogroup" style={styles.row}>
                 <Chip label="Same as chats" on={modeId === null} styles={styles} onPress={() => setModeId(null)} />
                 {selected.modes.map((mode) => (

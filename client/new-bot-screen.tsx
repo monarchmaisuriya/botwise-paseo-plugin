@@ -1,11 +1,10 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { ScrollView, Text, TextInput, View } from "react-native";
 import { CATEGORY_LABELS, SKILL_LINES, TEMPLATE_CATEGORIES, TEMPLATES, type BotTemplate, type TemplateCategory } from "../shared/templates";
 import { BotAvatar, templateAvatar } from "./avatar";
 import { BotForm } from "./bot-form";
-import { Button, Chip, type Styles, useStyles } from "./ui";
+import { Button, Chip, FixedIcon, type Styles, Tip, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
@@ -28,14 +27,14 @@ export function NewBotScreen({ theme, layout, params, openScreen }: PluginScreen
       </View>
       <BotForm key={template?.id ?? "scratch"} template={template} styles={styles} onCancel={() => openScreen({ screenId: "bots" })} onSaved={(bot) => openScreen({ screenId: "bot", params: { botId: bot.id } })} />
       {!template ? (
-        <Pressable accessibilityRole="button" onPress={() => openScreen({ screenId: "templates" })} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
-          <Icon name="LayoutTemplate" size={18} color={styles.colors.accent} />
-          <View style={{ flex: 1 }}>
+        <Tip styles={styles} tooltip="Start from a ready-made job" accessibilityRole="button" accessibilityLabel="Browse templates" onPress={() => openScreen({ screenId: "templates" })} style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+          <FixedIcon name="LayoutTemplate" size={18} color={styles.colors.accent} />
+          <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.title}>Browse templates</Text>
-            <Text style={styles.small}>24 jobs to start from: pull request review, CI failures, standup notes and more.</Text>
+            <Text style={styles.small}>{TEMPLATES.length} jobs to start from: pull request review, CI failures, standup notes and more.</Text>
           </View>
-          <Icon name="ChevronRight" size={16} color={styles.colors.foregroundMuted} />
-        </Pressable>
+          <FixedIcon name="ChevronRight" size={16} color={styles.colors.foregroundMuted} />
+        </Tip>
       ) : null}
     </ScrollView>
   );
@@ -46,9 +45,9 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
     <View style={{ gap: 16 }}>
       <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
         <BotAvatar avatar={avatarOf(template)} size={56} styles={styles} />
-        <View style={{ flex: 1, gap: 2 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={styles.heading}>{template.name}</Text>
-          <Text style={styles.small}>Template from Orca · {CATEGORY_LABELS[template.category]}</Text>
+          <Text style={styles.small}>Template · {CATEGORY_LABELS[template.category]}</Text>
         </View>
       </View>
       <Text style={styles.body}>{template.line}</Text>
@@ -84,33 +83,33 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
         <Text style={styles.groupTitle}>Comes with</Text>
         {template.schedules.map((schedule) => (
           <View key={schedule.id} style={[styles.row, { flexWrap: "nowrap" }]}>
-            <Icon name="CalendarClock" size={14} color={styles.colors.foregroundMuted} />
-            <Text style={[styles.body, { flex: 1 }]}>
+            <FixedIcon name="CalendarClock" size={14} color={styles.colors.foregroundMuted} />
+            <Text style={[styles.body, { flex: 1, minWidth: 0 }]}>
               {schedule.what}: {schedule.when}
             </Text>
-            <Text style={styles.small}>Off</Text>
+            <Text style={[styles.small, { flexShrink: 0 }]}>Off</Text>
           </View>
         ))}
         {template.events.map((event) => (
           <View key={event.id} style={[styles.row, { flexWrap: "nowrap" }]}>
-            <Icon name="Zap" size={14} color={styles.colors.foregroundMuted} />
-            <Text style={[styles.body, { flex: 1 }]}>{event.name}</Text>
-            <Text style={styles.small}>Set up in Connectors</Text>
+            <FixedIcon name="Zap" size={14} color={styles.colors.foregroundMuted} />
+            <Text style={[styles.body, { flex: 1, minWidth: 0 }]}>{event.name}</Text>
+            <Text style={[styles.small, { flexShrink: 0 }]}>Set up in Connectors</Text>
           </View>
         ))}
         {template.skills.map((skill) => (
           <View key={skill} style={[styles.row, { flexWrap: "nowrap" }]}>
-            <Icon name="BookOpen" size={14} color={styles.colors.foregroundMuted} />
-            <Text style={[styles.body, { flex: 1 }]}>
+            <FixedIcon name="BookOpen" size={14} color={styles.colors.foregroundMuted} />
+            <Text style={[styles.body, { flex: 1, minWidth: 0 }]}>
               {skill}: <Text style={styles.muted}>{SKILL_LINES[skill]}</Text>
             </Text>
           </View>
         ))}
-        {template.schedules.length + template.events.length + template.skills.length === 0 ? <Text style={styles.muted}>Its purpose. Set up schedules in its first chat.</Text> : null}
+        {template.schedules.length + template.events.length + template.skills.length === 0 ? <Text style={styles.muted}>Nothing extra: tell it what to do and when in its first chat.</Text> : null}
         {template.connectors.length ? <Text style={styles.small}>Works best with: {template.connectors.join(", ")}.</Text> : null}
       </View>
       <View style={styles.row}>
-        <Button kind="primary" label="Use template" styles={styles} onPress={onUse} />
+        <Button kind="primary" label="Use template" tooltip={`Make a bot from ${template.name}; you can change everything before it is created`} styles={styles} onPress={onUse} />
       </View>
     </View>
   );
@@ -142,7 +141,7 @@ export function TemplatesScreen({ theme, layout, params, openScreen }: PluginScr
         {list.map((template) => {
           const on = selected?.id === template.id;
           return (
-            <Pressable key={template.id} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} accessibilityState={{ selected: on }} onPress={() => (wide ? pick(template) : pick(template))} style={(state) => [styles.itemRow, { minHeight: 56 }, on ? { backgroundColor: c.surface2 } : (state as { hovered?: boolean }).hovered ? { backgroundColor: c.surface1 } : null]}>
+            <Tip key={template.id} styles={styles} hoverFill={!on} tooltip={`${template.name} · ${template.line}`} accessibilityRole="button" accessibilityLabel={`${template.name}. ${template.line}`} accessibilityState={{ selected: on }} onPress={() => pick(template)} style={[styles.itemRow, { minHeight: 56 }, on ? { backgroundColor: c.surface2 } : null]}>
               <BotAvatar avatar={avatarOf(template)} size={36} styles={styles} />
               <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                 <Text style={styles.title} numberOfLines={1}>
@@ -152,14 +151,14 @@ export function TemplatesScreen({ theme, layout, params, openScreen }: PluginScr
                   {template.line}
                 </Text>
               </View>
-              {template.schedules.length ? <Icon name="CalendarClock" size={13} color={c.foregroundMuted} /> : null}
-            </Pressable>
+              {template.schedules.length ? <FixedIcon name="CalendarClock" size={13} color={c.foregroundMuted} /> : null}
+            </Tip>
           );
         })}
         {list.length === 0 ? (
           <View style={{ gap: 10, paddingVertical: 16 }}>
             <Text style={styles.muted}>No templates match "{query}".</Text>
-            <Button kind="secondary" label={`Blank bot for "${query}"`} styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
+            <Button kind="secondary" label="Start a blank bot" tooltip="Make a bot without a template" styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
           </View>
         ) : null}
       </View>

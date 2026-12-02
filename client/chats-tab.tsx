@@ -1,9 +1,9 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import type { Conversation, HomeData } from "../shared/bots";
-import { relativeTime, StatusText, type Styles } from "./ui";
+import { FixedIcon, relativeTime, StatusText, type Styles, Tip } from "./ui";
 
 const SHOWN = 8;
 
@@ -35,27 +35,30 @@ export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles:
     const title = kind === "home" ? "Home Chat" : conversation.title || "New chat";
     const icon = kind === "worker" ? "GitBranch" : kind === "home" ? "House" : conversation.source === "env" ? "Webhook" : "MessageSquare";
     return (
-      <Pressable
+      <Tip
         key={conversation.agentId}
+        styles={styles}
+        tooltip={navigation ? `Open ${title}` : "This app can't open chats from here"}
         accessibilityRole="button"
         accessibilityLabel={`Open ${title}`}
+        accessibilityState={{ disabled: !navigation }}
         disabled={!navigation}
         onPress={() => navigation?.openAgent({ agentId: conversation.agentId })}
-        style={(state) => [styles.itemRow, kind === "worker" ? { paddingLeft: 30 } : null, (state as { hovered?: boolean }).hovered ? { backgroundColor: c.surface1 } : null]}
+        style={[styles.itemRow, kind === "worker" ? { paddingLeft: 30 } : null]}
       >
-        <Icon name={icon} size={14} color={c.foregroundMuted} />
+        <FixedIcon name={icon} size={14} color={c.foregroundMuted} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
           <View style={styles.row}>
             <StatusText conversation={conversation} styles={styles} />
-            {conversation.source === "env" ? <Text style={styles.small}>· From Hub</Text> : null}
+            {conversation.source === "env" ? <Text style={styles.small}>· From outside</Text> : null}
             {kind === "worker" ? <Text style={styles.small}>· Worker</Text> : null}
           </View>
         </View>
-        <Text style={styles.small}>{relativeTime(conversation.updatedAt)}</Text>
-      </Pressable>
+        <Text style={[styles.small, { flexShrink: 0 }]}>{relativeTime(conversation.updatedAt)}</Text>
+      </Tip>
     );
   };
 
@@ -73,14 +76,14 @@ export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles:
       {home ? [row(home, "home"), ...workersOf(home).map((worker) => row(worker, "worker"))] : null}
       {shown.flatMap((conversation) => [row(conversation, "chat"), ...workersOf(conversation).map((worker) => row(worker, "worker"))])}
       {rest.length > shown.length ? (
-        <Pressable accessibilityRole="button" onPress={() => setShowAll(true)} style={styles.moreRow}>
+        <Tip styles={styles} accessibilityRole="button" accessibilityLabel={`Show ${rest.length - shown.length} more chats`} onPress={() => setShowAll(true)} style={styles.moreRow}>
           <Text style={styles.link}>Show {rest.length - shown.length} more</Text>
-        </Pressable>
+        </Tip>
       ) : null}
       {archived.length ? (
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: showArchived }} onPress={() => setShowArchived(!showArchived)} style={styles.moreRow}>
-          <Text style={styles.link}>{showArchived ? "Hide older" : `Show ${archived.length} older`}</Text>
-        </Pressable>
+        <Tip styles={styles} accessibilityRole="button" accessibilityLabel={showArchived ? "Hide archived chats" : `Show ${archived.length} archived chats`} accessibilityState={{ expanded: showArchived }} onPress={() => setShowArchived(!showArchived)} style={styles.moreRow}>
+          <Text style={styles.link}>{showArchived ? "Hide archived" : `Show ${archived.length} archived`}</Text>
+        </Tip>
       ) : null}
       {showArchived ? archived.flatMap((conversation) => [row(conversation, "chat"), ...workersOf(conversation).map((worker) => row(worker, "worker"))]) : null}
       {workers.filter((worker) => !placed.has(worker.agentId)).map((worker) => row(worker, "worker"))}

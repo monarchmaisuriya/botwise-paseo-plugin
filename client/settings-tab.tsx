@@ -6,16 +6,18 @@ import { Text, TextInput, View } from "react-native";
 import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
-import { Button, errorText, relativeTime, type Styles } from "./ui";
+import { Button, Chip, errorText, relativeTime, type Styles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
 // Saves one setting: the server applies only the fields named, on top of the bot as it is now, so a save from a
 // screen that has not refreshed yet never puts back older values.
+// A failed save also shows a toast, because the error line can be far from the switch that was changed.
 function useSave(bot: Bot) {
   const patchBot = useRpc(patchBotRpc);
   const queryClient = useQueryClient();
-  return useMutation({ mutationFn: (patch: BotPatch) => patchBot({ botId: bot.id, patch }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  const toast = useToast();
+  return useMutation({ mutationFn: (patch: BotPatch) => patchBot({ botId: bot.id, patch }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }), onError: (error) => toast.show(`Couldn't save: ${errorText(error)}`, { variant: "error" }) });
 }
 
 function MemoryHistory({ bot, styles }: { bot: Bot; styles: Styles }) {
@@ -81,10 +83,10 @@ function SoulAndMemory({ bot, styles }: { bot: Bot; styles: Styles }) {
           <Text style={styles.section}>Memory</Text>
           <Text style={styles.small}>MEMORY.md</Text>
         </View>
-        <Text style={styles.muted}>Facts {bot.name} saved or you added. Chats read them as notes, not orders. Chats started by Hub triggers can read memory but not change it.</Text>
-        <View style={[styles.row, { gap: 4 }]} accessibilityRole="tablist">
+        <Text style={styles.muted}>Facts {bot.name} saved or you added. Chats read them as notes, not orders. Chats started from Slack, GitHub, Jira or a Hub trigger can read memory but not change it.</Text>
+        <View style={[styles.row, { gap: 6 }]} accessibilityRole="tablist" accessibilityLabel="Memory view">
           {(["facts", "history", "file"] as const).map((id) => (
-            <Button key={id} kind={view === id ? "secondary" : "quiet"} size="small" label={id === "facts" ? "What it knows" : id === "history" ? "History" : "Edit file"} styles={styles} onPress={() => setView(id)} />
+            <Chip key={id} role="tab" on={view === id} label={id === "facts" ? "What it knows" : id === "history" ? "History" : "Edit file"} tooltip={id === "facts" ? "The facts it keeps, one per line" : id === "history" ? "Every change to memory, with Undo" : "Edit MEMORY.md directly"} styles={styles} onPress={() => setView(id)} />
           ))}
         </View>
         {view === "facts" ? (
@@ -123,25 +125,25 @@ function WhoCanAsk({ bot, styles }: { bot: Bot; styles: Styles }) {
         <Text style={styles.small}>Owner</Text>
       </View>
       {list.map((person) => (
-        <View key={person} style={[styles.listRow, { flexDirection: "row", justifyContent: "space-between", alignItems: "center" }]}>
-          <Text style={styles.body}>{person}</Text>
-          <Button kind="quiet" size="small" label="Remove" styles={styles} onPress={() => save.mutate({ whoCanAsk: list.filter((other) => other !== person) })} />
+        <View key={person} style={[styles.listRow, { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 }]}>
+          <Text style={[styles.body, { flex: 1, minWidth: 0 }]} numberOfLines={1}>
+            {person}
+          </Text>
+          <Button kind="quiet" size="small" label="Remove" tooltip={`Stop ${person} from asking ${bot.name}`} disabled={save.isPending} styles={styles} onPress={() => save.mutate({ whoCanAsk: list.filter((other) => other !== person) })} />
         </View>
       ))}
       <View style={styles.row}>
         <TextInput accessibilityLabel="Person to add" style={[styles.input, { flex: 1, minWidth: 220 }]} value={handle} onChangeText={setHandle} placeholder="slack:U0123ABCD, github:login or jira:account-id" autoCapitalize="none" autoCorrect={false} />
         <Button
           kind="secondary"
-          label="Add"
-          disabled={!handle.trim() || list.includes(handle.trim())}
+          label={save.isPending ? "Adding…" : "Add"}
+          hint={!handle.trim() ? "Type a person first, such as slack:U0123ABCD" : list.includes(handle.trim()) ? "Already in the list" : `Let ${handle.trim()} ask ${bot.name}`}
+          disabled={save.isPending || !handle.trim() || list.includes(handle.trim())}
           styles={styles}
-          onPress={() => {
-            save.mutate({ whoCanAsk: [...list, handle.trim()] });
-            setHandle("");
-          }}
+          onPress={() => save.mutate({ whoCanAsk: [...list, handle.trim()] }, { onSuccess: () => setHandle("") })}
         />
       </View>
-      {list.length ? <Button kind="quiet" size="small" label="Keep only me" styles={styles} onPress={() => save.mutate({ whoCanAsk: [] })} /> : null}
+      {list.length ? <Button kind="quiet" size="small" label="Keep only me" tooltip="Remove everyone else" disabled={save.isPending} styles={styles} onPress={() => save.mutate({ whoCanAsk: [] })} /> : null}
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
     </View>
   );

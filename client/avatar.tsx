@@ -1,10 +1,10 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { AVATAR_COLORS, type BotAvatar, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MASCOTS } from "../shared/bots";
 import type { ItemStatus } from "../shared/items";
 import { type BotTemplate, TEMPLATES } from "../shared/templates";
 import { AVATAR_SVGS } from "./avatars";
-import type { Styles } from "./ui";
+import { type Styles, Tip } from "./ui";
 
 // A bot's picture: one of Botwise's robot faces on a tile of the bot's color, with an optional status dot.
 export function BotAvatar({ avatar, size, dot, styles }: { avatar: BotAvatar | null | undefined; size: number; dot?: "needs" | "working" | null; styles: Styles }) {
@@ -41,6 +41,11 @@ export function templateAvatar(template: BotTemplate): BotAvatar {
   return { mascot: template.mascot as BotAvatar["mascot"], color: TEMPLATE_COLORS[Math.max(0, TEMPLATES.indexOf(template)) % TEMPLATE_COLORS.length] };
 }
 
+// Spoken and hovered names for the colours, in the order of AVATAR_COLORS.
+export const COLOR_NAMES = ["Sky", "White", "Lavender", "Pink", "Peach", "Butter", "Sage", "Mint", "Slate", "Charcoal", "Ink"];
+const colorName = (color: string) => COLOR_NAMES[(AVATAR_COLORS as readonly string[]).indexOf(color)] ?? color;
+const mascotName = (mascot: string) => `${mascot[0].toUpperCase()}${mascot.slice(1)}`;
+
 export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; onChange(avatar: BotAvatar): void; styles: Styles }) {
   const c = styles.colors;
   return (
@@ -49,16 +54,18 @@ export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; o
         {MASCOTS.map((mascot) => {
           const on = mascot === value.mascot;
           return (
-            <Pressable
+            <Tip
               key={mascot}
+              styles={styles}
+              tooltip={`${mascotName(mascot)}${on ? " (current)" : ""}`}
               accessibilityRole="radio"
-              accessibilityLabel={`Picture ${mascot[0].toUpperCase()}${mascot.slice(1)}`}
+              accessibilityLabel={`Picture ${mascotName(mascot)}`}
               accessibilityState={{ checked: on }}
               onPress={() => onChange({ ...value, mascot })}
               style={{ borderRadius: 14, borderWidth: 2, borderColor: on ? c.accent : "transparent", padding: 2 }}
             >
               <BotAvatar avatar={{ mascot, color: value.color }} size={44} styles={styles} />
-            </Pressable>
+            </Tip>
           );
         })}
       </View>
@@ -66,13 +73,16 @@ export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; o
         {AVATAR_COLORS.map((color) => {
           const on = color === value.color;
           return (
-            <Pressable
+            <Tip
               key={color}
+              styles={styles}
+              hoverFill={false}
+              tooltip={`${colorName(color)}${on ? " (current)" : ""}`}
               accessibilityRole="radio"
-              accessibilityLabel={`Color ${color}`}
+              accessibilityLabel={`Color ${colorName(color)}`}
               accessibilityState={{ checked: on }}
               onPress={() => onChange({ ...value, color })}
-              style={{ width: 28, height: 28, borderRadius: 999, backgroundColor: color, borderWidth: on ? 3 : 1, borderColor: on ? c.accent : c.border }}
+              style={(state) => ({ width: styles.compact ? 40 : 28, height: styles.compact ? 40 : 28, borderRadius: 999, backgroundColor: color, borderWidth: on ? 3 : 1, borderColor: on ? c.accent : state.hovered ? c.foregroundMuted : c.border })}
             />
           );
         })}
