@@ -174,8 +174,8 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
   const remove = useMutation({
     mutationFn: () => deleteBotAndReturnHome({
       remove: async () => {
-        const { trashedTo } = await removeBot({ botId: bot.id });
-        toast.show(`${bot.name} deleted. Its folder was moved to ${trashedTo}`, { variant: "success" });
+        const { trashedTo, archived, warning } = await removeBot({ botId: bot.id });
+        toast.show(`${bot.name} deleted. ${archived} chats archived. Its folder was moved to ${trashedTo}${warning ? ` ${warning}` : ""}`, { variant: warning ? "warning" : "success" });
       },
       openHome: () => openScreen({ screenId: "bots" }),
       refresh: () => queryClient.invalidateQueries({ queryKey: ["bots"] }),
@@ -238,9 +238,9 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
         </View>
       </SettingsSection>
 
-      <Disclosure title="Delete bot" summary="Move saved files to trash; chats stay in Paseo" styles={styles}>
+      <Disclosure title="Delete bot" summary="Move saved files to trash and archive its chats" styles={styles}>
         <View style={{ gap: 8 }}>
-          <Text style={styles.muted}>Moves {bot.name}'s folder (instructions, memory, items, automations) to Botwise's trash folder. Its chats stay in Paseo but stop receiving its instructions.</Text>
+          <Text style={styles.muted}>Moves {bot.name}'s folder (instructions, memory, items, automations) to Botwise's trash folder and archives its chats, interrupting any running work. Bot-only plain-folder workspaces are archived too. Shared workspaces, workspaces with terminals, and git checkouts or worktrees stay open. Chat history is kept.</Text>
           <View style={styles.row}>
             {confirmDelete ? (
               <>

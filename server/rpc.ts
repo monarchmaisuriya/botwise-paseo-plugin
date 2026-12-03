@@ -14,6 +14,7 @@ import type { Scheduler } from "./scheduler";
 import type { Stores } from "./tools";
 import { memoryContextRpc, acknowledgeResultRpc } from "../shared/bots";
 import { memoriseStatus } from "./memorise-status";
+import { deleteBot } from "./bot-cleanup";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -196,7 +197,7 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
 
   handle(saveFileRpc, async ({ botId, file, text, revision }) => ({ revision: await (await getStore()).saveFile(botId, file, text, revision) }));
 
-  handle(removeBotRpc, async ({ botId }) => ({ trashedTo: await (await getStore()).remove(botId) }));
+  handle(removeBotRpc, async ({ botId }, { paseo }) => deleteBot(paseo, await getStore(), botId));
 
   handle(listProvidersRpc, async (_input, { paseo }) => ({ providers: await readyProviders(paseo) }));
 

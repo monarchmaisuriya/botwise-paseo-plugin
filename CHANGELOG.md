@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.10.0 - 2026-12-03
+
+- Deleting a bot archives its bound chats before moving its saved files to trash, with a second cleanup pass afterward. Running chats are interrupted; their history is kept.
+- Only bot-only plain-folder workspaces are archived. Mixed-owner workspaces, workspaces with terminals, git checkouts and worktrees stay open. Parent chats with unrelated descendants are not archived automatically.
+- First-pass cleanup failures leave the bot folder in place and report partial progress. Failures after the move return a warning without leaving the app on a deleted bot page.
+- Startup cleanup handles chats of previously deleted bots using positive evidence from trash directories, excluding ids that still exist. Cleanup scans all pages, including archived and background chats, and serializes with deletion.
+
 ## 2.9.0 - 2026-12-03
 
 - Device-specific sidebar chat count (1–10, default 3), recency or attention-first sorting, and last-active windows of 24 hours, 48 hours, 7 days, 30 days or all time. Filtering and sorting happen before the sidebar limit, independently for each connected device.

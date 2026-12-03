@@ -23,6 +23,7 @@ import { registerWorkflowRpcs } from "./server/workflow-rpc";
 import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
 import { deliverRunResult } from "./server/automation-runs";
+import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -51,6 +52,10 @@ export default function contribute(server: PluginServerContext) {
     return stores;
   };
   const getStore = async () => (await getStores()).bots;
+  const sweepDeletedBots = startupCleanup(getStore, async (message) => {
+    log(`botwise: ${message}`);
+    await server.notifications.send({ title: "Botwise: deleted-bot cleanup", body: message, key: "deleted-bot-cleanup", open: { type: "screen", screenId: "bots" } });
+  });
 
   // Tool sets by binding source (see BINDING_SOURCES in shared/bots.ts). Built once the stores exist.
   const perRunSuggestions = new Map<string, number>();
@@ -158,6 +163,7 @@ export default function contribute(server: PluginServerContext) {
     getStores,
     scheduler,
     connect: (paseo) => {
+      void sweepDeletedBots(paseo).catch((error: unknown) => log(`botwise: cleanup notification failed: ${error instanceof Error ? error.message : String(error)}`));
       scheduler.connect(paseo);
       getStores().then(({ connectors }) => connectors.connect(paseo)).catch((error: unknown) => log(`botwise: connectors not started: ${error instanceof Error ? error.message : String(error)}`));
     },
@@ -181,8 +187,16 @@ export default function contribute(server: PluginServerContext) {
   const removers = [
     server.addHook("agent.create.before", async ({ request }, { paseo }) => {
       services.connect(paseo);
+      checkWorkspaceAdmission(request.workspaceId);
+      const botId = boundBotId(request.metadata) ?? request.env?.[BOT_ENV];
+      if (botId) checkBotCreation(botId);
       if (!request.env?.[BOT_ENV] && !boundBotId(request.metadata)) return undefined;
       return bindOnCreate(await getStore(), request, log);
+    }),
+    server.addHook("terminal.create.before", async ({ request }) => { checkWorkspaceAdmission(request.workspaceId); }),
+    server.addHook("agent.create.after", async ({ agent }, { paseo }) => {
+      finishWorkspaceAdmission(agent.workspaceId);
+      if (boundBotId(agent.metadata)) await cleanupLateCreation(paseo, await getStore(), agent);
     }),
     server.addHook("agent.open.before", async ({ request }, { paseo }) => {
       services.connect(paseo);

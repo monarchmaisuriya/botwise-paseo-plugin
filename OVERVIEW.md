@@ -82,7 +82,7 @@ Each thread or issue gets one chat; the bot answers there with `bot_reply`, sign
 ## Setup and limits
 
 - Requires Paseo 0.18.1 or later. Look around and tidy memory need Claude Code. OpenCode can be selected but is untested; ACP agents cannot be used.
-- Bot files live in `plugin-data/botwise` under the daemon's Paseo home; deleting a bot moves its folder to `plugin-data/botwise/trash`.
+- Bot files live in `plugin-data/botwise` under the daemon's Paseo home. Deleting a bot archives its chats (interrupting running work), then moves its folder to `plugin-data/botwise/trash`. Chat history is kept. Bot-only plain-folder workspaces are archived; shared workspaces, workspaces with terminals, and git checkouts/worktrees stay open. If cleanup fails before the move, the bot stays and the error names partial progress. After the move, remaining cleanup issues are warnings. On plugin startup, the same cleanup also handles chats of bots already in trash, excluding ids that still have a current bot folder.
 - Automations, look around and tidy memory run while the Paseo daemon runs; a run missed by less than 30 minutes still runs.
 - Not in Botwise (no Paseo plugin surface for them): per-bot Slack apps, bot groups across computers, sharing bots by link, and importing from other bot apps.
 - Source credits and licenses are listed in the repository's README.

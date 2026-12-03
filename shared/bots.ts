@@ -246,7 +246,7 @@ export const saveFileRpc = defineRpc({
 export const removeBotRpc = defineRpc({
   name: "botwise.remove",
   input: z.object({ botId: botIdSchema }),
-  output: z.object({ trashedTo: z.string() }),
+  output: z.object({ trashedTo: z.string(), archived: z.number().int().nonnegative().default(0), leftOpen: z.number().int().nonnegative().default(0), warning: z.string().nullable().default(null) }),
 });
 
 export const startChatRpc = defineRpc({
