@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.9 - 2026-12-03
+
+- Remove Show more and Show less from bot chats. All available eligible chats now scroll immediately inside the bounded list.
+- Rename the existing count preference to Chat viewport rows: it controls list height (default 3 rows, capped to fit the window), not which chats are rendered. Existing saved choices are retained.
+
 ## 2.10.8 - 2026-12-03
 
 - Remove the Bots heading's hover/focus tooltip while retaining its accessible label and fold action. New bot and Open Botwise shortcut tooltips remain.

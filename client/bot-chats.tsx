@@ -23,7 +23,6 @@ import { monochromeColor, monochromeSvg } from "./monochrome";
 
 // Survive the item remounting when the sidebar reorders; reset with the app.
 let foldedOnThisDevice = false;
-let expandedOnThisDevice = false;
 
 type Colors = PluginSidebarItemProps["theme"]["colors"];
 
@@ -39,18 +38,6 @@ function IconButton({ icon, label, onPress, c, touch }: { icon: string; label: s
   return (
     <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ width: touch ? 32 : 24, height: touch ? 32 : 24, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
       <Icon name={icon} size={14} color={c.foregroundMuted} />
-    </Pressable>
-  );
-}
-
-function TextButton({ icon, label, spoken, tooltip, onPress, c, touch }: { icon: string; label: string; spoken: string; tooltip: string; onPress(): void; c: Colors; touch: boolean }) {
-  const tip = useTooltip(tooltip, tipColors(c));
-  return (
-    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={spoken} onPress={onPress} style={(state) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: touch ? 40 : 28, marginHorizontal: 8, paddingHorizontal: 8, borderRadius: 8, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
-      <View style={{ width: 26, alignItems: "center" }}>
-        <Icon name={icon} size={14} color={c.foregroundMuted} />
-      </View>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{label}</Text>
     </Pressable>
   );
 }
@@ -207,7 +194,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
     setTotal(event.total);
   });
   const [folded, setFolded] = useState(foldedOnThisDevice);
-  const [expanded, setExpanded] = useState(expandedOnThisDevice);
   const [now, setNow] = useState(Date.now());
   // Ages tick once a minute, only while there is something to show.
   const visible = chats.length > 0 && !folded;
@@ -225,20 +211,14 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const c = theme.colors;
   const avatarStyles = useStyles(theme, layout.compact);
   const touch = layout.compact;
-  const shown = expanded ? chats : chats.slice(0, count);
-  const collapsedRows = chats.slice(0, count);
-  const collapsedHeight = collapsedRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? collapsedRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, collapsedRows.length - 1) * 2 : null;
-  useEffect(() => { setExpanded(false); expandedOnThisDevice = false; scroll.current?.scrollTo({ y: 0, animated: false }); }, [count, preferences.chatSort, preferences.chatActivity]);
+  const viewportRows = chats.slice(0, count);
+  const viewportHeight = viewportRows.length && viewportRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? viewportRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, viewportRows.length - 1) * 2 : null;
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [count, preferences.chatSort, preferences.chatActivity]);
   const waiting = chats.filter((chat) => chat.needsYou).length;
   const working = chats.filter((chat) => chat.status === "running" || chat.status === "initializing").length;
   const toggleFold = () => {
     foldedOnThisDevice = !folded;
     setFolded(!folded);
-  };
-  const toggleMore = (next: boolean) => {
-    scroll.current?.scrollTo({ y: 0, animated: false });
-    expandedOnThisDevice = next;
-    setExpanded(next);
   };
   const openChat = (chat: BotChat) => openScreen({ screenId: "open-chat", params: { agentId: chat.agentId, botId: chat.botId } });
   const openBots = () => openScreen({ screenId: "bots" });
@@ -288,9 +268,9 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
               <IconButton icon="ArrowUpRight" label="Open Botwise" onPress={openBots} c={c} touch={touch} />
             </View>
             {folded ? null : (
-              <ScrollView ref={scroll} testID="botwise-chat-scroll" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.4, ...(expanded && collapsedHeight !== null ? { height: collapsedHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
-                {shown.length === 0 ? <Text style={{ color: c.foregroundMuted, fontSize: 12, padding: 16 }}>No chats active in this time window.</Text> : null}
-                {shown.map((chat) => (
+              <ScrollView ref={scroll} testID="botwise-chat-scroll" accessibilityLabel="Bot chats" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.4, ...(viewportHeight !== null ? { height: viewportHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
+                {chats.length === 0 ? <Text style={{ color: c.foregroundMuted, fontSize: 12, padding: 16 }}>No chats active in this time window.</Text> : null}
+                {chats.map((chat) => (
                   <View key={chat.agentId} onLayout={(event) => { const height = event.nativeEvent.layout.height; setRowHeights((previous) => { if (previous[chat.agentId] === height) return previous; const current = Object.fromEntries(chats.filter((row) => previous[row.agentId] !== undefined).map((row) => [row.agentId, previous[row.agentId]])); return { ...current, [chat.agentId]: height }; }); }}>
                   <ChatRow
                     key={chat.agentId}
@@ -309,8 +289,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 ))}
               </ScrollView>
             )}
-            {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show more · ${chats.length - shown.length}`} spoken={`Show ${chats.length - shown.length} more chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
-            {!folded && expanded && chats.length > count ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer chats" tooltip={`Show only the first ${count}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
           </View>
         )}
       </View>
