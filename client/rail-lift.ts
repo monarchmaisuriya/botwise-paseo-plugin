@@ -1,8 +1,7 @@
 // Web only. Keeps the Bot chats section directly above the workspace list and its toolbar:
 // - Paseo's own sidebar: the section moves to the top of the list's column, just above "Workspaces", so header rows
 //   that other plugins add after it (Morphise's Quick Chat, Workbench, Tasks) stay above it.
-// - A plugin sidebar view (Morphise's): the section moves to the top inside the view ([data-testid="plugin-sidebar-view"]),
-//   so it sits above the view's toolbar instead of between other header rows.
+// - A plugin sidebar view: use Morphise's optional ordered Bots slot, otherwise the top of the view.
 // - Morphise's app rail turns the header rows into an icon column ([data-morphise-rail="nav"]); the list's column is then
 //   marked [data-morphise-rail="content"] and the section moves to its top the same way.
 // It always goes inside the element that holds the list, never beside it: Morphise's rail labels the box's direct
@@ -59,6 +58,8 @@ export function placeFor(anchor: Element, body?: Element): Place {
   if (!nav || !column) return null;
   // A plugin sidebar view (Morphise's) replaces Paseo's list in the same column.
   const view = column.querySelector(PLUGIN_VIEW);
+  const bottomSlot = view?.querySelector('[data-testid="morphise-bots-slot"]') ?? null;
+  if (usable(bottomSlot)) return { parent: bottomSlot, before: bottomSlot.firstChild };
   if (usable(view)) return { parent: view, before: view.firstChild };
   // Morphise's app rail marks the list's column; Paseo's list is the column child after the header rows and separator.
   const content = column.matches(RAIL_BOX) ? column.querySelector(RAIL_CONTENT) : null;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.6 - 2026-12-03
+
+- Place the live Bots section in Morphise's optional ordered bottom slot on web/desktop when present. Otherwise retain the existing default/plugin-sidebar/rail placement. Slot removal and sidebar replacement recover the normal destination; no cloned component or additional subscription.
+
 ## 2.10.5 - 2026-12-03
 
 - State indicators retain their theme colors and normal indicator opacity when an inactive chat is muted. Monochrome and configurable opacity now apply to row content, not the indicator or its ancestors, on web and native.

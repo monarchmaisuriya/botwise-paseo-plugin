@@ -2,6 +2,8 @@
 
 Botwise is a Paseo plugin for named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and its own Slack, GitHub and Jira connectors. What it does for the user is in `OVERVIEW.md`.
 
+With Morphise 0.114.0 or later selected on desktop/web, Bots uses its ordered bottom slot. Set the position in Morphise settings under Sidebar > Bottom sections. Without that slot, Botwise retains its normal placement. Native placement is unchanged.
+
 ## Credits and licenses
 
 The 24 template definitions (`shared/templates.ts`), the template skills (`server/template-skills.ts`) and the adapted bot rules (`server/prompt.ts`) come from Orca, MIT licensed; the licence is in `assets/orca/LICENSE`. The bot pictures (`client/avatars.ts`) are drawn for Botwise. The provider marks (`client/provider-icons.ts`) are adapted from Paseo's own icons, Apache 2.0; the licence is in `assets/paseo/LICENSE`.
