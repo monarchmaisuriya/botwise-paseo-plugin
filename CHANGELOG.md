@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.2 - 2026-12-03
+
+- Align the Bots header's New bot and Open Botwise shortcuts with Morphise's Quick Chats header: matching button dimensions and header heights for desktop and compact layouts, with non-shrinking action slots. No per-icon offsets or changes to chat actions.
+- Browser regression measures both shortcut columns and vertical centers, including a narrow sidebar and compact remount.
+
 ## 2.10.1 - 2026-12-03
 
 - Optional device-specific **Mute inactive chats** under Sidebar settings. Settled chat rows become monochrome at half opacity, matching Morphise's inactive workspace treatment on web.

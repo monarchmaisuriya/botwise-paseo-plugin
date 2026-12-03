@@ -37,7 +37,7 @@ const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hove
 function IconButton({ icon, label, onPress, c, touch }: { icon: string; label: string; onPress(): void; c: Colors; touch: boolean }) {
   const tip = useTooltip(label, tipColors(c));
   return (
-    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ width: touch ? 40 : 28, height: touch ? 40 : 28, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
+    <Pressable ref={tip as never} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ width: touch ? 32 : 24, height: touch ? 32 : 24, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: 6, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}>
       <Icon name={icon} size={14} color={c.foregroundMuted} />
     </Pressable>
   );
@@ -251,14 +251,14 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
         {chats.length === 0 && preferences.chatActivity === "all" ? null : (
           <View style={{ paddingBottom: 6 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: touch ? 40 : 30, paddingHorizontal: 8, marginTop: 4 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: touch ? 44 : 32, flexShrink: 0, paddingHorizontal: 8, marginTop: 4 }}>
               <Pressable
                 ref={headingTip as never}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: !folded }}
                 accessibilityLabel={`${folded ? "Show" : "Hide"} Bots. ${summary}`}
                 onPress={toggleFold}
-                style={(state) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, minHeight: touch ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
+                style={(state) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: touch ? 44 : 32, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
               >
                 <View accessible={false}>
                   <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
