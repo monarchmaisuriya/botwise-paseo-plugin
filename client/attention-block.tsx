@@ -7,6 +7,7 @@ import { attentionSubscription, type BotAttention, schedulerPingRpc, needingYou,
 import { BotAvatar } from "./avatar";
 import { useStyles } from "./ui";
 import { useSidebarMode } from "./sidebar-settings";
+import type { StatusState } from "./status-model";
 
 const SHOWN = 5;
 
@@ -60,7 +61,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
       {children}
     </View>
   );
-  const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void, avatar?: BotAttention["avatar"]) => (
+  const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void, avatar?: BotAttention["avatar"], indicator?: StatusState) => (
     <TipPressable
       tipColors={tipColors}
       tooltip={tooltipFor(label)}
@@ -72,7 +73,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
     >
       {avatar ? (
         <View style={{ paddingTop: 2 }}>
-          <BotAvatar avatar={avatar} size={28} dot={tone === "warning" ? "needs" : null} styles={avatarStyles} />
+          <BotAvatar avatar={avatar} size={28} state={indicator ?? "done"} styles={avatarStyles} />
         </View>
       ) : (
         <View style={{ height: 20, justifyContent: "center" }}>
@@ -147,7 +148,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         ? null
         : shown.map((bot) => {
             const waiting = needs(bot) > 0;
-            return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar);
+            return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar, bot.permission || bot.items ? "needs_input" : bot.error ? "failed" : "done");
           })}
       {!folded && listed.length > SHOWN ? (
         <TipPressable tipColors={tipColors} accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={(pressState) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: layout.compact ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}>

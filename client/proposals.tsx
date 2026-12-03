@@ -5,6 +5,8 @@ import { Text, View } from "react-native";
 import { proposalsRpc, proposalActionRpc } from "../shared/workflows";
 import { Button, errorText, type Styles } from "./ui";
 import { proposalPreview } from "./proposal-preview";
+import { StatusIndicator } from "./status-indicator";
+import { outcomeState } from "./status-model";
 
 export function ProposedChanges({ botId, styles }: { botId: string; styles: Styles }) {
   const list = useRpc(proposalsRpc);
@@ -19,7 +21,7 @@ export function ProposedChanges({ botId, styles }: { botId: string; styles: Styl
     <Text style={styles.section}>Changes to review</Text>
     {query.error ? <Text style={styles.danger}>{errorText(query.error)}</Text> : null}
     {rows.map((row) => <View key={row.id} style={styles.panel}>
-      <View style={styles.spread}><Text style={[styles.title, { flex: 1 }]}>{row.title}</Text><Text style={styles.small}>{row.state === "pending" ? "Needs review" : row.state}</Text></View>
+      <View style={styles.spread}><Text style={[styles.title, { flex: 1 }]}>{row.title}</Text><View style={styles.row}><StatusIndicator state={outcomeState(row.state)} colors={styles.colors} /><Text style={styles.small}>{row.state === "pending" ? "Needs review" : row.state}</Text></View></View>
       {row.state !== "pending" ? <Text style={styles.small}>{row.result ?? "Application was interrupted. Inspect the target before proposing again."}</Text> : null}
       <Button label={expanded === row.id ? "Hide change" : "Review change"} kind="quiet" styles={styles} onPress={() => setExpanded(expanded === row.id ? null : row.id)} />
       {expanded === row.id ? <View style={{ gap: 8 }}>

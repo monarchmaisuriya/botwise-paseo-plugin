@@ -5,6 +5,7 @@ import { ScrollView, Text, View } from "react-native";
 import { type BotSummary, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listBotsRpc, MAX_SCANNED_AGENTS } from "../shared/bots";
 import { TEMPLATES } from "../shared/templates";
 import { BotAvatar, templateAvatar } from "./avatar";
+import { botState } from "./status-model";
 import { needsYouItems, NeedsYouCard, useLiveBots } from "./needs-you";
 import { Button, errorText, FixedIcon, relativeTime, type Styles, Tip, useStyles } from "./ui";
 
@@ -29,7 +30,7 @@ function BotRow({ summary, styles, onPress }: { summary: BotSummary; styles: Sty
   const status = botStatusLine(summary);
   return (
     <Tip styles={styles} tooltip={`Open ${bot.name} · ${status}`} accessibilityRole="button" accessibilityLabel={`Open ${bot.name}. ${status}`} onPress={onPress} style={[styles.itemRow, { minHeight: 60, gap: 12 }]}>
-      <BotAvatar avatar={bot.avatar} size={40} dot={needs ? "needs" : working ? "working" : null} styles={styles} />
+      <BotAvatar avatar={bot.avatar} size={40} state={botState(bot.enabled, summary.conversations, summary.items.needsYou > 0, summary.items.working > 0, bot.unreadResult)} styles={styles} />
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <Text style={[styles.title, !bot.enabled && { color: c.foregroundMuted }]} numberOfLines={1}>
           {bot.name}

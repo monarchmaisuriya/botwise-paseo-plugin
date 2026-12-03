@@ -5,6 +5,8 @@ import { ScrollView, Text, View } from "react-native";
 import { TipPressable } from "./tip-pressable";
 import type { TooltipColors } from "./tooltip";
 import type { Conversation } from "../shared/bots";
+import { StatusIndicator } from "./status-indicator";
+import { conversationState, statusColor } from "./status-model";
 
 type Theme = PluginScreenProps["theme"];
 
@@ -244,11 +246,12 @@ const STATUS: Record<Conversation["status"], { label: string; icon: string }> = 
 // Status is always an icon and a word, never colour alone.
 export function StatusText({ conversation, styles }: { conversation: Pick<Conversation, "status" | "needsYou">; styles: Styles }) {
   const c = styles.colors;
-  const status = conversation.needsYou === "permission" ? { label: "Needs you", icon: "Hand" } : STATUS[conversation.status];
-  const color = conversation.needsYou === "permission" ? c.statusWarning : conversation.status === "error" ? c.statusDanger : conversation.status === "running" ? c.accent : c.foregroundMuted;
+  const status = conversation.needsYou === "permission" ? { label: "Needs you", icon: "Hand" } : conversation.needsYou === "error" ? STATUS.error : STATUS[conversation.status];
+  const state = conversationState(conversation.status, conversation.needsYou);
+  const color = statusColor(c, state);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <Icon name={status.icon} size={12} color={color} />
+      <StatusIndicator state={state} colors={c} size={12} label={status.label} />
       <Text style={[styles.small, { color }]}>{status.label}</Text>
     </View>
   );

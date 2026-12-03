@@ -12,6 +12,8 @@ import { liftOutOfRail } from "./rail-lift";
 import { TipPressable } from "./tip-pressable";
 import { type TooltipColors, useTooltip } from "./tooltip";
 import { useStyles } from "./ui";
+import { StatusIndicator } from "./status-indicator";
+import { conversationState, statusColor } from "./status-model";
 
 // "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
 // count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
@@ -52,8 +54,6 @@ function TextButton({ icon, label, spoken, tooltip, onPress, c, touch }: { icon:
   );
 }
 
-const TONE_ICON = { warning: "CircleAlert", danger: "OctagonX", active: "LoaderCircle", muted: null } as const;
-
 function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
   // The row and its "…" button track hover apart: on web, entering the button can end the row's hover, and the button
   // must stay while the pointer is on it.
@@ -72,8 +72,8 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
   const tooltip = chatTooltip(chat, place, preview, now);
   // The row's card opens beside the sidebar, never over the rows and toolbar below, after a longer pause.
   const tip = useTooltip(tooltip, tipColors(c), "outside", 700);
-  const toneColor = { warning: c.statusWarning, danger: c.statusDanger, active: c.accent, muted: c.foregroundMuted }[state.tone];
-  const stateIcon = TONE_ICON[state.tone];
+  const indicator = conversationState(chat.status, chat.needsYou);
+  const toneColor = statusColor(c, indicator);
   const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
   const mark = providerIcon(chat.provider);
   const providerTip = useTooltip(runtime || undefined, tipColors(c));
@@ -121,7 +121,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
       {/* The leading column, as in a Paseo chat row: the bot's picture on the title line, the provider's mark under it. */}
       <View style={{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }}>
         <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
-          <BotAvatar avatar={chat.avatar} size={22} dot={chat.needsYou ? "needs" : chat.status === "running" || chat.status === "initializing" ? "working" : null} styles={avatarStyles} />
+          <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} />
         </Pressable>
         {mark ? (
           <View ref={providerTip as never} accessible accessibilityLabel={runtime} style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center" }}>
@@ -131,11 +131,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
-          {stateIcon ? (
-            <View style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
-              <Icon name={stateIcon} size={12} color={toneColor} />
-            </View>
-          ) : null}
+          <StatusIndicator state={indicator} colors={c} size={12} label={state.text} />
           <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }} numberOfLines={1}>
             {title}
           </Text>
@@ -253,7 +249,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 </View>
                 {waiting ? (
                   <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 1, minWidth: 0, backgroundColor: `${c.statusWarning}22` }}>
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.statusWarning }} />
+                    <StatusIndicator state="needs_input" colors={c} size={10} />
                     <Text style={{ color: c.statusWarning, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
                       {waiting} waiting
                     </Text>
@@ -261,7 +257,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 ) : null}
                 {working ? (
                   <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${c.accent}22` }}>
-                    <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: c.accent }} />
+                    <StatusIndicator state="running" colors={c} size={10} />
                     <Text style={{ color: c.accent, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
                       {working}
                     </Text>

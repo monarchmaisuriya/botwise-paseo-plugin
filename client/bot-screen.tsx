@@ -13,6 +13,7 @@ import { SettingsTab } from "./settings-tab";
 import { SkillsTab } from "./skills-tab";
 import { ProposedChanges } from "./proposals";
 import { DelegatedTasks } from "./delegations";
+import { botState } from "./status-model";
 import { Button, errorText, Tabs, useStyles } from "./ui";
 
 
@@ -78,7 +79,7 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { gap: 18 }]}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <BotAvatar avatar={bot.avatar} size={layout.compact ? 48 : 56} dot={needs ? "needs" : working ? "working" : null} styles={styles} />
+        <BotAvatar avatar={bot.avatar} size={layout.compact ? 48 : 56} state={botState(bot.enabled, d.conversations, d.items.some((item) => item.status === "needs_you"), d.items.some((item) => item.status === "working"), bot.unreadResult)} styles={styles} />
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text accessibilityRole="header" style={styles.heading} numberOfLines={1}>
             {bot.name}

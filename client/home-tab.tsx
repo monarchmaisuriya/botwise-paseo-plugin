@@ -9,6 +9,8 @@ import { isOpen, type Item, type ItemStatus, STATUS_NAMES, type Suggestion } fro
 import { StatusIcon } from "./avatar";
 import { AutomationEditor } from "./automation-editor";
 import { NeedsYouCard } from "./needs-you";
+import { StatusIndicator } from "./status-indicator";
+import { outcomeState } from "./status-model";
 import { Button, errorText, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
 
 const NEEDS_YOU_CAP = 5;
@@ -118,7 +120,7 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
   return (
     <View style={[styles.itemRow, { alignItems: "flex-start" }]}>
       <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
-        <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />
+        {last?.outcome ? <StatusIndicator state={outcomeState(last.outcome)} colors={c} size={14} label={last.outcome.replace(/_/g, " ")} /> : <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Tip styles={styles} tooltip={`Edit ${automation.name}: schedule, prompt and where it runs`} accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} onPress={onEdit} style={{ gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>

@@ -167,7 +167,7 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
 
       {item.status === "waiting" && item.wait ? (
         <View style={[styles.banner, { flexDirection: "row", gap: 8, alignItems: "center" }]}>
-          <FixedIcon name="CircleDashed" size={14} color={c.statusWarning} />
+          <StatusIcon status="waiting" styles={styles} size={14} />
           <Text style={[styles.body, { flex: 1, minWidth: 0 }]}>Waiting on {item.wait}</Text>
         </View>
       ) : null}

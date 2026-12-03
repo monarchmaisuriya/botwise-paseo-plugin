@@ -49,6 +49,8 @@ Both use your agent plan and need a Claude Code bot: they run in Claude's read-o
 
 ## Bots in the sidebar
 
+State indicators follow one dot-and-ring language throughout Botwise: fast rotation for starting/working, slow rotation for needs-input/unread, a stationary ring for failure and a stationary dot for idle/done. They follow Morphise's default chat indicator style without requiring Morphise. Reduced motion stops rotation, and inactive apps pause it. Status text remains alongside indicators; custom Morphise speed/color preferences are separate.
+
 A **Bots** section sits right above your workspaces and their toolbar. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. Each chat row has three lines, like a chat row in Paseo or Morphise:
 
 1. The bot's picture (with a dot while it works or waits) and, under it, the provider's mark (Claude, Codex and others; hover it for the model); then a status icon when it matters, the chat's name and how long ago it changed.

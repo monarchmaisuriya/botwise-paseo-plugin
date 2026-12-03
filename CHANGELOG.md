@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.8.3 - 2026-12-03
+
+- Consistent Morphise-style dot-and-ring status indicators across bot chats, avatar badges, conversation labels, work items, automation results, delegated tasks and reviewed changes.
+- Starting/working rotate quickly; needs-input/unread rotate slowly; failed and idle/done stay still. State labels remain visible, and colors are consistent across surfaces.
+- Motion respects reduced-motion preferences and pauses when the app is inactive. Animation loops stop on state changes and unmount; indicators remain static until motion preference is known.
+- Bot status aggregation now handles initializing chats, status-only errors and archived chats consistently with individual chat indicators. Custom Morphise indicator preferences are not synchronized; Botwise uses the reference defaults without requiring Morphise.
+
 ## 2.8.2 - 2026-12-03
 
 - Successful bot deletion returns to the Botwise home page before waiting for cached queries to refresh. A failed deletion stays on the bot page and shows the error.

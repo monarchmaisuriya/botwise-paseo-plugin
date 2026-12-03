@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import { attentionSubscription, type Conversation, type PermissionSummary, respondPermissionRpc } from "../shared/bots";
 import { Button, errorText, FixedIcon, relativeTime, type Styles } from "./ui";
+import { StatusIndicator } from "./status-indicator";
 
 export type NeedsYouItem = { botId: string; botName: string; conversation: Conversation };
 
@@ -116,7 +117,7 @@ export function NeedsYouCard({ item, styles, navigation, showBot }: { item: Need
       {conversation.needsYou === "error" ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <FixedIcon name="CircleAlert" size={14} color={c.statusDanger} />
+            <StatusIndicator state="failed" colors={c} size={14} label="Stopped with an error" />
             <Text style={[styles.label, { color: c.statusDanger }]}>Stopped with an error</Text>
           </View>
           {conversation.lastError ? (

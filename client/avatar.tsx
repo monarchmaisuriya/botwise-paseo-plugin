@@ -5,9 +5,11 @@ import type { ItemStatus } from "../shared/items";
 import { type BotTemplate, TEMPLATES } from "../shared/templates";
 import { AVATAR_SVGS } from "./avatars";
 import { type Styles, Tip } from "./ui";
+import { StatusIndicator } from "./status-indicator";
+import { itemState, type StatusState } from "./status-model";
 
 // A bot's picture: one of Botwise's robot faces on a tile of the bot's color, with an optional status dot.
-export function BotAvatar({ avatar, size, dot, styles }: { avatar: BotAvatar | null | undefined; size: number; dot?: "needs" | "working" | null; styles: Styles }) {
+export function BotAvatar({ avatar, size, dot, state, styles }: { avatar: BotAvatar | null | undefined; size: number; dot?: "needs" | "working" | null; state?: StatusState; styles: Styles }) {
   const mascot = avatar?.mascot ?? DEFAULT_MASCOT;
   const c = styles.colors;
   return (
@@ -15,21 +17,7 @@ export function BotAvatar({ avatar, size, dot, styles }: { avatar: BotAvatar | n
       <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: avatar?.color ?? DEFAULT_AVATAR_COLOR, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
         <Icon icon={{ svg: AVATAR_SVGS[mascot] ?? AVATAR_SVGS[DEFAULT_MASCOT] }} size={Math.round(size * 0.92)} color={c.foreground} />
       </View>
-      {dot ? (
-        <View
-          style={{
-            position: "absolute",
-            right: -2,
-            bottom: -2,
-            width: Math.max(10, size * 0.3),
-            height: Math.max(10, size * 0.3),
-            borderRadius: 999,
-            borderWidth: 2,
-            borderColor: c.surface0,
-            backgroundColor: dot === "needs" ? c.statusWarning : c.accent,
-          }}
-        />
-      ) : null}
+      {state || dot ? <View style={{ position: "absolute", right: -3, bottom: -3, padding: 2, borderRadius: 999, backgroundColor: c.surface0 }}><StatusIndicator state={state ?? (dot === "needs" ? "needs_input" : "running")} colors={c} size={Math.max(10, Math.round(size * 0.3))} /></View> : null}
     </View>
   );
 }
@@ -94,19 +82,5 @@ export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; o
 // Status icons: Needs you a filled dot, In progress a ring, Waiting a hollow ring, Planned a dashed
 // circle, Done a check, Canceled a slashed circle. Always shown with the status word nearby.
 export function StatusIcon({ status, styles, size = 14 }: { status: ItemStatus; styles: Styles; size?: number }) {
-  const c = styles.colors;
-  switch (status) {
-    case "needs_you":
-      return <View style={{ width: size - 4, height: size - 4, margin: 2, borderRadius: 999, backgroundColor: c.statusWarning }} />;
-    case "working":
-      return <Icon name="LoaderCircle" size={size} color={c.accent} />;
-    case "waiting":
-      return <Icon name="CircleDashed" size={size} color={c.statusWarning} />;
-    case "planned":
-      return <Icon name="CircleDotDashed" size={size} color={c.foregroundMuted} />;
-    case "done":
-      return <Icon name="CircleCheck" size={size} color={c.statusSuccess} />;
-    case "canceled":
-      return <Icon name="CircleSlash" size={size} color={c.foregroundMuted} />;
-  }
+  return <StatusIndicator state={itemState(status)} colors={styles.colors} size={size} label={status.replace(/_/g, " ")} />;
 }
