@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.7 - 2026-12-03
+
+- Hide the Bots header count badge when its count is zero. Positive counts, header shortcuts and sidebar placement are unchanged.
+
 ## 2.10.6 - 2026-12-03
 
 - Place the live Bots section in Morphise's optional ordered bottom slot on web/desktop when present. Otherwise retain the existing default/plugin-sidebar/rail placement. Slot removal and sidebar replacement recover the normal destination; no cloned component or additional subscription.
