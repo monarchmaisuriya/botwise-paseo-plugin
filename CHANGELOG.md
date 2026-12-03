@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.8 - 2026-12-03
+
+- Remove the Bots heading's hover/focus tooltip while retaining its accessible label and fold action. New bot and Open Botwise shortcut tooltips remain.
+
 ## 2.10.7 - 2026-12-03
 
 - Hide the Bots header count badge when its count is zero. Positive counts, header shortcuts and sidebar placement are unchanged.

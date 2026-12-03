@@ -243,7 +243,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const openChat = (chat: BotChat) => openScreen({ screenId: "open-chat", params: { agentId: chat.agentId, botId: chat.botId } });
   const openBots = () => openScreen({ screenId: "bots" });
   const summary = [`${total} open ${total === 1 ? "chat" : "chats"}`, waiting ? `${waiting} waiting for you` : "", working ? `${working} working` : ""].filter(Boolean).join(", ");
-  const headingTip = useTooltip(`${folded ? "Show" : "Hide"} your bots' chats · ${summary}`, tipColors(c));
 
   // The anchor always exists, so the web rail step has a fixed place to return the section to.
   return (
@@ -253,7 +252,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
           <View style={{ paddingBottom: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: touch ? 44 : 32, flexShrink: 0, paddingHorizontal: 8, marginTop: 4 }}>
               <Pressable
-                ref={headingTip as never}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: !folded }}
                 accessibilityLabel={`${folded ? "Show" : "Hide"} Bots. ${summary}`}
