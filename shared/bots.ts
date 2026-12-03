@@ -447,8 +447,8 @@ export type SidebarMode = z.infer<typeof sidebarModeSchema>;
 export const sidebarSettings = defineSettings({
   id: "sidebar",
   scope: "device",
-  version: 3,
-  schema: z.object({ show: sidebarModeSchema.default("needs-you"), chatCount: z.number().int().min(1).max(10).default(3), chatSort: z.enum(["attention", "recent"]).default("attention"), chatActivity: z.enum(["all", "24h", "48h", "7d", "30d"]).default("all"), muteInactiveChats: z.boolean().default(false) }),
+  version: 4,
+  schema: z.object({ show: sidebarModeSchema.default("needs-you"), chatCount: z.number().int().min(1).max(10).default(3), chatSort: z.enum(["attention", "recent"]).default("attention"), chatActivity: z.enum(["all", "24h", "48h", "7d", "30d"]).default("all"), muteInactiveChats: z.boolean().default(false), mutedChatOpacity: z.number().int().min(25).max(100).multipleOf(5).default(75) }),
   migrate: (values) => values,
 });
 

@@ -9,6 +9,15 @@ import { sidebarSettings } from "../shared/bots";
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
+  it("migrates muted opacity to 75 percent and validates the configurable range", () => {
+    expect(sidebarSettings.schema.parse({ muteInactiveChats: true, chatCount: 5 }).mutedChatOpacity).toBe(75);
+    expect(sidebarSettings.schema.parse({ mutedChatOpacity: 25 }).mutedChatOpacity).toBe(25);
+    expect(sidebarSettings.schema.parse({ mutedChatOpacity: 100 }).mutedChatOpacity).toBe(100);
+    expect(sidebarSettings.schema.safeParse({ mutedChatOpacity: 0 }).success).toBe(false);
+    expect(sidebarSettings.schema.safeParse({ mutedChatOpacity: 105 }).success).toBe(false);
+    expect(sidebarSettings.schema.safeParse({ mutedChatOpacity: 76 }).success).toBe(false);
+    expect(sidebarSettings.schema.safeParse({ mutedChatOpacity: "75" }).success).toBe(false);
+  });
   it("only treats settled chats without attention as inactive", () => {
     expect(inactiveChat(chat("idle"))).toBe(true);
     expect(inactiveChat(chat("closed", { status: "closed" }))).toBe(true);
@@ -19,7 +28,7 @@ describe("Bot chats section", () => {
     expect(inactiveChat(chat("unread"), true)).toBe(false);
   });
   it("defaults old device settings to three chats without losing attention mode", () => {
-    expect(sidebarSettings.schema.parse({ show: "all" })).toEqual({ show: "all", chatCount: 3, chatSort: "attention", chatActivity: "all", muteInactiveChats: false });
+    expect(sidebarSettings.schema.parse({ show: "all" })).toEqual({ show: "all", chatCount: 3, chatSort: "attention", chatActivity: "all", muteInactiveChats: false, mutedChatOpacity: 75 });
   });
   it("rejects chat counts outside the supported range and invalid time windows", () => {
     expect(sidebarSettings.schema.safeParse({ chatCount: 0 }).success).toBe(false);

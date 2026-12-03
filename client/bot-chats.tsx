@@ -55,7 +55,7 @@ function TextButton({ icon, label, spoken, tooltip, onPress, c, touch }: { icon:
   );
 }
 
-function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; muteInactive: boolean; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
+function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; muteInactive: boolean; mutedOpacity: number; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
   // The row and its "…" button track hover apart: on web, entering the button can end the row's hover, and the button
   // must stay while the pointer is on it.
   const [rowHovered, setRowHovered] = useState(false);
@@ -116,7 +116,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, onOpen, onOp
       {...({ onContextMenu: (event: { preventDefault?(): void }) => { event.preventDefault?.(); onMenu(); } } as object)}
       style={(pressState) => ({
         flexDirection: "row",
-        opacity: dim ? 0.5 : 1,
+        opacity: dim ? mutedOpacity / 100 : 1,
         ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}),
         alignItems: "flex-start",
         gap: 10,
@@ -302,6 +302,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                     touch={touch}
                     avatarStyles={avatarStyles}
                     muteInactive={preferences.muteInactiveChats}
+                    mutedOpacity={preferences.mutedChatOpacity}
                     onOpen={() => openChat(chat)}
                     onOpenBot={() => openScreen({ screenId: "bot", params: { botId: chat.botId } })}
                     onMenu={() => openPopover(createChatMenu(chat, () => openChat(chat)))}

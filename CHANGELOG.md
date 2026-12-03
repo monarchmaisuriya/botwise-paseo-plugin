@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.4 - 2026-12-03
+
+- Muted inactive chats default to 75% opacity instead of 50%, with a device-specific opacity setting from 25–100% in 5% steps. At 100%, rows remain monochrome without fading. Hover, keyboard focus and attention states still restore full opacity and color.
+- Includes the simplified “Show more · N” footer and removal of the redundant “All chats in Botwise” link from 2.10.3.
+
 ## 2.10.3 - 2026-12-03
 
 - Remove the redundant “All chats in Botwise” footer. The header shortcut still opens Botwise.

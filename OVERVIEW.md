@@ -65,7 +65,7 @@ Chats waiting for you come first by default. In **Botwise plugin settings → Si
 
 It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail. The entry above it (the list of your bots that need you) is labelled **Botwise**.
 
-**Mute inactive chats** in Botwise's Sidebar settings makes settled chat rows monochrome at half opacity, like Morphise's inactive workspaces. Working, starting, approval, error and unread chats stay bright. Hover or keyboard focus restores color and opacity, as does the currently focused chat. It is off by default, saved per device, and changes appearance only: no notifications are muted and no chats are hidden. The dimmed appearance reduces contrast; turn it off to keep the normal appearance.
+**Mute inactive chats** in Botwise's Sidebar settings makes settled chat rows monochrome at your chosen **Muted chat opacity**: 25–100% in 5% steps, default 75%. At 100%, they stay monochrome without fading. Working, starting, approval, error and unread chats stay bright. Hover or keyboard focus restores color and opacity, as does the currently focused chat. Muting is off by default and both choices are saved per device. Appearance only: no notifications are muted and no chats are hidden. Fading reduces contrast; turn muting off to keep the normal appearance.
 
 ## Code work and safety
 
