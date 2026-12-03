@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.5 - 2026-12-03
+
+- State indicators retain their theme colors and normal indicator opacity when an inactive chat is muted. Monochrome and configurable opacity now apply to row content, not the indicator or its ancestors, on web and native.
+- Existing hover/focus restoration, status animation, header alignment and fixed-height scrolling remain unchanged.
+
 ## 2.10.4 - 2026-12-03
 
 - Muted inactive chats default to 75% opacity instead of 50%, with a device-specific opacity setting from 25–100% in 5% steps. At 100%, rows remain monochrome without fading. Hover, keyboard focus and attention states still restore full opacity and color.

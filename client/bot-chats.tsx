@@ -66,6 +66,8 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   const focusedComposers = useComposers({ focused: true });
   const current = ownComposers.some((composer) => focusedComposers.includes(composer));
   const dim = muteInactive && inactiveChat(chat, attention === true) && !current && !focused && !rowHovered && !menuHovered;
+  const indicatorColors = c;
+  const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
   const showMenu = touch || rowHovered || menuHovered;
   const botTip = useTooltip(`Open ${chat.botName}'s page`, tipColors(c));
@@ -116,8 +118,6 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
       {...({ onContextMenu: (event: { preventDefault?(): void }) => { event.preventDefault?.(); onMenu(); } } as object)}
       style={(pressState) => ({
         flexDirection: "row",
-        opacity: dim ? mutedOpacity / 100 : 1,
-        ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}),
         alignItems: "flex-start",
         gap: 10,
         marginHorizontal: 8,
@@ -131,7 +131,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
       })}
     >
       {/* The leading column, as in a Paseo chat row: the bot's picture on the title line, the provider's mark under it. */}
-      <View style={{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }}>
+      <View style={[{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }, mutedStyle]}>
         <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
           <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} monochrome={dim && Platform.OS !== "web"} />
         </Pressable>
@@ -143,12 +143,12 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
-          <StatusIndicator state={indicator} colors={c} size={12} label={state.text} />
-          <Text style={{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }} numberOfLines={1}>
+          <StatusIndicator state={indicator} colors={indicatorColors} size={12} label={state.text} />
+          <Text testID="botwise-chat-title" style={[{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }, mutedStyle]} numberOfLines={1}>
             {title}
           </Text>
           {/* The age and the menu button share one slot; both stay mounted so hovering never moves anything. */}
-          <View style={{ flexShrink: 0, minWidth: 24, height: 18, alignItems: "flex-end", justifyContent: "center" }}>
+          <View style={[{ flexShrink: 0, minWidth: 24, height: 18, alignItems: "flex-end", justifyContent: "center" }, mutedStyle]}>
             <Text style={{ color: c.foregroundMuted, fontSize: 11, opacity: showMenu ? 0 : 0.75 }} numberOfLines={1}>
               {age}
             </Text>
@@ -169,11 +169,11 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
             </Pressable>
           </View>
         </View>
-        <Text style={{ color: c.foregroundMuted, fontSize: 12 }} numberOfLines={1}>
+        <Text style={[{ color: c.foregroundMuted, fontSize: 12 }, mutedStyle]} numberOfLines={1}>
           <Text style={{ color: state.tone === "muted" ? c.foregroundMuted : toneColor, fontWeight: state.tone === "muted" ? "400" : "500" }}>{state.text}</Text>
           {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : !mark && runtime && state.tone === "muted" ? <Text style={{ opacity: 0.7 }}>{` · ${runtime}`}</Text> : null}
         </Text>
-        {meta.length ? <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }}>{meta}</View> : null}
+        {meta.length ? <View style={[{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }, mutedStyle]}>{meta}</View> : null}
       </View>
     </Pressable>
   );
