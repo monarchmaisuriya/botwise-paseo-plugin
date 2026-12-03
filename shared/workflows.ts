@@ -23,7 +23,7 @@ export const proposalChangeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("create-bot"), input: botInputSchema }),
   z.object({ kind: z.literal("skill"), change: skillChangeSchema }),
   z.object({ kind: z.literal("automation"), id: z.string().min(1), action: z.enum(["pause", "resume", "run", "delete"]), expected: z.string() }),
-  z.object({ kind: z.literal("automation-save"), id: z.string().nullable(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: z.enum(["home", "new"]), runtime: automationSchema.shape.runtime, expected: z.string().nullable() }),
+  z.object({ kind: z.literal("automation-save"), id: z.string().nullable(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, runtime: automationSchema.shape.runtime, expected: z.string().nullable() }),
 ]);
 export const proposalSchema = z.object({ id: z.string(), botId: botIdSchema, agentId: z.string(), title: z.string(), change: proposalChangeSchema, before: z.string().nullable().default(null), state: z.enum(["pending", "applying", "applied", "rejected", "uncertain"]), createdAt: z.string(), result: z.string().nullable() });
 export type Proposal = z.infer<typeof proposalSchema>;

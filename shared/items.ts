@@ -97,7 +97,7 @@ export const scheduleSchema = z.object({
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 
-export const runSchema = z.object({ at: z.string(), status: z.enum(["running", "succeeded", "failed", "skipped"]), agentId: z.string().nullable(), note: z.string().nullable(), outcome: z.enum(["launched", "running", "waiting_permission", "succeeded", "failed", "canceled", "unknown"]).optional(), turnId: z.string().nullable().optional() });
+export const runSchema = z.object({ at: z.string(), status: z.enum(["running", "succeeded", "failed", "skipped"]), agentId: z.string().nullable(), note: z.string().nullable(), outcome: z.enum(["launched", "running", "waiting_permission", "succeeded", "failed", "canceled", "unknown"]).optional(), turnId: z.string().nullable().optional(), delivery: z.enum(["sending", "sent", "failed", "uncertain"]).optional() });
 export type AutomationRun = z.infer<typeof runSchema>;
 
 export const automationSchema = z.object({
@@ -105,8 +105,8 @@ export const automationSchema = z.object({
   name: z.string().min(1).max(120),
   prompt: z.string().min(1).max(MAX_ITEM_TEXT_CHARS),
   schedule: scheduleSchema,
-  // "home": the bot's Home Chat; "new": a new chat each run.
-  runIn: z.enum(["home", "new"]),
+  // Background runs start fresh and post their report to Home Chat.
+  runIn: z.enum(["home", "new", "background"]),
   active: z.boolean(),
   createdAt: z.string(),
   // Set before a run starts, so a reload never starts the same slot twice.

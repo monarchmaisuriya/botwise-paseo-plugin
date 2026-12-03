@@ -3,7 +3,7 @@ import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin
 import { archiveChatRpc, attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
 import { type Automation, isOpen } from "../shared/items";
 import type { ItemStore } from "./items";
-import { AttentionFeed, attentionFromConversations, recentChats } from "./attention";
+import { AttentionFeed, attentionFromConversations, recentChats, selectChats } from "./attention";
 import { collectConversations } from "./conversations";
 import { boundBotId } from "./hooks";
 import { respondToRequest } from "./permissions";
@@ -80,35 +80,42 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
     if (!paseo) return [];
     const stores = await getStores();
     const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
-    lastChats = recentChats(scan.byBot, bots);
+    lastChats = recentChats(scan.byBot, bots, MAX_SCANNED_AGENTS);
     const attention = attentionFromConversations(scan.byBot, bots, await itemNeeds(stores.items, bots));
     void chatsFeed.refresh();
     return attention;
   });
   const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => lastChats);
   let timer: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
+  const ageTimers = new Set<ReturnType<typeof setInterval>>();
   const stopPolling = () => {
     if (timer) clearInterval(timer);
     timer = null;
   };
   // The handler must not return a promise: the SDK closes a subscription when its handler's promise settles.
   server.handle(attentionSubscription, (_input, context) => {
+    if (disposed || context.signal.aborted) return;
     paseo = context.paseo;
     connect(context.paseo);
-    const stop = feed.subscribe((bots) => void context.push({ bots }));
+    const stop = feed.subscribe((bots) => { if (!disposed && !context.signal.aborted) void context.push({ bots }); });
     timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
     context.signal.addEventListener("abort", () => {
       void stop.then((unsubscribe) => unsubscribe());
       if (feed.size + chatsFeed.size <= 1) stopPolling();
     });
   });
-  server.handle(chatsSubscription, (_input, context) => {
+  server.handle(chatsSubscription, (input, context) => {
+    if (disposed || context.signal.aborted) return;
     paseo = context.paseo;
     connect(context.paseo);
     // A fresh scan, so a client that subscribes to chats alone never gets a stale or empty list.
-    const stop = feed.refresh().then(() => chatsFeed.subscribe((snapshot) => void context.push(snapshot)));
+    const stop = feed.refresh().then(() => disposed || context.signal.aborted ? () => {} : chatsFeed.subscribe((snapshot) => { if (!disposed && !context.signal.aborted) void context.push(selectChats(snapshot.chats, input)); }));
+    const ageTimer = input.activity === "all" ? null : setInterval(() => { if (!disposed && !context.signal.aborted) void context.push(selectChats(lastChats.chats, input)); }, ATTENTION_REFRESH_MS);
+    if (ageTimer) ageTimers.add(ageTimer);
     timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
     context.signal.addEventListener("abort", () => {
+      if (ageTimer) { clearInterval(ageTimer); ageTimers.delete(ageTimer); }
       void stop.then((unsubscribe) => unsubscribe());
       if (feed.size + chatsFeed.size <= 1) stopPolling();
     });
@@ -118,7 +125,7 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
       paseo = connection;
       return feed.size + chatsFeed.size > 0 ? feed.refresh() : Promise.resolve();
     },
-    dispose: stopPolling,
+    dispose: () => { disposed = true; stopPolling(); for (const interval of ageTimers) clearInterval(interval); ageTimers.clear(); },
   };
 }
 

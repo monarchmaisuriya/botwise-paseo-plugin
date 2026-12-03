@@ -339,7 +339,7 @@ export const itemStatusRpc = defineRpc({
 
 export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
-  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: z.enum(["home", "new"]), active: z.boolean(), runtime: automationSchema.shape.runtime.optional() }),
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional() }),
   output: z.object({ automation: automationViewSchema }),
 });
 
@@ -432,11 +432,11 @@ export const attentionSubscription = defineSubscription({
 });
 
 // The open bot chats for the sidebar's Bot chats section, kept apart from the attention feed: chats change on every
-// turn, and the screens that refetch on attention events should not refetch that often. Every chat that needs the
-// owner is included; the rest fill up to MAX_SIDEBAR_CHATS. `total` counts all open chats.
+// turn, and the screens that refetch on attention events should not refetch that often. Selection is per subscriber,
+// before the cap. `total` counts eligible open chats; the default keeps every chat that needs the owner.
 export const chatsSubscription = defineSubscription({
   name: "botwise.chats",
-  input: z.object({}),
+  input: z.object({ sort: z.enum(["attention", "recent"]).default("attention"), activity: z.enum(["all", "24h", "48h", "7d", "30d"]).default("all") }),
   event: z.object({ chats: z.array(botChatSchema), total: z.number().int().nonnegative() }),
 });
 
@@ -447,8 +447,9 @@ export type SidebarMode = z.infer<typeof sidebarModeSchema>;
 export const sidebarSettings = defineSettings({
   id: "sidebar",
   scope: "device",
-  version: 1,
-  schema: z.object({ show: sidebarModeSchema.default("needs-you") }),
+  version: 2,
+  schema: z.object({ show: sidebarModeSchema.default("needs-you"), chatCount: z.number().int().min(1).max(10).default(3), chatSort: z.enum(["attention", "recent"]).default("attention"), chatActivity: z.enum(["all", "24h", "48h", "7d", "30d"]).default("all") }),
+  migrate: (values) => values,
 });
 
 export const needs = (bot: BotAttention): number => bot.permission + bot.error + bot.items;

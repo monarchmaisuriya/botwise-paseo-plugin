@@ -4,10 +4,21 @@ import { chatMenuActions, chatState, chatTitle, chatTooltip, modelName, provider
 import { lastAssistantText, plainLine } from "./chat-preview";
 import { providerIcon } from "./provider-icons";
 import { liftOutOfRail, placeFor } from "./rail-lift";
+import { sidebarSettings } from "../shared/bots";
 
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
+  it("defaults old device settings to three chats without losing attention mode", () => {
+    expect(sidebarSettings.schema.parse({ show: "all" })).toEqual({ show: "all", chatCount: 3, chatSort: "attention", chatActivity: "all" });
+  });
+  it("rejects chat counts outside the supported range and invalid time windows", () => {
+    expect(sidebarSettings.schema.safeParse({ chatCount: 0 }).success).toBe(false);
+    expect(sidebarSettings.schema.safeParse({ chatCount: 11 }).success).toBe(false);
+    expect(sidebarSettings.schema.safeParse({ chatCount: 2.5 }).success).toBe(false);
+    expect(sidebarSettings.schema.safeParse({ chatActivity: "forever" }).success).toBe(false);
+    expect(sidebarSettings.schema.parse({ chatCount: 10 }).chatCount).toBe(10);
+  });
   it("shows a short age", () => {
     const now = Date.parse("2026-12-01T10:00:00Z");
     expect(["2026-12-01T09:59:40Z", "2026-12-01T09:55:00Z", "2026-12-01T07:00:00Z", "2026-11-28T10:00:00Z", "2026-11-10T10:00:00Z"].map((iso) => shortAge(iso, now))).toEqual(["now", "5m", "3h", "3d", "3w"]);

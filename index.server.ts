@@ -22,6 +22,7 @@ import { workflowTools } from "./server/workflow-tools";
 import { registerWorkflowRpcs } from "./server/workflow-rpc";
 import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
+import { deliverRunResult } from "./server/automation-runs";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -109,7 +110,7 @@ export default function contribute(server: PluginServerContext) {
   async function runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date, manual = false): Promise<void> {
     const { automations } = await getStores();
     const at = new Date().toISOString();
-    const childId = automation.runIn === "new" ? randomUUID() : null;
+    const childId = automation.runIn !== "home" ? randomUUID() : null;
     const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: manual ? "Run now" : null };
     if (manual) await automations.record(bot.id, automation.id, run);
     else if (!(await automations.claim(bot.id, automation.id, slot.toISOString(), run))) return;
@@ -125,7 +126,8 @@ export default function contribute(server: PluginServerContext) {
           cwd: bot.cwd,
           title: `${bot.name} · ${automation.name}`,
           prompt,
-          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id, automationRunAt: at } },
+          ...(automation.runIn === "background" ? { background: true } : {}),
+          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id, automationRunAt: at, ...(automation.runIn === "background" ? { deliver: "home" } : {}) } },
         });
         agentId = agent.id;
       }
@@ -227,19 +229,26 @@ export default function contribute(server: PluginServerContext) {
       const bots = await getStore();
       await new DelegationStore(bots).finish(paseo, agent, outcome, turnId);
       const runMetadata = agent.metadata[BOT_METADATA_KEY];
+      const deliversHome = runMetadata !== null && typeof runMetadata === "object" && !Array.isArray(runMetadata) && Reflect.get(runMetadata, "deliver") === "home";
       if (runMetadata && typeof runMetadata === "object" && !Array.isArray(runMetadata)) {
         const automationId = Reflect.get(runMetadata, "automation");
         const runAt = Reflect.get(runMetadata, "automationRunAt");
         if (typeof automationId === "string" && typeof runAt === "string") {
-          await (await getStores()).automations.completeTurn(bound.botId, automationId, runAt, agent.id, turnId, outcome.kind === "completed" ? "succeeded" : outcome.kind === "canceled" ? "canceled" : "failed", outcome.kind === "failed" ? outcome.error.message : null);
+          const automations = (await getStores()).automations;
+          const result = outcome.kind === "completed" ? "succeeded" : outcome.kind === "canceled" ? "canceled" : "failed";
+          const claimed = await automations.completeTurn(bound.botId, automationId, runAt, agent.id, turnId, result, outcome.kind === "failed" ? outcome.error.message : null, deliversHome);
+          if (claimed && deliversHome) {
+            const automation = (await automations.list(bound.botId)).find((row) => row.id === automationId);
+            await deliverRunResult({ paseo, bots, automations, ensureHomeChat: (bot) => ensureHomeChat(services, paseo, bot), notify: (bot, title, body) => notifyItem(server.notifications, bot, title, body, `run-delivery:${automationId}:${runAt}`, log), log }, { botId: bound.botId, automationId, automationName: automation?.name ?? agent.title ?? "Automation", runAt, agentId: agent.id, turnId, outcome: result });
+          }
         }
       }
       const bot = await bots.get(bound.botId).catch(() => null);
       if (!bot) return;
-      if (bound.source === "app" && outcome.kind !== "canceled") await bots.recordResult(bot.id, agent.id, outcome.kind === "failed");
+      if (!deliversHome && bound.source === "app" && outcome.kind !== "canceled") await bots.recordResult(bot.id, agent.id, outcome.kind === "failed");
       // A chat with the bot happened today (memory upkeep runs after such a day), and its first run is over.
       if (bound.source === "app" || bound.source === "env") await bots.mark(bot.id, { lastChatAt: new Date().toISOString(), ...(bot.firstRun && bound.source === "app" && outcome.kind === "completed" ? { firstRun: false } : {}) });
-      if (outcome.kind === "failed" && bot.notifications.couldNotFinish) await notifyIfBackground(server.notifications, agent, "error", log);
+      if (!deliversHome && outcome.kind === "failed" && bot.notifications.couldNotFinish) await notifyIfBackground(server.notifications, agent, "error", log);
     }),
     server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {
       refreshFor(agent, paseo);

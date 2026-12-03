@@ -8,6 +8,7 @@ import { delegationSchema, type Delegation } from "../shared/workflows";
 import { type BotStore, readJson } from "./store";
 import { appBot } from "./workflow-tools";
 import { runtimeConfig } from "./providers";
+import { lastTurnText } from "./automation-runs";
 
 type Paseo = PluginHandlerContext["paseo"];
 
@@ -75,11 +76,7 @@ export class DelegationStore {
     if (typeof owner !== "string" || typeof id !== "string") return;
     const task = (await this.list(owner)).find((row) => row.id === id);
     if (!task || task.agentId !== agent.id || task.targetBotId !== Reflect.get(metadata, "botId") || !["creating", "running"].includes(task.state)) return;
-    const page = await paseo.agents.ref(agent.id).timeline.refetch({ direction: "tail", limit: 1, wholeTurns: true });
-    if (page.error) throw new Error(page.error);
-    const messages = page.entries.filter((entry) => turnId !== null && entry.turnId === turnId && entry.item.type === "assistant_message");
-    const last = messages.at(-1)?.item;
-    const text = last?.type === "assistant_message" ? last.text : "";
+    const text = await lastTurnText(paseo, agent.id, turnId);
     const result = outcome.kind === "completed" && text.trim() ? text : `Delegated task ${outcome.kind}: ${outcome.error?.message ?? "No confirmed result was available."}`;
     const claimed = await this.change(owner, (rows) => {
       const row = rows.find((entry) => entry.id === id)!;

@@ -13,5 +13,5 @@ export function proposalPreview(change: Proposal["change"]): PreviewField[] {
     { label: "Working folder", value: change.input.cwd || "New private home folder" },
   ];
   if (change.kind === "automation") return [{ label: "Automation", value: change.id }, { label: "Action", value: change.action }];
-  return [{ label: "Name", value: change.name }, { label: "Task", value: change.prompt }, { label: "Schedule", value: JSON.stringify(change.schedule, null, 2) }, { label: "Runs in", value: change.runIn === "home" ? "Home Chat" : "New chat" }, { label: "Runtime & permissions", value: change.runtime ? JSON.stringify(change.runtime, null, 2) : "Use bot settings (Home Chat retains its existing configuration)" }];
+  return [{ label: "Name", value: change.name }, { label: "Task", value: change.prompt }, { label: "Schedule", value: JSON.stringify(change.schedule, null, 2) }, { label: "Runs in", value: change.runIn === "home" ? "Home Chat" : change.runIn === "background" ? "Background, report to Home Chat" : "New chat" }, { label: "Runtime & permissions", value: change.runtime ? JSON.stringify(change.runtime, null, 2) : "Use bot settings (Home Chat retains its existing configuration)" }];
 }

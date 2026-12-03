@@ -30,7 +30,7 @@ export function attentionFromConversations(byBot: ReadonlyMap<string, readonly C
 
 // The open bot chats (not archived, not closed) of turned-on bots, for the sidebar's Bot chats section: every chat that
 // needs the owner, newest first, then the newest others up to `limit` in all. `total` counts every open chat.
-export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS): { chats: BotChat[]; total: number } {
+export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS, options: { sort: "attention" | "recent"; activity: "all" | "24h" | "48h" | "7d" | "30d" } = { sort: "attention", activity: "all" }, now = Date.now()): { chats: BotChat[]; total: number } {
   const byId = new Map(bots.filter((bot) => bot.enabled).map((bot) => [bot.id, bot]));
   const chats: BotChat[] = [];
   for (const [botId, conversations] of byBot) {
@@ -55,10 +55,16 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
       });
     }
   }
-  chats.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const waiting = chats.filter((chat) => chat.needsYou);
-  const rest = chats.filter((chat) => !chat.needsYou);
-  return { chats: [...waiting, ...rest.slice(0, Math.max(0, limit - waiting.length))], total: chats.length };
+  return selectChats(chats, options, limit, now);
+}
+
+export function selectChats(chats: readonly BotChat[], options: { sort: "attention" | "recent"; activity: "all" | "24h" | "48h" | "7d" | "30d" }, limit = MAX_SIDEBAR_CHATS, now = Date.now()): { chats: BotChat[]; total: number } {
+  const hours = { all: null, "24h": 24, "48h": 48, "7d": 168, "30d": 720 }[options.activity];
+  const eligible = chats.filter((chat) => hours === null || Date.parse(chat.updatedAt) >= now - hours * 3_600_000).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  if (options.sort === "recent") return { chats: eligible.slice(0, limit), total: eligible.length };
+  const waiting = eligible.filter((chat) => chat.needsYou);
+  const rest = eligible.filter((chat) => !chat.needsYou);
+  return { chats: [...waiting, ...rest.slice(0, Math.max(0, limit - waiting.length))], total: eligible.length };
 }
 
 type Listener<T> = (value: T) => void;

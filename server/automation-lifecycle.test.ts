@@ -1,0 +1,47 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, expect, it, vi } from "vitest";
+import contribute from "../index.server";
+import { BotStore } from "./store";
+import { AutomationStore } from "./automations";
+import { automationActionRpc } from "../shared/bots";
+
+const data = vi.hoisted(() => ({ root: "" }));
+vi.mock("./paseo-home", () => ({ resolveDataRoot: async () => data.root }));
+let cleanup: (() => void) | undefined;
+afterEach(async () => { cleanup?.(); if (data.root) await rm(data.root, { recursive: true, force: true }); });
+
+it("wires background launch and concurrent completion into one Home report without an archived unread result", async () => {
+  data.root = await mkdtemp(join(tmpdir(), "botwise-lifecycle-"));
+  const bots = new BotStore(data.root), automations = new AutomationStore(bots);
+  const bot = await bots.save({ name: "Report", purpose: "Synthetic test", provider: "claude", model: "test", modeId: null, enabled: true });
+  const automation = await automations.create(bot.id, { name: "Digest", prompt: "Summarize", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "background", active: false });
+  const hooks = new Map<string, Function>(), rpcs = new Map<string, Function>();
+  let launched: Record<string, unknown> | undefined;
+  let completed!: () => void;
+  const finished = new Promise<void>((resolve) => { completed = resolve; });
+  const send = vi.fn(async () => {}), archive = vi.fn(async () => {});
+  const paseo = { agents: {
+    list: async () => ({ entries: [], pageInfo: { hasMore: false } }),
+    ref: () => ({ timeline: { refetch: async () => ({ entries: [{ turnId: "turn", item: { type: "assistant_message", text: "Final report" } }] }) }, send, archive }),
+    create: async (input: Record<string, unknown>) => {
+      if (!input.agentId) return { id: "home" };
+      launched = input;
+      const agent = { id: input.agentId, metadata: input.metadata, background: true, title: "Digest" };
+      await hooks.get("agent.turn.before")!({ agent, turnId: "turn" }, { paseo });
+      await Promise.all([hooks.get("agent.turn.after")!({ agent, turnId: "turn", outcome: { kind: "completed" } }, { paseo }), hooks.get("agent.turn.after")!({ agent, turnId: "turn", outcome: { kind: "completed" } }, { paseo })]);
+      completed();
+      return { id: input.agentId };
+    },
+  } };
+  const server = { handle: (contract: { name: string }, handler: Function) => { rpcs.set(contract.name, handler); return () => {}; }, addHook: (name: string, handler: Function) => { hooks.set(name, handler); return () => {}; }, notifications: { send: async () => {} } };
+  cleanup = contribute(server as never);
+  await rpcs.get(automationActionRpc.name)!({ botId: bot.id, id: automation.id, action: "run" }, { paseo });
+  await finished;
+  expect(launched).toMatchObject({ background: true, cwd: bot.cwd, config: { provider: "claude/test" }, metadata: { botwise: { botId: bot.id, deliver: "home" } } });
+  expect(send).toHaveBeenCalledOnce();
+  expect(archive).toHaveBeenCalledOnce();
+  expect((await automations.list(bot.id))[0].runs[0]).toMatchObject({ outcome: "succeeded", delivery: "sent" });
+  expect((await bots.get(bot.id)).unreadResult).toBeNull();
+});

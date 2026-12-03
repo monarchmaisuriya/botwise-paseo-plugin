@@ -23,6 +23,9 @@ export function useSidebarMode(): { mode: SidebarMode; setMode(mode: SidebarMode
 
 export function SidebarSettingsScreen({ theme }: PluginSurfaceProps) {
   const { mode, setMode, ready, saveError } = useSidebarMode();
+  const settings = useSettings(sidebarSettings);
+  const values = settings.status === "ready" ? settings.values : sidebarSettings.schema.parse({});
+  const save = (patch: Partial<typeof values>) => { if (settings.status === "ready") void settings.save({ ...settings.values, ...patch }, settings.revision); };
   return (
     <SettingsSection title="Sidebar">
       <SettingsCard>
@@ -35,6 +38,9 @@ export function SidebarSettingsScreen({ theme }: PluginSurfaceProps) {
           error={saveError}
           onValueChange={(value) => void setMode(value)}
         />
+        <SettingsSelect label="Chats before Show more" hint="More chats scroll inside the same height. Saved on this device." value={String(values.chatCount)} options={Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} disabled={settings.status !== "ready"} error={settings.saveError} onValueChange={(value) => save({ chatCount: Number(value) })} />
+        <SettingsSelect label="Chat sort order" value={values.chatSort} options={[{ value: "attention", label: "Needs attention first" }, { value: "recent", label: "Most recent first" }]} disabled={settings.status !== "ready"} onValueChange={(chatSort) => save({ chatSort })} />
+        <SettingsSelect label="Last active" hint="Older chats are hidden here, not archived. This also filters old approvals; find all chats in Botwise." value={values.chatActivity} options={[{ value: "all", label: "All time" }, { value: "24h", label: "Last 24 hours" }, { value: "48h", label: "Last 48 hours" }, { value: "7d", label: "Last 7 days" }, { value: "30d", label: "Last 30 days" }]} disabled={settings.status !== "ready"} onValueChange={(chatActivity) => save({ chatActivity })} />
       </SettingsCard>
       {!ready ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings…</Text> : null}
     </SettingsSection>

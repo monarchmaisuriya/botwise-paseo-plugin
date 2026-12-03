@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.9.0 - 2026-12-03
+
+- Device-specific sidebar chat count (1–10, default 3), recency or attention-first sorting, and last-active windows of 24 hours, 48 hours, 7 days, 30 days or all time. Filtering and sorting happen before the sidebar limit, independently for each connected device.
+- Show more keeps the collapsed list's height and scrolls vertically instead of expanding into the workspace list. The list height adapts to the window. Empty time windows link to all chats.
+- Background automations start fresh hidden agents with independent runtime settings and post their final report once to Home Chat. Delivery is claimed atomically, interrupted/ambiguous sends remain uncertain, and failed delivery keeps the agent for inspection. Accepted delivery archives the run agent without confusing archive errors with send failures.
+- New Home Chats are hidden from workspace lists and remain accessible through Botwise. Existing Home Chats, saved automation modes and schedules stay unchanged. Wait for active runs and deliveries to finish before updating. Downgrade requires reviewing background-mode values in both automations and stored automation proposals.
+
 ## 2.8.3 - 2026-12-03
 
 - Consistent Morphise-style dot-and-ring status indicators across bot chats, avatar badges, conversation labels, work items, automation results, delegated tasks and reviewed changes.

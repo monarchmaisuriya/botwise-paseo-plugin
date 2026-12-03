@@ -1,10 +1,10 @@
-import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
-import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc } from "../shared/bots";
+import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
+import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
 import { BotAvatar } from "./avatar";
-import { CHATS_SHOWN, chatState, chatTitle, chatTooltip, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, chatTooltip, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
 import { createChatMenu } from "./chat-menu";
 import { useChatPreview } from "./chat-preview";
 import { providerIcon } from "./provider-icons";
@@ -182,9 +182,15 @@ function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors;
 }
 
 export function BotChatsSection({ theme, layout, openScreen, openPopover }: PluginSidebarItemProps) {
+  const settings = useSettings(sidebarSettings);
+  const preferences = settings.status === "ready" ? settings.values : sidebarSettings.schema.parse({});
+  const count = preferences.chatCount;
+  const { height: windowHeight } = useWindowDimensions();
+  const [rowHeights, setRowHeights] = useState<Record<string, number>>({});
+  const scroll = useRef<ScrollView>(null);
   const [chats, setChats] = useState<BotChat[]>([]);
   const [total, setTotal] = useState(0);
-  useSubscription(chatsSubscription, {}, (event) => {
+  useSubscription(chatsSubscription, { sort: preferences.chatSort, activity: preferences.chatActivity }, (event) => {
     setChats(event.chats);
     setTotal(event.total);
   });
@@ -207,7 +213,10 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const c = theme.colors;
   const avatarStyles = useStyles(theme, layout.compact);
   const touch = layout.compact;
-  const shown = expanded ? chats : chats.slice(0, CHATS_SHOWN);
+  const shown = expanded ? chats : chats.slice(0, count);
+  const collapsedRows = chats.slice(0, count);
+  const collapsedHeight = collapsedRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? collapsedRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, collapsedRows.length - 1) * 2 : null;
+  useEffect(() => { setExpanded(false); expandedOnThisDevice = false; scroll.current?.scrollTo({ y: 0, animated: false }); }, [count, preferences.chatSort, preferences.chatActivity]);
   const waiting = chats.filter((chat) => chat.needsYou).length;
   const working = chats.filter((chat) => chat.status === "running" || chat.status === "initializing").length;
   const toggleFold = () => {
@@ -215,6 +224,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
     setFolded(!folded);
   };
   const toggleMore = (next: boolean) => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
     expandedOnThisDevice = next;
     setExpanded(next);
   };
@@ -227,7 +237,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   return (
     <View ref={anchor} collapsable={false} {...(Platform.OS === "web" ? { dataSet: { botwiseAnchor: "" }, style: { display: "contents" } as never } : {})}>
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
-        {chats.length === 0 ? null : (
+        {chats.length === 0 && preferences.chatActivity === "all" ? null : (
           <View style={{ paddingBottom: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 2, minHeight: touch ? 40 : 30, paddingHorizontal: 8, marginTop: 4 }}>
               <Pressable
@@ -268,8 +278,10 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
               <IconButton icon="ArrowUpRight" label="Open Botwise" onPress={openBots} c={c} touch={touch} />
             </View>
             {folded ? null : (
-              <View style={{ gap: 2 }}>
+              <ScrollView ref={scroll} testID="botwise-chat-scroll" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.4, ...(expanded && collapsedHeight !== null ? { height: collapsedHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
+                {shown.length === 0 ? <Text style={{ color: c.foregroundMuted, fontSize: 12, padding: 16 }}>No chats active in this time window.</Text> : null}
                 {shown.map((chat) => (
+                  <View key={chat.agentId} onLayout={(event) => { const height = event.nativeEvent.layout.height; setRowHeights((previous) => { if (previous[chat.agentId] === height) return previous; const current = Object.fromEntries(chats.filter((row) => previous[row.agentId] !== undefined).map((row) => [row.agentId, previous[row.agentId]])); return { ...current, [chat.agentId]: height }; }); }}>
                   <ChatRow
                     key={chat.agentId}
                     chat={chat}
@@ -281,12 +293,13 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                     onOpenBot={() => openScreen({ screenId: "bot", params: { botId: chat.botId } })}
                     onMenu={() => openPopover(createChatMenu(chat, () => openChat(chat)))}
                   />
+                  </View>
                 ))}
-              </View>
+              </ScrollView>
             )}
             {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show ${chats.length - shown.length} more`} spoken={`Show ${chats.length - shown.length} more chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
-            {!folded && expanded && chats.length > CHATS_SHOWN ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer chats" tooltip={`Show only the first ${CHATS_SHOWN}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
-            {!folded && total > chats.length && (expanded || chats.length <= CHATS_SHOWN) ? <TextButton icon="ArrowUpRight" label={`All ${total} chats in Botwise`} spoken={`Open Botwise to see all ${total} chats`} tooltip="The sidebar lists up to 30; Botwise has them all" onPress={openBots} c={c} touch={touch} /> : null}
+            {!folded && expanded && chats.length > count ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer chats" tooltip={`Show only the first ${count}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
+            {!folded && (total > chats.length || preferences.chatActivity !== "all") ? <TextButton icon="ArrowUpRight" label="All chats in Botwise" spoken="Open Botwise to see all chats" tooltip="Open Botwise, including chats hidden by this time window" onPress={openBots} c={c} touch={touch} /> : null}
           </View>
         )}
       </View>

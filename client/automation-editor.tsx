@@ -32,13 +32,13 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const selectedProvider = providers.data?.providers.find((row) => row.id === runtime?.provider);
   const selectedModel = selectedProvider?.models.find((row) => row.id === runtime?.model);
   const listControls = useRpc(providerControlsRpc);
-  const controls = useQuery({ queryKey: ["bots", "automation-controls", runtime?.provider, runtime?.model, runtime?.modeId, runtime?.thinkingOptionId], queryFn: () => listControls({ provider: runtime!.provider, model: runtime!.model, modeId: runtime!.modeId, thinkingOptionId: runtime!.thinkingOptionId, cwd: "." }), enabled: runIn === "new" && runtime !== null });
+  const controls = useQuery({ queryKey: ["bots", "automation-controls", runtime?.provider, runtime?.model, runtime?.modeId, runtime?.thinkingOptionId], queryFn: () => listControls({ provider: runtime!.provider, model: runtime!.model, modeId: runtime!.modeId, thinkingOptionId: runtime!.thinkingOptionId, cwd: "." }), enabled: runIn !== "home" && runtime !== null });
   const [confirmDelete, setConfirmDelete] = useState(false);
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...schedule, timezone }, runIn, runtime: runIn === "new" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...schedule, timezone }, runIn, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
   const timeOk = /^\d{2}:\d{2}$/.test(schedule.time) && Number(schedule.time.slice(0, 2)) < 24 && Number(schedule.time.slice(3)) < 60;
   const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : schedule.kind === "cron" ? (!schedule.cron.trim() ? "Add a cron schedule." : null) : !timeOk ? "Use a time like 09:00." : null;
@@ -81,8 +81,10 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
         <View accessibilityRole="radiogroup" style={styles.row}>
           <Chip label="Home Chat" on={runIn === "home"} styles={styles} onPress={() => setRunIn("home")} />
           <Chip label="A new chat each time" on={runIn === "new"} styles={styles} onPress={() => setRunIn("new")} />
+          <Chip label="In the background" on={runIn === "background"} styles={styles} onPress={() => setRunIn("background")} />
         </View>
       </Field>
+      {runIn === "background" ? <Text style={styles.small}>A fresh agent each run, hidden from the workspace list. Its final report is posted to Home Chat and starts a reply there. Run permissions are available from the bot's Chats tab.</Text> : null}
       {runIn === "home" ? <Text style={styles.small}>Uses the Home Chat's existing model and permissions. Delivery is tracked, not task completion.</Text> : <View style={{ gap: 8 }}>
         <SettingsSelect label="Run model" value={runtime?.provider ?? ""} options={[{ value: "", label: "Use bot settings" }, ...(providers.data?.providers.filter((row) => row.supported).map((row) => ({ value: row.id, label: row.label })) ?? [])]} onValueChange={(value) => { const provider = providers.data?.providers.find((row) => row.id === value); setRuntime(provider?.defaultModel ? { provider: value, model: provider.defaultModel, modeId: null, thinkingOptionId: null, providerOptions: {} } : null); }} />
         {runtime && selectedProvider ? <>

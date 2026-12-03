@@ -245,7 +245,7 @@ export function automationTools({ automations, bots }: Stores) {
         name: z.string().max(120),
         prompt: z.string().max(MAX_ITEM_TEXT_CHARS).describe("What you will be told at each run"),
         cron: z.string().max(100),
-        run_in: z.enum(["home", "new"]).optional(),
+        run_in: z.enum(["home", "new", "background"]).optional().describe("home uses Home Chat; new starts a visible chat; background starts fresh, hidden from workspace lists, and posts its report to Home Chat"),
       }),
       execute: (input, context) =>
         safe(async ({ agent }) => {
@@ -263,7 +263,7 @@ export function automationTools({ automations, bots }: Stores) {
       execute: (_input, context) =>
         safe(async ({ agent }) => {
           const list = await automations.list(bound(agent).botId);
-          return list.length ? list.map((a) => `${a.id} ${a.name}: ${describeSchedule(a.schedule)}${a.schedule.timezone ? ` (${a.schedule.timezone})` : ""}, ${a.active ? "on" : "paused"}, ${a.runIn === "home" ? "Home Chat" : "new chat"}`).join("\n") : "No automations.";
+          return list.length ? list.map((a) => `${a.id} ${a.name}: ${describeSchedule(a.schedule)}${a.schedule.timezone ? ` (${a.schedule.timezone})` : ""}, ${a.active ? "on" : "paused"}, ${a.runIn === "home" ? "Home Chat" : a.runIn === "background" ? "background, report to Home Chat" : "new chat"}`).join("\n") : "No automations.";
         })(context),
     }),
   ];

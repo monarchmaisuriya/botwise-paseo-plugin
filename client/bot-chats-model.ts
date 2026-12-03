@@ -1,7 +1,5 @@
 import type { BotChat } from "../shared/bots";
 
-export const CHATS_SHOWN = 5;
-
 // The chat's own name. Botwise titles chats "<bot> · Home Chat" or "<bot> · #eng"; the bot is already on the row, so
 // that prefix is dropped.
 export function chatTitle(chat: BotChat): string {
@@ -87,4 +85,3 @@ export function chatMenuActions(chat: BotChat, deps: { openChat(): void; openScr
     { id: "archive", icon: "Archive", label: "Archive chat", hint: "Remove this chat from the list; it stays in History", danger: true, run: deps.archive },
   ];
 }
-

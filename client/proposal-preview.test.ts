@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
 import { proposalPreview } from "./proposal-preview";
 
+it("describes fresh background runs and their Home Chat report destination", () => {
+  expect(proposalPreview({ kind: "automation-save", id: null, name: "Report", prompt: "Summarize", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "background", runtime: null, expected: null })).toContainEqual({ label: "Runs in", value: "Background, report to Home Chat" });
+});
+
 it("keeps full instructions and Skill text in readable previews", () => {
   expect(proposalPreview({ kind: "profile", expected: "revision", soulRevision: "soul", change: { name: "Scout", soul: "Never publish without approval.\nReview every change." } })).toEqual([{ label: "Name", value: "Scout" }, { label: "Instructions", value: "Never publish without approval.\nReview every change." }]);
   expect(proposalPreview({ kind: "skill", change: { action: "save", id: "review", revision: "hash", text: "Complete workflow text" } })).toContainEqual({ label: "Workflow", value: "Complete workflow text" });

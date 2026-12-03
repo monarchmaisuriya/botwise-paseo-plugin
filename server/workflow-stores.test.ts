@@ -22,6 +22,38 @@ beforeEach(async () => {
 });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
+it("claims background result delivery only once across concurrent completion hooks", async () => {
+  const automations = new AutomationStore(bots);
+  const automation = await automations.create(botId, { name: "Digest", prompt: "Summarize", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "background", active: false });
+  await automations.record(botId, automation.id, { at: "run", status: "running", agentId: "child", note: null, outcome: "running", turnId: "turn" });
+  const claimed = await Promise.all([automations.completeTurn(botId, automation.id, "run", "child", "turn", "succeeded", null, true), automations.completeTurn(botId, automation.id, "run", "child", "turn", "succeeded", null, true)]);
+  expect(claimed).toEqual([true, false]);
+  expect((await automations.list(botId))[0].runs[0]).toMatchObject({ outcome: "succeeded", delivery: "sending" });
+  await automations.recover(botId);
+  expect((await automations.list(botId))[0].runs[0].delivery).toBe("uncertain");
+});
+
+it("does not deliver mismatched turns and retains background runtime settings", async () => {
+  const automations = new AutomationStore(bots);
+  const runtime = { provider: "claude", model: "test", modeId: null, thinkingOptionId: "deep", providerOptions: {} };
+  const automation = await automations.create(botId, { name: "Digest", prompt: "Summarize", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "background", runtime, active: false });
+  expect((await automations.list(botId))[0].runtime).toEqual(runtime);
+  await automations.record(botId, automation.id, { at: "run", status: "running", agentId: "child", note: null, outcome: "waiting_permission", turnId: null });
+  await automations.beginTurn(botId, automation.id, "run", "child", "first");
+  expect(await automations.completeTurn(botId, automation.id, "run", "wrong-agent", "first", "succeeded", null, true)).toBe(false);
+  expect(await automations.completeTurn(botId, automation.id, "run", "child", "later", "succeeded", null, true)).toBe(false);
+  expect(await automations.completeTurn(botId, automation.id, "run", "child", "first", "succeeded", null, true)).toBe(true);
+});
+
+it("claims the first completion even when turn registration arrives later", async () => {
+  const automations = new AutomationStore(bots);
+  const automation = await automations.create(botId, { name: "Digest", prompt: "Summarize", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "background", active: false });
+  await automations.record(botId, automation.id, { at: "run", status: "running", agentId: "child", note: null, outcome: "running", turnId: null });
+  expect(await automations.completeTurn(botId, automation.id, "run", "child", "first", "succeeded", null, true)).toBe(true);
+  await automations.beginTurn(botId, automation.id, "run", "child", "first");
+  expect((await automations.list(botId))[0].runs[0]).toMatchObject({ turnId: "first", delivery: "sending", outcome: "succeeded" });
+});
+
 it("applies a reviewed change once and never replays an interrupted application", async () => {
   const proposals = new ProposalStore(bots);
   const proposal = await proposals.create(botId, "chat", "New Skill", { kind: "skill", change: { action: "save", id: "review", text: "Review", revision: "" } });

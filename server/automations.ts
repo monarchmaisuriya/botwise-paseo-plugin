@@ -12,6 +12,7 @@ export class AutomationStore {
   recover(botId: string): Promise<void> {
     return this.change(botId, (automations) => {
       for (const automation of automations) for (const run of automation.runs) {
+        if (run.delivery === "sending") { run.delivery = "uncertain"; run.note = "Result delivery was interrupted. Inspect Home Chat before sending again; the run has not been replayed."; }
         if (["running", "waiting_permission"].includes(run.outcome ?? "")) {
           run.outcome = "unknown";
           run.status = "skipped";
@@ -85,17 +86,21 @@ export class AutomationStore {
   beginTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null): Promise<void> {
     return this.change(botId, (rows) => {
       const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
-      if (run && run.agentId === agentId && run.outcome === "running" && run.turnId === null && turnId) run.turnId = turnId;
+      if (run && run.agentId === agentId && ["running", "waiting_permission"].includes(run.outcome ?? "") && run.turnId === null && turnId) run.turnId = turnId;
     });
   }
 
-  completeTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null, outcome: "succeeded" | "failed" | "canceled", note: string | null): Promise<void> {
+  completeTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null, outcome: "succeeded" | "failed" | "canceled", note: string | null, deliver = false): Promise<boolean> {
     return this.change(botId, (rows) => {
       const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
-      if (!run || run.agentId !== agentId || !turnId || run.turnId !== turnId || !["running", "waiting_permission"].includes(run.outcome ?? "")) return;
+      if (!run || run.agentId !== agentId || !turnId || (run.turnId != null && run.turnId !== turnId) || !["running", "waiting_permission"].includes(run.outcome ?? "")) return false;
+      // Turn hooks do not wait: the first completion can reach storage before turn-before.
+      run.turnId = turnId;
       run.status = outcome === "succeeded" ? "succeeded" : "failed";
       run.outcome = outcome;
       run.note = note;
+      if (deliver) run.delivery = "sending";
+      return true;
     });
   }
 

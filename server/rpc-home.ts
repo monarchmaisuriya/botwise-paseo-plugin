@@ -83,6 +83,7 @@ async function openHomeChat(services: Services, paseo: PaseoApi, botId: string, 
     config: chatConfig(bot),
     cwd: bot.cwd,
     title: `${bot.name} · Home Chat`,
+    background: true,
     metadata: { [BOT_METADATA_KEY]: { botId: bot.id, home: true } },
     ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
   });

@@ -87,6 +87,19 @@ describe("sidebarState", () => {
 });
 
 describe("recentChats", () => {
+  it.each(["24h", "48h", "7d", "30d"] as const)("includes the exact cutoff for %s and excludes older or invalid dates", (activity) => {
+    const now = Date.parse("2026-12-03T12:00:00Z");
+    const hours = { "24h": 24, "48h": 48, "7d": 168, "30d": 720 }[activity];
+    const cutoff = now - hours * 3_600_000;
+    const byBot = new Map([["test-aaaaaa", [conversation("boundary", null, new Date(cutoff).toISOString()), conversation("old", "permission", new Date(cutoff - 1).toISOString()), conversation("invalid", null, "bad-date"), conversation("future", null, "2026-12-04T12:00:00Z")]]]);
+    expect(recentChats(byBot, [{ id: "test-aaaaaa", name: "Test", enabled: true }], 30, { sort: "recent", activity }, now).chats.map((chat) => chat.agentId)).toEqual(["future", "boundary"]);
+  });
+  it("filters the activity window and sorts by recency before applying the cap", () => {
+    const byBot = new Map([["scout-aaaaaa", [conversation("old-approval", "permission", "2026-11-01T00:00:00Z"), conversation("boundary", null, "2026-12-02T12:00:00Z"), conversation("latest", null, "2026-12-03T11:00:00Z")]]]);
+    const result = recentChats(byBot, [{ id: "scout-aaaaaa", name: "Scout", enabled: true }], 1, { sort: "recent", activity: "24h" }, Date.parse("2026-12-03T12:00:00Z"));
+    expect(result.chats.map((chat) => chat.agentId)).toEqual(["latest"]);
+    expect(result.total).toBe(2);
+  });
   it("lists open chats of turned-on bots, newest first, capped, with the bot's name and picture", () => {
     const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true, avatar };
     const off = { id: "off-bbbbbb", name: "Off", enabled: false };

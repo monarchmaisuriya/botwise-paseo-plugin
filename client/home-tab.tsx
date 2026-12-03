@@ -134,7 +134,7 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
           {last ? ` · last ${last.outcome?.replace(/_/g, " ") ?? "launch recorded (legacy)"} ${relativeTime(last.at)}` : ""}
         </Text>
       </Tip>
-        {last?.status === "failed" && last.note ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
+        {last?.note && (last.status === "failed" || last.delivery === "failed" || last.delivery === "uncertain") ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
         {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
         {compact ? <View style={{ marginTop: 4 }}>{actions}</View> : null}
       </View>

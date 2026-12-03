@@ -33,13 +33,17 @@ Automation `status` retains its older four-value vocabulary. Optional `outcome` 
 
 ## Bots section (open bot chats)
 
-`client/bot-chats.tsx` is a second sidebar header item, fed by the same `botwise.attention` subscription as the Bots item (its event now carries `chats`, the 30 newest open bot chats, from the scan the feed already makes). Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
+`client/bot-chats.tsx` is a second sidebar header item, fed by `botwise.chats` using the attention feed's shared scan. Device settings select collapsed count (default 3), attention/recency ordering and activity window. Selection happens before the sidebar cap, independently for each subscriber. Show more scrolls inside the collapsed list's measured height, capped to 40% of the window. Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
 
 Rows read each chat's workspace (branch, name, line counts) from the app's own state with `useWorkspace`, and the bot's latest message from the chat's timeline (`client/chat-preview.ts`), refetched when the chat's `updatedAt` changes. Hover tooltips come from `client/tooltip.ts` (web only, none on touch screens).
 
 On web, `client/rail-lift.ts` moves the section's element into the column that holds the workspace list: Paseo's list column (after `sidebar-nav-scroll`), a plugin sidebar view (`plugin-sidebar-view`, such as Morphise's), or Morphise's app rail content column (`data-morphise-rail="content"`). It prepends once when the destination changes, without competing with sections added later. Replacing the sidebar view keeps the chats attached; unmount restores React's original parent. Native keeps the item where Paseo places it. Botwise works without Morphise. Morphise 0.90.6 fixes tile and split navigation around the empty Botwise anchor; older Morphise versions can still fall back to stacked navigation.
 
 ## Develop
+
+Background automation runs use fresh hidden agents and deliver their tracked turn's report to Home Chat. Completion claims delivery inside the serialized automation store; ambiguous sends and interrupted delivery remain uncertain and are never replayed automatically. Accepted sends archive the run agent; archive errors retain sent status. Newly created Home Chats are hidden but accessible through Botwise, while existing ones are reused. Tool injection must be enabled in Paseo for Botwise tools to reach agents.
+
+Before reloading/updating the plugin, wait for tracked runs and deliveries to finish: startup recovery intentionally marks active tracking unknown. Before downgrading below 2.9.0, back up bot data and convert every background run mode in both automations.json and automation-save proposals in proposals.json (including applied/rejected history) to a supported mode. Review those conversions before installing old code; changing automations alone is insufficient.
 
 ```bash
 npm install
