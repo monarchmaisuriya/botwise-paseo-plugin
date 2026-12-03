@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.10 - 2026-12-03
+
+- Bot chats always show five measured rows before scrolling. Remove the Chat viewport rows setting; the stored value is kept for older clients but no longer read. Sort and activity filters are unchanged. Increase the responsive cap from 40% to 50% of window height so five rows fit where space allows. All available chats remain scrollable immediately.
+
 ## 2.10.9 - 2026-12-03
 
 - Remove Show more and Show less from bot chats. All available eligible chats now scroll immediately inside the bounded list.

@@ -35,7 +35,7 @@ Automation `status` retains its older four-value vocabulary. Optional `outcome` 
 
 ## Bots section (open bot chats)
 
-`client/bot-chats.tsx` is a second sidebar header item, fed by `botwise.chats` using the attention feed's shared scan. Device settings select viewport rows (default 3), attention/recency ordering and activity window. Selection happens before the sidebar cap, independently for each subscriber. All returned chats scroll immediately inside a viewport measured from the chosen number of rows, capped to 40% of the window. Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
+`client/bot-chats.tsx` is a second sidebar header item, fed by `botwise.chats` using the attention feed's shared scan. Device settings select attention/recency ordering and activity window. Selection happens before the sidebar cap, independently for each subscriber. All returned chats scroll immediately inside a viewport measured from five rows, capped to 50% of the window. Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
 
 Rows read each chat's workspace (branch, name, line counts) from the app's own state with `useWorkspace`, and the bot's latest message from the chat's timeline (`client/chat-preview.ts`), refetched when the chat's `updatedAt` changes. Hover tooltips come from `client/tooltip.ts` (web only, none on touch screens).
 

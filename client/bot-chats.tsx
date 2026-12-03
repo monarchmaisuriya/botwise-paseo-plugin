@@ -23,6 +23,7 @@ import { monochromeColor, monochromeSvg } from "./monochrome";
 
 // Survive the item remounting when the sidebar reorders; reset with the app.
 let foldedOnThisDevice = false;
+const VIEWPORT_ROWS = 5;
 
 type Colors = PluginSidebarItemProps["theme"]["colors"];
 
@@ -183,7 +184,6 @@ function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors;
 export function BotChatsSection({ theme, layout, openScreen, openPopover }: PluginSidebarItemProps) {
   const settings = useSettings(sidebarSettings);
   const preferences = settings.status === "ready" ? settings.values : sidebarSettings.schema.parse({});
-  const count = preferences.chatCount;
   const { height: windowHeight } = useWindowDimensions();
   const [rowHeights, setRowHeights] = useState<Record<string, number>>({});
   const scroll = useRef<ScrollView>(null);
@@ -211,9 +211,9 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const c = theme.colors;
   const avatarStyles = useStyles(theme, layout.compact);
   const touch = layout.compact;
-  const viewportRows = chats.slice(0, count);
+  const viewportRows = chats.slice(0, VIEWPORT_ROWS);
   const viewportHeight = viewportRows.length && viewportRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? viewportRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, viewportRows.length - 1) * 2 : null;
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [count, preferences.chatSort, preferences.chatActivity]);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [preferences.chatSort, preferences.chatActivity]);
   const waiting = chats.filter((chat) => chat.needsYou).length;
   const working = chats.filter((chat) => chat.status === "running" || chat.status === "initializing").length;
   const toggleFold = () => {
@@ -268,7 +268,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
               <IconButton icon="ArrowUpRight" label="Open Botwise" onPress={openBots} c={c} touch={touch} />
             </View>
             {folded ? null : (
-              <ScrollView ref={scroll} testID="botwise-chat-scroll" accessibilityLabel="Bot chats" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.4, ...(viewportHeight !== null ? { height: viewportHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
+              <ScrollView ref={scroll} testID="botwise-chat-scroll" accessibilityLabel="Bot chats" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.5, ...(viewportHeight !== null ? { height: viewportHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
                 {chats.length === 0 ? <Text style={{ color: c.foregroundMuted, fontSize: 12, padding: 16 }}>No chats active in this time window.</Text> : null}
                 {chats.map((chat) => (
                   <View key={chat.agentId} onLayout={(event) => { const height = event.nativeEvent.layout.height; setRowHeights((previous) => { if (previous[chat.agentId] === height) return previous; const current = Object.fromEntries(chats.filter((row) => previous[row.agentId] !== undefined).map((row) => [row.agentId, previous[row.agentId]])); return { ...current, [chat.agentId]: height }; }); }}>
