@@ -7,6 +7,7 @@ import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, ty
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
 import { memoryContextRpc } from "../shared/bots";
+import { deleteBotAndReturnHome } from "./delete-bot-flow";
 import { Button, Chip, Disclosure, errorText, relativeTime, type Styles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
@@ -171,12 +172,14 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const remove = useMutation({
-    mutationFn: () => removeBot({ botId: bot.id }),
-    onSuccess: async ({ trashedTo }) => {
-      toast.show(`${bot.name} deleted. Its folder was moved to ${trashedTo}`, { variant: "success" });
-      await queryClient.invalidateQueries({ queryKey: ["bots"] });
-      openScreen({ screenId: "bots" });
-    },
+    mutationFn: () => deleteBotAndReturnHome({
+      remove: async () => {
+        const { trashedTo } = await removeBot({ botId: bot.id });
+        toast.show(`${bot.name} deleted. Its folder was moved to ${trashedTo}`, { variant: "success" });
+      },
+      openHome: () => openScreen({ screenId: "bots" }),
+      refresh: () => queryClient.invalidateQueries({ queryKey: ["bots"] }),
+    }),
   });
   const look = (patch: Partial<LookAround>) => save.mutate({ lookAround: { ...bot.lookAround, ...patch } });
   const tidy = (patch: Partial<TidyUp>) => save.mutate({ tidyUp: { ...bot.tidyUp, ...patch } });

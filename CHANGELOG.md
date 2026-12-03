@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.2 - 2026-12-03
+
+- Successful bot deletion returns to the Botwise home page before waiting for cached queries to refresh. A failed deletion stays on the bot page and shows the error.
+
 ## 2.8.1 - 2026-12-02
 
 - Cleaner bot settings: compact model summary, host selectors instead of model-chip walls, and labelled expandable sections with current-state summaries. Advanced settings stay available without dominating the page.
