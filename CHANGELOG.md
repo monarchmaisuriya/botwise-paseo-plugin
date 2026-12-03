@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.3 - 2026-12-03
+
+- Remove the redundant “All chats in Botwise” footer. The header shortcut still opens Botwise.
+- Show “Show more · N” only when additional eligible chats are available. Show less and fixed-height scrolling are unchanged.
+
 ## 2.10.2 - 2026-12-03
 
 - Align the Bots header's New bot and Open Botwise shortcuts with Morphise's Quick Chats header: matching button dimensions and header heights for desktop and compact layouts, with non-shrinking action slots. No per-icon offsets or changes to chat actions.

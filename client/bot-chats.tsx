@@ -310,9 +310,8 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 ))}
               </ScrollView>
             )}
-            {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show ${chats.length - shown.length} more`} spoken={`Show ${chats.length - shown.length} more chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
+            {!folded && shown.length < chats.length ? <TextButton icon="ChevronDown" label={`Show more · ${chats.length - shown.length}`} spoken={`Show ${chats.length - shown.length} more chats`} tooltip={`Show ${chats.length - shown.length} more chats`} onPress={() => toggleMore(true)} c={c} touch={touch} /> : null}
             {!folded && expanded && chats.length > count ? <TextButton icon="ChevronUp" label="Show less" spoken="Show fewer chats" tooltip={`Show only the first ${count}`} onPress={() => toggleMore(false)} c={c} touch={touch} /> : null}
-            {!folded && (total > chats.length || preferences.chatActivity !== "all") ? <TextButton icon="ArrowUpRight" label="All chats in Botwise" spoken="Open Botwise to see all chats" tooltip="Open Botwise, including chats hidden by this time window" onPress={openBots} c={c} touch={touch} /> : null}
           </View>
         )}
       </View>
