@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.10.1 - 2026-12-03
+
+- Optional device-specific **Mute inactive chats** under Sidebar settings. Settled chat rows become monochrome at half opacity, matching Morphise's inactive workspace treatment on web.
+- Working, starting, approval, error and unread chats remain prominent. Hover, keyboard focus or the focused chat's composer restores full opacity and color. This changes appearance only, not notifications, sorting, filtering or chat actions.
+- Off by default. Existing settings retain their saved count, sort and activity choices. Native avatar and provider marks use neutralized colors without browser filters. The optional dimmed appearance reduces contrast; switch it off for the normal appearance.
+
 ## 2.10.0 - 2026-12-03
 
 - Deleting a bot archives its bound chats before moving its saved files to trash, with a second cleanup pass afterward. Running chats are interrupted; their history is kept.

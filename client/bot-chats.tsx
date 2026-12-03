@@ -1,10 +1,10 @@
-import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings, useAgent, useComposers } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
 import { BotAvatar } from "./avatar";
-import { chatState, chatTitle, chatTooltip, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, chatTooltip, inactiveChat, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
 import { createChatMenu } from "./chat-menu";
 import { useChatPreview } from "./chat-preview";
 import { providerIcon } from "./provider-icons";
@@ -14,6 +14,7 @@ import { type TooltipColors, useTooltip } from "./tooltip";
 import { useStyles } from "./ui";
 import { StatusIndicator } from "./status-indicator";
 import { conversationState, statusColor } from "./status-model";
+import { monochromeColor, monochromeSvg } from "./monochrome";
 
 // "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
 // count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
@@ -54,11 +55,18 @@ function TextButton({ icon, label, spoken, tooltip, onPress, c, touch }: { icon:
   );
 }
 
-function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
+function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; muteInactive: boolean; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
   // The row and its "…" button track hover apart: on web, entering the button can end the row's hover, and the button
   // must stay while the pointer is on it.
   const [rowHovered, setRowHovered] = useState(false);
   const [menuHovered, setMenuHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const attention = useAgent(chat.agentId, (agent) => agent.requiresAttention);
+  const ownComposers = useComposers({ agentId: chat.agentId });
+  const focusedComposers = useComposers({ focused: true });
+  const current = ownComposers.some((composer) => focusedComposers.includes(composer));
+  const dim = muteInactive && inactiveChat(chat, attention === true) && !current && !focused && !rowHovered && !menuHovered;
+  if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
   const showMenu = touch || rowHovered || menuHovered;
   const botTip = useTooltip(`Open ${chat.botName}'s page`, tipColors(c));
   // No tooltip while the button is hidden, so an empty corner never says "More actions".
@@ -103,9 +111,13 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
       onLongPress={onMenu}
       onHoverIn={() => setRowHovered(true)}
       onHoverOut={() => setRowHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       {...({ onContextMenu: (event: { preventDefault?(): void }) => { event.preventDefault?.(); onMenu(); } } as object)}
       style={(pressState) => ({
         flexDirection: "row",
+        opacity: dim ? 0.5 : 1,
+        ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}),
         alignItems: "flex-start",
         gap: 10,
         marginHorizontal: 8,
@@ -121,11 +133,11 @@ function ChatRow({ chat, now, c, touch, avatarStyles, onOpen, onOpenBot, onMenu 
       {/* The leading column, as in a Paseo chat row: the bot's picture on the title line, the provider's mark under it. */}
       <View style={{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }}>
         <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
-          <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} />
+          <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} monochrome={dim && Platform.OS !== "web"} />
         </Pressable>
         {mark ? (
           <View ref={providerTip as never} accessible accessibilityLabel={runtime} style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center" }}>
-            <Icon icon={{ svg: mark }} size={13} color={c.foregroundMuted} />
+            <Icon icon={{ svg: dim && Platform.OS !== "web" ? monochromeSvg(mark) : mark }} size={13} color={c.foregroundMuted} />
           </View>
         ) : null}
       </View>
@@ -289,6 +301,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                     c={c}
                     touch={touch}
                     avatarStyles={avatarStyles}
+                    muteInactive={preferences.muteInactiveChats}
                     onOpen={() => openChat(chat)}
                     onOpenBot={() => openScreen({ screenId: "bot", params: { botId: chat.botId } })}
                     onMenu={() => openPopover(createChatMenu(chat, () => openChat(chat)))}

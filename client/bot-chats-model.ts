@@ -13,6 +13,10 @@ export function chatTitle(chat: BotChat): string {
 
 export type ChatTone = "warning" | "danger" | "active" | "muted";
 
+export function inactiveChat(chat: Pick<BotChat, "status" | "needsYou">, attention = false): boolean {
+  return !attention && chat.needsYou === null && (chat.status === "idle" || chat.status === "closed");
+}
+
 // The row's second line: the bot, then only a state worth reading. An idle chat says nothing about its state.
 export function chatState(chat: BotChat): { text: string; tone: ChatTone } {
   const from = chat.source === "env" ? " · from outside" : "";

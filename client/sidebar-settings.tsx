@@ -1,5 +1,5 @@
 import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
-import { SettingsCard, SettingsSection, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
 import { type SidebarMode, sidebarSettings } from "../shared/bots";
 
@@ -40,6 +40,7 @@ export function SidebarSettingsScreen({ theme }: PluginSurfaceProps) {
         />
         <SettingsSelect label="Chats before Show more" hint="More chats scroll inside the same height. Saved on this device." value={String(values.chatCount)} options={Array.from({ length: 10 }, (_, index) => ({ value: String(index + 1), label: String(index + 1) }))} disabled={settings.status !== "ready"} error={settings.saveError} onValueChange={(value) => save({ chatCount: Number(value) })} />
         <SettingsSelect label="Chat sort order" value={values.chatSort} options={[{ value: "attention", label: "Needs attention first" }, { value: "recent", label: "Most recent first" }]} disabled={settings.status !== "ready"} onValueChange={(chatSort) => save({ chatSort })} />
+        <SettingsSwitch label="Mute inactive chats" hint="Make settled chats monochrome at half opacity, like Morphise's inactive workspaces. Working, starting, approvals, errors and unread chats stay bright. Hover or keyboard focus restores color and opacity. Reduces contrast; does not mute notifications." value={values.muteInactiveChats} disabled={settings.status !== "ready"} onValueChange={(muteInactiveChats) => save({ muteInactiveChats })} />
         <SettingsSelect label="Last active" hint="Older chats are hidden here, not archived. This also filters old approvals; find all chats in Botwise." value={values.chatActivity} options={[{ value: "all", label: "All time" }, { value: "24h", label: "Last 24 hours" }, { value: "48h", label: "Last 48 hours" }, { value: "7d", label: "Last 7 days" }, { value: "30d", label: "Last 30 days" }]} disabled={settings.status !== "ready"} onValueChange={(chatActivity) => save({ chatActivity })} />
       </SettingsCard>
       {!ready ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings…</Text> : null}
