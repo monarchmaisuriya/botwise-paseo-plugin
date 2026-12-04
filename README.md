@@ -1,5 +1,7 @@
 # botwise-paseo-plugin
 
+Requires Paseo 0.19.1 or later. An awaited follow-up to an existing Home Chat resolves after the daemon accepts it into its queue, not after the bot finishes. A failed or uncertain acceptance is reported without retrying. Connector scheduling and item-answer boolean results retain their existing contracts.
+
 Botwise is a Paseo plugin for named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and its own Slack, GitHub and Jira connectors. What it does for the user is in `OVERVIEW.md`.
 
 With Morphise 0.114.0 or later selected on desktop/web, Bots uses its ordered bottom slot. Set the position in Morphise settings under Sidebar > Bottom sections. Without that slot, Botwise retains its normal placement. Native placement is unchanged.

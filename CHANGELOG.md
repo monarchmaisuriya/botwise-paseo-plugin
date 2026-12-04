@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.11.2
+
+- Queue awaited Home Chat follow-ups through the daemon instead of observing idle state before sending. Successful completion means daemon acceptance, not a finished bot turn.
+- Keep connector scheduling and item-answer delivery contracts unchanged.
+- Require Paseo 0.19.1 or later and align the development SDK.
+
 ## 2.11.1 - 2026-12-04
 
 - Fix bot chats missing from the sidebar. Paseo reports every agent that is not loaded in memory as closed, so Botwise was hiding most real chats. Only archived chats are left out now.

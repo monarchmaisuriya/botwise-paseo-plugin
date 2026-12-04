@@ -9,6 +9,6 @@
     "assets/screenshot-bots.jpg"
   ],
   "requirements": {
-    "paseo": ">=0.18.1"
+    "paseo": ">=0.19.1"
   }
 }

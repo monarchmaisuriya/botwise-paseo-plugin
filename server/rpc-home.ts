@@ -52,6 +52,10 @@ export async function sendWhenIdle(paseo: PaseoApi, agentId: string, text: strin
   await handle.send(text);
 }
 
+export async function queueHomePrompt(paseo: PaseoApi, agentId: string, text: string): Promise<void> {
+  await paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "queue" });
+}
+
 const homeChatLocks = new Map<string, Promise<string>>();
 
 // The bot's Home Chat: one agent per bot, reused until it is archived. Created on first use. Calls for the same
@@ -74,7 +78,7 @@ async function openHomeChat(services: Services, paseo: PaseoApi, botId: string, 
   if (bot.homeChatId) {
     const current = await paseo.agents.ref(bot.homeChatId).refresh().catch(() => null);
     if (current && !current.agent.archivedAt) {
-      if (prompt?.trim()) await sendWhenIdle(paseo, bot.homeChatId, prompt.trim());
+      if (prompt?.trim()) await queueHomePrompt(paseo, bot.homeChatId, prompt.trim());
       return bot.homeChatId;
     }
   }
