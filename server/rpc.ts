@@ -89,7 +89,6 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
   const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => lastChats);
   let timer: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
-  const ageTimers = new Set<ReturnType<typeof setInterval>>();
   const stopPolling = () => {
     if (timer) clearInterval(timer);
     timer = null;
@@ -112,11 +111,8 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
     connect(context.paseo);
     // A fresh scan, so a client that subscribes to chats alone never gets a stale or empty list.
     const stop = feed.refresh().then(() => disposed || context.signal.aborted ? () => {} : chatsFeed.subscribe((snapshot) => { if (!disposed && !context.signal.aborted) void context.push(selectChats(snapshot.chats, input)); }));
-    const ageTimer = input.activity === "all" ? null : setInterval(() => { if (!disposed && !context.signal.aborted) void context.push(selectChats(lastChats.chats, input)); }, ATTENTION_REFRESH_MS);
-    if (ageTimer) ageTimers.add(ageTimer);
     timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
     context.signal.addEventListener("abort", () => {
-      if (ageTimer) { clearInterval(ageTimer); ageTimers.delete(ageTimer); }
       void stop.then((unsubscribe) => unsubscribe());
       if (feed.size + chatsFeed.size <= 1) stopPolling();
     });
@@ -126,7 +122,7 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
       paseo = connection;
       return feed.size + chatsFeed.size > 0 ? feed.refresh() : Promise.resolve();
     },
-    dispose: () => { disposed = true; stopPolling(); for (const interval of ageTimers) clearInterval(interval); ageTimers.clear(); },
+    dispose: () => { disposed = true; stopPolling(); },
   };
 }
 

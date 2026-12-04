@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.0 - 2026-12-04
+
+- Remove the Last active time filter from bot chats. The sidebar now lists every open chat, however old; only the sort order (Needs attention first or Most recent first) remains. The "No chats active in this time window" message is gone: with no open chats, the section is hidden. A previously saved activity choice is ignored. The per-subscriber aging timer is removed.
+
 ## 2.10.10 - 2026-12-03
 
 - Bot chats always show five measured rows before scrolling. Remove the Chat viewport rows setting; the stored value is kept for older clients but no longer read. Sort and activity filters are unchanged. Increase the responsive cap from 40% to 50% of window height so five rows fit where space allows. All available chats remain scrollable immediately.

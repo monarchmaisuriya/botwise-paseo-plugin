@@ -28,13 +28,13 @@ describe("Bot chats section", () => {
     expect(inactiveChat(chat("unread"), true)).toBe(false);
   });
   it("defaults old device settings to three chats without losing attention mode", () => {
-    expect(sidebarSettings.schema.parse({ show: "all" })).toEqual({ show: "all", chatCount: 3, chatSort: "attention", chatActivity: "all", muteInactiveChats: false, mutedChatOpacity: 75 });
+    expect(sidebarSettings.schema.parse({ show: "all" })).toEqual({ show: "all", chatCount: 3, chatSort: "attention", muteInactiveChats: false, mutedChatOpacity: 75 });
   });
-  it("rejects chat counts outside the supported range and invalid time windows", () => {
+  it("rejects chat counts outside the supported range and drops the retired activity window", () => {
     expect(sidebarSettings.schema.safeParse({ chatCount: 0 }).success).toBe(false);
     expect(sidebarSettings.schema.safeParse({ chatCount: 11 }).success).toBe(false);
     expect(sidebarSettings.schema.safeParse({ chatCount: 2.5 }).success).toBe(false);
-    expect(sidebarSettings.schema.safeParse({ chatActivity: "forever" }).success).toBe(false);
+    expect(sidebarSettings.schema.parse({ chatActivity: "24h" })).not.toHaveProperty("chatActivity");
     expect(sidebarSettings.schema.parse({ chatCount: 10 }).chatCount).toBe(10);
   });
   it("shows a short age", () => {

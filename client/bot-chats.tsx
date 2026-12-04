@@ -189,7 +189,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const scroll = useRef<ScrollView>(null);
   const [chats, setChats] = useState<BotChat[]>([]);
   const [total, setTotal] = useState(0);
-  useSubscription(chatsSubscription, { sort: preferences.chatSort, activity: preferences.chatActivity }, (event) => {
+  useSubscription(chatsSubscription, { sort: preferences.chatSort }, (event) => {
     setChats(event.chats);
     setTotal(event.total);
   });
@@ -213,7 +213,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const touch = layout.compact;
   const viewportRows = chats.slice(0, VIEWPORT_ROWS);
   const viewportHeight = viewportRows.length && viewportRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? viewportRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, viewportRows.length - 1) * 2 : null;
-  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [preferences.chatSort, preferences.chatActivity]);
+  useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [preferences.chatSort]);
   const waiting = chats.filter((chat) => chat.needsYou).length;
   const working = chats.filter((chat) => chat.status === "running" || chat.status === "initializing").length;
   const toggleFold = () => {
@@ -228,7 +228,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   return (
     <View ref={anchor} collapsable={false} {...(Platform.OS === "web" ? { dataSet: { botwiseAnchor: "" }, style: { display: "contents" } as never } : {})}>
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
-        {chats.length === 0 && preferences.chatActivity === "all" ? null : (
+        {chats.length === 0 ? null : (
           <View style={{ paddingBottom: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: touch ? 44 : 32, flexShrink: 0, paddingHorizontal: 8, marginTop: 4 }}>
               <Pressable
@@ -269,7 +269,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
             </View>
             {folded ? null : (
               <ScrollView ref={scroll} testID="botwise-chat-scroll" accessibilityLabel="Bot chats" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.5, ...(viewportHeight !== null ? { height: viewportHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
-                {chats.length === 0 ? <Text style={{ color: c.foregroundMuted, fontSize: 12, padding: 16 }}>No chats active in this time window.</Text> : null}
                 {chats.map((chat) => (
                   <View key={chat.agentId} onLayout={(event) => { const height = event.nativeEvent.layout.height; setRowHeights((previous) => { if (previous[chat.agentId] === height) return previous; const current = Object.fromEntries(chats.filter((row) => previous[row.agentId] !== undefined).map((row) => [row.agentId, previous[row.agentId]])); return { ...current, [chat.agentId]: height }; }); }}>
                   <ChatRow
