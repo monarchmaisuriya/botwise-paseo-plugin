@@ -50,3 +50,21 @@ it("refuses a paused bot before sending a Home Chat prompt", async () => {
   await expect(ensureHomeChat(services, paseo, bot, "follow up")).rejects.toThrow("paused");
   expect(send).not.toHaveBeenCalled();
 });
+
+it("serializes concurrent Home Chat creation and reuses the accepted chat", async () => {
+  const bot = { id: "concurrent-home", name: "Bot", enabled: true, cwd: "/synthetic", provider: "claude", model: "synthetic", providerOptions: {}, homeChatId: null } as unknown as Bot;
+  let created!: (value: { id: string }) => void;
+  const create = vi.fn(() => new Promise<{ id: string }>((resolve) => { created = resolve; }));
+  const send = vi.fn(async () => {});
+  const services = { getStores: async () => ({ bots: { get: async () => bot, mark: async (_id: string, patch: Partial<Bot>) => Object.assign(bot, patch) } }) } as unknown as Services;
+  const paseo = { agents: { create, ref: () => ({ refresh: async () => ({ agent: { archivedAt: null } }), send }) } } as unknown as PluginHandlerContext["paseo"];
+  const first = ensureHomeChat(services, paseo, bot);
+  const second = ensureHomeChat(services, paseo, bot, "follow up");
+  await vi.waitFor(() => expect(create).toHaveBeenCalledOnce());
+  expect(send).not.toHaveBeenCalled();
+  created({ id: "new-home" });
+  await expect(first).resolves.toBe("new-home");
+  await expect(second).resolves.toBe("new-home");
+  expect(create).toHaveBeenCalledOnce();
+  expect(send).toHaveBeenCalledWith("follow up", { activeTurnBehavior: "queue" });
+});
