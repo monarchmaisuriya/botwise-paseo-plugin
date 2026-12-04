@@ -228,7 +228,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   return (
     <View ref={anchor} collapsable={false} {...(Platform.OS === "web" ? { dataSet: { botwiseAnchor: "" }, style: { display: "contents" } as never } : {})}>
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
-        {chats.length === 0 ? null : (
+        {(
           <View style={{ paddingBottom: 6 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: touch ? 44 : 32, flexShrink: 0, paddingHorizontal: 8, marginTop: 4 }}>
               <Pressable
@@ -267,7 +267,7 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
               <IconButton icon="Plus" label="New bot" onPress={() => openScreen({ screenId: "new-bot" })} c={c} touch={touch} />
               <IconButton icon="ArrowUpRight" label="Open Botwise" onPress={openBots} c={c} touch={touch} />
             </View>
-            {folded ? null : (
+            {folded || chats.length === 0 ? null : (
               <ScrollView ref={scroll} testID="botwise-chat-scroll" accessibilityLabel="Bot chats" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.5, ...(viewportHeight !== null ? { height: viewportHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
                 {chats.map((chat) => (
                   <View key={chat.agentId} onLayout={(event) => { const height = event.nativeEvent.layout.height; setRowHeights((previous) => { if (previous[chat.agentId] === height) return previous; const current = Object.fromEntries(chats.filter((row) => previous[row.agentId] !== undefined).map((row) => [row.agentId, previous[row.agentId]])); return { ...current, [chat.agentId]: height }; }); }}>

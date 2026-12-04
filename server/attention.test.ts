@@ -108,16 +108,23 @@ describe("recentChats", () => {
     expect(recentChats(byBot, [scout], 1).chats).toHaveLength(1);
   });
 
-  it("always keeps chats that need you, even past the cap, and leaves out closed chats", () => {
+  it("always keeps chats that need you, even past the cap", () => {
     const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true, avatar };
     const many = Array.from({ length: 31 }, (_, index) => conversation(`n${index}`, null, `2026-11-29T10:${String(30 - index).padStart(2, "0")}:00Z`));
     const oldWaiting = conversation("old", "permission", "2026-11-01T00:00:00Z");
-    const closed = { ...conversation("gone", null, "2026-11-30T00:00:00Z"), status: "closed" as const };
-    const { chats, total } = recentChats(new Map([["scout-aaaaaa", [...many, oldWaiting, closed]]]), [scout], 30);
+    const { chats, total } = recentChats(new Map([["scout-aaaaaa", [...many, oldWaiting]]]), [scout], 30);
     expect(chats).toHaveLength(30);
     expect(chats[0].agentId).toBe("old");
-    expect(chats.some((chat) => chat.agentId === "gone")).toBe(false);
     expect(total).toBe(32);
+  });
+
+  it("lists chats whose agent is not loaded, which Paseo reports as closed, and leaves out archived ones", () => {
+    const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true, avatar };
+    const unloaded = { ...conversation("home", null, "2026-11-30T00:00:00Z"), status: "closed" as const };
+    const archived = conversation("done", null, "2026-11-30T01:00:00Z", true);
+    const { chats, total } = recentChats(new Map([["scout-aaaaaa", [unloaded, archived]]]), [scout]);
+    expect(chats.map((chat) => chat.agentId)).toEqual(["home"]);
+    expect(total).toBe(1);
   });
 });
 

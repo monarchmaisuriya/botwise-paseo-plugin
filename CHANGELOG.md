@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.1 - 2026-12-04
+
+- Fix bot chats missing from the sidebar. Paseo reports every agent that is not loaded in memory as closed, so Botwise was hiding most real chats. Only archived chats are left out now.
+- Keep the Bots header, New bot and Open Botwise shortcuts when there are no chats to list. In 2.11.0 the whole section disappeared.
+
 ## 2.11.0 - 2026-12-04
 
 - Remove the Last active time filter from bot chats. The sidebar now lists every open chat, however old; only the sort order (Needs attention first or Most recent first) remains. The "No chats active in this time window" message is gone: with no open chats, the section is hidden. A previously saved activity choice is ignored. The per-subscriber aging timer is removed.

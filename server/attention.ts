@@ -28,7 +28,8 @@ export function attentionFromConversations(byBot: ReadonlyMap<string, readonly C
   return [...waiting, ...rest].map(({ newest: _newest, ...bot }) => bot);
 }
 
-// The open bot chats (not archived, not closed) of turned-on bots, for the sidebar's Bot chats section: every chat that
+// The open bot chats (not archived) of turned-on bots. Paseo reports every agent that is not loaded in memory as
+// "closed", so that status does not mean the chat is finished. For the sidebar's Bot chats section, for the sidebar's Bot chats section: every chat that
 // needs the owner, newest first, then the newest others up to `limit` in all. `total` counts every open chat.
 export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS, options: { sort: "attention" | "recent" } = { sort: "attention" }): { chats: BotChat[]; total: number } {
   const byId = new Map(bots.filter((bot) => bot.enabled).map((bot) => [bot.id, bot]));
@@ -37,7 +38,7 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
     const bot = byId.get(botId);
     if (!bot) continue;
     for (const conversation of conversations) {
-      if (conversation.archived || conversation.status === "closed") continue;
+      if (conversation.archived) continue;
       chats.push({
         agentId: conversation.agentId,
         botId,
