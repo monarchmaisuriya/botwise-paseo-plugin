@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.4
+
+- Restore the pre-phone-change Bot chats presentation from 2.16.0 and show it only inside Morphise's desktop/web sidebar view. Hide the section in normal Paseo, other sidebar views, and native clients; retain backend features and stored configuration.
+
 ## 2.16.3
 
 - Match expanded bot chats to the workspace-list pattern: one status marker, regular-weight title, one bot/location metadata line, and an independent vertical action menu. Remove avatar tiles, duplicate status marks, third preview lines, and colored row cards; preserve details in tooltips, accessible labels, and menus.

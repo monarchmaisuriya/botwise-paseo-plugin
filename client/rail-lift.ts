@@ -1,12 +1,5 @@
-// Web only. Keeps the Bot chats section directly above the workspace list and its toolbar:
-// - Paseo's own sidebar: the section moves to the top of the list's column, just above "Workspaces", so header rows
-//   that other plugins add after it (Morphise's Quick Chat, Workbench, Tasks) stay above it.
-// - A plugin sidebar view: use Morphise's optional ordered Bots slot, otherwise the top of the view.
-// - Morphise's app rail turns the header rows into an icon column ([data-morphise-rail="nav"]); the list's column is then
-//   marked [data-morphise-rail="content"] and the section moves to its top the same way.
-// It always goes inside the element that holds the list, never beside it: Morphise's rail labels the box's direct
-// children, and a new child there would be taken for the content column. It is put back under its anchor when none of
-// these apply any more. Its empty anchor remains a zero-footprint navigation slot.
+// Web only. Bot chats belong only in Morphise's sidebar view, preferably its ordered Bots slot.
+// Without that view the section stays hidden under its zero-footprint React-owned anchor.
 //
 // The plugin compiles without lib.dom (it also runs on React Native), so the DOM is typed here as far as it is used.
 type Element = {
@@ -22,6 +15,7 @@ type Element = {
   removeAttribute(name: string): void;
   hasAttribute(name: string): boolean;
   contains(node: Element): boolean;
+  style: { display: string };
 };
 type Observer = { observe(target: unknown, options: { childList: boolean; subtree: boolean; attributes: boolean; attributeFilter: string[] }): void; disconnect(): void };
 declare const document: { body: unknown } | undefined;
@@ -39,7 +33,7 @@ export const LIFTED = "data-botwise-lifted";
 
 export type Place = { parent: Element; before: Element | null } | null;
 
-// Where the section belongs right now (as the first child of `parent`); null means under its own anchor. Everything is
+// Where the section belongs right now (as the first child of `parent`); null means hidden under its own anchor. Everything is
 // looked up from the header rows' scroll container and its parent (the sidebar column), never the whole page.
 export function placeFor(anchor: Element, body?: Element): Place {
   const usable = (target: Element | null): target is Element => Boolean(target) && target !== body && !target!.contains(anchor) && !(body && target!.closest('[data-testid="botwise-bot-chats"]'));
@@ -58,15 +52,10 @@ export function placeFor(anchor: Element, body?: Element): Place {
   if (!nav || !column) return null;
   // A plugin sidebar view (Morphise's) replaces Paseo's list in the same column.
   const view = column.querySelector(PLUGIN_VIEW);
+  if (!view?.querySelector('[data-testid="morphise-sidebar-root"]')) return null;
   const bottomSlot = view?.querySelector('[data-testid="morphise-bots-slot"]') ?? null;
   if (usable(bottomSlot)) return { parent: bottomSlot, before: bottomSlot.firstChild };
   if (usable(view)) return { parent: view, before: view.firstChild };
-  // Morphise's app rail marks the list's column; Paseo's list is the column child after the header rows and separator.
-  const content = column.matches(RAIL_BOX) ? column.querySelector(RAIL_CONTENT) : null;
-  if (usable(content)) return { parent: content, before: content.firstChild };
-  let list = navChild?.nextElementSibling ?? null;
-  while (list && list.matches(NAV_SEPARATOR)) list = list.nextElementSibling;
-  if (usable(list)) return { parent: list, before: list.firstChild };
   return null;
 }
 
@@ -77,6 +66,7 @@ export function liftOutOfRail(anchorRef: unknown, bodyRef: unknown): (() => void
   if (typeof document === "undefined" || typeof MutationObserver === "undefined" || typeof requestAnimationFrame === "undefined" || !anchorRef || !bodyRef) return undefined;
   const anchor = anchorRef as Element;
   const body = bodyRef as Element;
+  const originalDisplay = body.style.display;
   let frame: number | null = null;
   const observer = new MutationObserver(() => {
     frame ??= requestAnimationFrame(() => {
@@ -91,7 +81,9 @@ export function liftOutOfRail(anchorRef: unknown, bodyRef: unknown): (() => void
         place.parent.insertBefore(body, place.parent.firstChild);
       }
       if (!body.hasAttribute(LIFTED)) body.setAttribute(LIFTED, "");
+      body.style.display = "flex";
     } else {
+      body.style.display = "none";
       if (body.parentElement !== anchor) anchor.appendChild(body);
       if (body.hasAttribute(LIFTED)) body.removeAttribute(LIFTED);
     }
@@ -104,5 +96,6 @@ export function liftOutOfRail(anchorRef: unknown, bodyRef: unknown): (() => void
     if (frame !== null) cancelAnimationFrame(frame);
     if (body.parentElement !== anchor) anchor.appendChild(body);
     body.removeAttribute(LIFTED);
+    body.style.display = originalDisplay;
   };
 }

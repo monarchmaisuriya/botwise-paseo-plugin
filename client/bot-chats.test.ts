@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import type { BotChat } from "../shared/bots";
 import { chatMenuActions, chatState, chatTitle, chatTooltip, inactiveChat, modelName, providerName, shortAge } from "./bot-chats-model";
@@ -10,57 +10,56 @@ import { sidebarSettings } from "../shared/bots";
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
-  it("uses an avatarless two-line row with one leading status and regular workspace typography", () => {
+  it("restores the avatar, age, preview and workspace metadata expected by Morphise", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
     const row = source.slice(source.indexOf("function ChatRow("), source.indexOf("export function BotChatsSection"));
-    expect(row).not.toContain("BotAvatar");
+    expect(row).toContain('<BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles}');
     expect(row.match(/<StatusIndicator\b/g)).toHaveLength(1);
-    expect(row).toContain('width: 24');
+    expect(row).toContain('width: 28');
     expect(row).toContain('size={12}');
-    expect(row.match(/<Text\b/g)).toHaveLength(2);
-    expect(row.match(/numberOfLines=\{1\}/g)).toHaveLength(2);
-    expect(row).toContain('fontWeight: "400"');
-    expect(row).toContain('fontSize: touch ? 15 : 14');
-    expect(row).toContain('lineHeight: 20');
-    expect(row).toContain('current || focused || rowHovered || menuHovered ? c.foreground : c.foregroundMuted');
-    expect(row).toContain('place?.branch || place?.workspace');
-    expect(row).toContain('`${chat.botName} · ${location}` : state.text');
-    expect(row).toContain('paddingVertical: 8');
-    expect(row).toContain('paddingLeft: 16');
-    expect(row).toContain('paddingRight: 12');
+    expect(row).toContain('shortAge(chat.updatedAt, now)');
+    expect(row).toContain('fontWeight: waitingRow ? "600" : "500"');
+    expect(row).toContain('fontSize: 13');
+    expect(row).toContain('icon="GitBranch"');
+    expect(row).toContain('icon="Folder"');
+    expect(row).toContain('{` — ${preview}`}');
+    expect(row).toContain('paddingVertical: touch ? 9 : 7');
+    expect(row).toContain('paddingLeft: 8');
+    expect(row).toContain('paddingRight: 8');
     expect(row).toContain('marginHorizontal: 8');
     expect(row).toContain('borderRadius: 8');
-    expect(row).not.toMatch(/borderLeft|attentionColor|waitingRow|toneColor/);
+    expect(row).toContain('borderLeftColor: waitingRow ? attentionColor : "transparent"');
   });
-  it("keeps chat and menu buttons independent while preserving spoken details and bot actions", () => {
+  it("restores baseline chat, avatar and menu actions with spoken details", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
     const row = source.slice(source.indexOf("function ChatRow("), source.indexOf("export function BotChatsSection"));
     const main = row.slice(row.indexOf("<Pressable"), row.indexOf("</Pressable>") + "</Pressable>".length);
-    expect(main.match(/<Pressable\b/g)).toHaveLength(1);
-    expect(row).toMatch(/<\/Pressable>\s*<Pressable/);
-    expect(row).toContain('name="EllipsisVertical"');
+    expect(main.match(/<Pressable\b/g)).toHaveLength(2);
+    expect(row).toContain('name="Ellipsis"');
     expect(main).toContain('onPress={onOpen}');
     expect(main).toContain('onLongPress={onMenu}');
     expect(main).toContain('name: "openBot"');
     expect(main).toContain('onOpenBot()');
-    expect(main).toContain('tooltip.split("\\n").slice(1).join(". ")');
+    expect(main).toContain('${state.text}');
     expect(row).toContain('chatTooltip(chat, place, preview, now)');
     expect(row).toContain('opacity: dim ? mutedOpacity / 100 : 1');
     expect(row).toContain('filter: "grayscale(1)"');
-    expect(row).toMatch(/<View style=\{\{ width: 24[^\n]+\}\}>\s*<StatusIndicator state=\{indicator\} colors=\{indicatorColors\}/);
+    expect(row).toContain('<StatusIndicator state={indicator} colors={indicatorColors}');
   });
-  it("uses the host sidebar row for Bots instead of a custom heading", () => {
+  it("keeps the Morphise baseline custom heading and starts hidden with native hooks unconditional", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
     const heading = source.slice(source.indexOf('testID="botwise-bot-chats"'), source.indexOf('{folded || chats.length === 0'));
-    expect(heading).toContain('<SidebarRow');
-    expect(heading).toContain('icon="Bot"');
-    expect(heading).toContain('label="Bots"');
+    expect(heading).not.toContain('<SidebarRow');
+    expect(heading).toContain('Bots\n');
     expect(heading).toContain('onPress={toggleFold}');
     expect(heading).not.toContain('testID="botwise-heading-icon"');
     expect(heading).toContain('accessibilityState={{ expanded: !folded }}');
-    expect(heading).toContain('aria-expanded={!folded}');
-    expect(heading).toContain('waiting ? "needs_input" : failed ? "failed" : unread ? "attention" : "running"');
-    expect(heading).not.toContain('fontSize: 12');
+    expect(heading).toContain('state="needs_input"');
+    expect(heading).toContain('fontSize: 12');
+    expect(heading).toContain('style={{ display: "none" }}');
+    const section = source.slice(source.indexOf('export function BotChatsSection'), source.indexOf('export function OpenChatScreen'));
+    expect(section).toContain('if (Platform.OS !== "web") return null;');
+    expect(section.slice(section.indexOf('if (Platform.OS !== "web") return null;'))).not.toMatch(/\buse[A-Z]\w*\(/);
   });
   it("migrates muted opacity to 75 percent and validates the configurable range", () => {
     expect(sidebarSettings.schema.parse({ muteInactiveChats: true, chatCount: 5 }).mutedChatOpacity).toBe(75);
@@ -113,10 +112,10 @@ describe("Bot chats section", () => {
 });
 
 // A fake element tree with just what placeFor reads.
-type Node = { attrs: Record<string, string>; parent: Node | null; children: Node[] };
+type Node = { attrs: Record<string, string>; parent: Node | null; children: Node[]; style: { display: string } };
 const unwrap = (value: unknown) => (value as { node: Node }).node;
 const node = (attrs: Record<string, string> = {}, children: Node[] = []): Node => {
-  const value: Node = { attrs, parent: null, children };
+  const value: Node = { attrs, parent: null, children, style: { display: "none" } };
   for (const child of children) child.parent = value;
   return value;
 };
@@ -124,8 +123,11 @@ const matches = (n: Node, selector: string) => {
   const [, name, val] = /^\[([\w-]+)="([^"]*)"\]$/.exec(selector)!;
   return n.attrs[name] === val;
 };
-const element = (n: Node): never =>
-  ({
+const elements = new WeakMap<Node, object>();
+const element = (n: Node): never => {
+  const existing = elements.get(n);
+  if (existing) return existing as never;
+  const value = {
     closest: (selector: string) => {
       for (let step: Node | null = n; step; step = step.parent) if (matches(step, selector)) return element(step);
       return null;
@@ -158,8 +160,27 @@ const element = (n: Node): never =>
     get firstChild() {
       return n.children[0] ? element(n.children[0]) : null;
     },
+    style: n.style,
+    hasAttribute: (name: string) => name in n.attrs,
+    setAttribute: (name: string, value: string) => { n.attrs[name] = value; },
+    removeAttribute: (name: string) => { delete n.attrs[name]; },
+    insertBefore: (child: unknown, before: unknown) => {
+      const moved = unwrap(child);
+      if (moved.parent) moved.parent.children.splice(moved.parent.children.indexOf(moved), 1);
+      moved.parent = n;
+      n.children.splice(before ? n.children.indexOf(unwrap(before)) : n.children.length, 0, moved);
+    },
+    appendChild: (child: unknown) => {
+      const moved = unwrap(child);
+      if (moved.parent) moved.parent.children.splice(moved.parent.children.indexOf(moved), 1);
+      moved.parent = n;
+      n.children.push(moved);
+    },
     node: n,
-  }) as never;
+  };
+  elements.set(n, value);
+  return value as never;
+};
 
 describe("row details", () => {
   it("names the provider and model", () => {
@@ -207,52 +228,124 @@ describe("row menu", () => {
   });
 });
 
-describe("placement above the workspaces", () => {
+describe("Morphise-only placement", () => {
   it("does nothing when browser APIs are unavailable", () => {
     expect(liftOutOfRail({}, {})).toBeUndefined();
   });
 
-  it("finds the list outside a chrome wrapper instead of moving chats into their own navigation", () => {
+  it("does not place chats in the normal sidebar outside a chrome wrapper", () => {
     const anchor = node();
     const toolbar = node();
     const list = node({}, [toolbar]);
     node({}, [node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [anchor]), node({ "data-testid": "sidebar-nav-separator" })]), list, node({ "data-testid": "sidebar-footer" })]);
-    expect(unwrap(placeFor(element(anchor))!.parent)).toBe(list);
+    expect(placeFor(element(anchor)) === null).toBe(true);
   });
 
-  it("goes to the top of Morphise's content column with Paseo's own list and the app rail", () => {
+  it("rejects Morphise rail content without the Morphise sidebar view", () => {
     const anchor = node();
     const toolbar = node();
     const content = node({ "data-morphise-rail": "content" }, [toolbar]);
     node({ "data-morphise-rail": "box" }, [node({ "data-morphise-rail": "nav", "data-testid": "sidebar-nav-scroll" }, [anchor]), content]);
-    const place = placeFor(element(anchor))!;
-    expect(unwrap(place.parent)).toBe(content);
-    expect(unwrap(place.before)).toBe(toolbar);
+    expect(placeFor(element(anchor))).toBeNull();
   });
 
-  it("goes to the top inside a plugin sidebar view, with or without the rail", () => {
+  it("goes to the top inside the Morphise sidebar view, with or without the rail", () => {
     const anchor = node();
     const toolbar = node();
-    const view = node({ "data-testid": "plugin-sidebar-view" }, [toolbar]);
+    const view = node({ "data-testid": "plugin-sidebar-view" }, [toolbar, node({ "data-testid": "morphise-sidebar-root" })]);
     node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [node({}, [anchor])]), node({}, [view])]);
     const place = placeFor(element(anchor))!;
     expect(unwrap(place.parent)).toBe(view);
     expect(unwrap(place.before)).toBe(toolbar);
 
     const railAnchor = node();
-    const railView = node({ "data-testid": "plugin-sidebar-view", "data-morphise-rail": "after" }, [node()]);
+    const railView = node({ "data-testid": "plugin-sidebar-view", "data-morphise-rail": "after" }, [node({ "data-testid": "morphise-sidebar-root" })]);
     node({ "data-morphise-rail": "box" }, [node({ "data-morphise-rail": "nav", "data-testid": "sidebar-nav-scroll" }, [railAnchor]), node({ "data-morphise-rail": "content" }), railView]);
     expect(unwrap(placeFor(element(railAnchor))!.parent)).toBe(railView);
   });
 
-  it("goes to the top of Paseo's own list column, past the header separator", () => {
+  it("rejects Paseo's own list column past the header separator", () => {
     const anchor = node();
     const heading = node();
     const list = node({}, [heading]);
     node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [node({}, [anchor]), node()]), node({ "data-testid": "sidebar-nav-separator" }), list]);
-    const place = placeFor(element(anchor))!;
-    expect(unwrap(place.parent)).toBe(list);
-    expect(unwrap(place.before)).toBe(heading);
+    expect(placeFor(element(anchor))).toBeNull();
+  });
+
+  it("rejects another plugin view even when it contains a Bots slot", () => {
+    const anchor = node();
+    const view = node({ "data-testid": "plugin-sidebar-view" }, [node({ "data-testid": "morphise-bots-slot" })]);
+    node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [anchor]), view]);
+    expect(placeFor(element(anchor))).toBeNull();
+  });
+
+  it("prefers the ordered Bots slot inside the Morphise view", () => {
+    const anchor = node();
+    const slot = node({ "data-testid": "morphise-bots-slot" });
+    const view = node({ "data-testid": "plugin-sidebar-view" }, [node({ "data-testid": "morphise-sidebar-root" }, [slot])]);
+    node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [anchor]), view]);
+    expect(unwrap(placeFor(element(anchor))!.parent)).toBe(slot);
+  });
+
+  it("rejects a slot inside its own section and falls back to the Morphise view", () => {
+    const slot = node({ "data-testid": "morphise-bots-slot" });
+    const body = node({ "data-testid": "botwise-bot-chats" }, [slot]);
+    const anchor = node();
+    const view = node({ "data-testid": "plugin-sidebar-view" }, [node({ "data-testid": "morphise-sidebar-root" }), body]);
+    node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [anchor]), view]);
+    expect(unwrap(placeFor(element(anchor), element(body))!.parent)).toBe(view);
+  });
+
+  it("hides when Morphise disappears, reuses the same body on replacement and restores ownership on cleanup", () => {
+    const body = node({ "data-testid": "botwise-bot-chats" });
+    body.style.display = "grid";
+    const anchor = node({}, [body]);
+    const slot = node({ "data-testid": "morphise-bots-slot" });
+    const root = node({ "data-testid": "morphise-sidebar-root" }, [slot]);
+    const view = node({ "data-testid": "plugin-sidebar-view" }, [root]);
+    const page = node({}, [node({ "data-testid": "sidebar-nav-scroll" }, [anchor]), view]);
+    let mutation: () => void = () => {};
+    let animation: () => void = () => {};
+    const disconnect = vi.fn();
+    const cancel = vi.fn();
+    vi.stubGlobal("document", { body: element(page) });
+    vi.stubGlobal("MutationObserver", class {
+      constructor(callback: () => void) { mutation = callback; }
+      observe() {}
+      disconnect = disconnect;
+    });
+    vi.stubGlobal("requestAnimationFrame", (callback: () => void) => { animation = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", cancel);
+    try {
+      const cleanup = liftOutOfRail(element(anchor), element(body))!;
+      expect(body.parent === slot).toBe(true);
+      expect(body.style.display).toBe("flex");
+      expect(body.attrs["data-botwise-lifted"]).toBe("");
+      view.children = [];
+      root.parent = null;
+      mutation();
+      animation();
+      expect(body.parent === anchor).toBe(true);
+      expect(body.style.display).toBe("none");
+      expect(body.attrs).not.toHaveProperty("data-botwise-lifted");
+      const replacement = node({ "data-testid": "morphise-sidebar-root" });
+      replacement.parent = view;
+      view.children = [replacement];
+      mutation();
+      animation();
+      expect(body.parent === view).toBe(true);
+      expect(body.style.display).toBe("flex");
+      mutation();
+      cleanup();
+      expect(body.parent === anchor).toBe(true);
+      expect(anchor.children).toHaveLength(1);
+      expect(body.style.display).toBe("grid");
+      expect(body.attrs).not.toHaveProperty("data-botwise-lifted");
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(cancel).toHaveBeenCalledWith(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("stays under its anchor outside a sidebar", () => {
