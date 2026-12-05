@@ -1,9 +1,10 @@
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_FILE_CHARS, MAX_NOTE_CHARS } from "../shared/bots";
 import { BotNotFoundError, BotStore, StaleRevisionError } from "./store";
+import { tidyUp } from "./background";
 
 const input = { name: "Scout", purpose: "Triage bugs", provider: "codex", model: "gpt-6-luna", modeId: null, cwd: "/tmp", enabled: true };
 
@@ -18,6 +19,84 @@ afterEach(async () => {
 });
 
 describe("BotStore", () => {
+  it("keeps the Home creation intent through schema-checked marks", async () => {
+    const bot = await store.save(input);
+    const homeCreation = { agentId: "00000000-0000-4000-8000-000000000001", state: "creating" as const, at: "2026-12-01T10:00:00Z" };
+    await store.mark(bot.id, { homeCreation });
+    expect((await store.get(bot.id)).homeCreation).toEqual(homeCreation);
+    await expect(store.mark(bot.id, { homeCreation: { ...homeCreation, agentId: "not-a-uuid" } })).rejects.toThrow();
+    expect((await store.get(bot.id)).homeCreation).toEqual(homeCreation);
+  });
+
+  it("invalidates an exact cleanup snapshot across pause and cleanup off-on cycles", async () => {
+    const bot = await store.save(input);
+    const memory = await store.readFile(bot.id, "memory");
+    await store.saveFile(bot.id, "memory", "- A\n- A\n", memory.revision);
+    const paused = (await store.beginTidy(bot.id))!;
+    await store.patch(bot.id, { enabled: false });
+    await store.patch(bot.id, { enabled: true });
+    expect(await store.commitTidy(bot.id, "- A\n", paused)).toBe(false);
+    const disabled = (await store.beginTidy(bot.id))!;
+    await store.patch(bot.id, { tidyUp: { on: false, every: "night" } });
+    await store.patch(bot.id, { tidyUp: { on: true, every: "night" } });
+    expect(await store.commitTidy(bot.id, "- A\n", disabled)).toBe(false);
+    expect((await store.readFile(bot.id, "memory")).text).toBe("- A\n- A\n");
+  });
+
+  it("reports committed cleanup honestly if auxiliary history fails and keeps file recovery", async () => {
+    const bot = await store.save(input);
+    const memory = await store.readFile(bot.id, "memory");
+    await store.saveFile(bot.id, "memory", "- A\n- A\n", memory.revision);
+    const original = store.writeAtomic.bind(store);
+    vi.spyOn(store, "writeAtomic").mockImplementation(async (path, text) => {
+      if (path.endsWith("memory-history.json")) throw new Error("Injected history failure");
+      await original(path, text);
+    });
+    await expect(tidyUp({} as never, store, bot)).rejects.toThrow("MEMORY.md was cleaned and its previous version was saved");
+    expect((await store.readFile(bot.id, "memory")).text).toBe("- A\n");
+    const [version] = await store.history(bot.id, "memory");
+    expect(await store.version(bot.id, "memory", version.id)).toBe("- A\n- A\n");
+  });
+
+  it("does not create history for a no-op and skips paused or disabled cleanup", async () => {
+    const bot = await store.save(input);
+    const memory = await store.readFile(bot.id, "memory");
+    await store.saveFile(bot.id, "memory", "# Notes\r- A\r- B", memory.revision);
+    const history = await store.memoryHistory(bot.id);
+    expect((await tidyUp({} as never, store, bot)).status).toBe("succeeded");
+    expect(await store.memoryHistory(bot.id)).toEqual(history);
+    await store.patch(bot.id, { enabled: false });
+    expect((await tidyUp({} as never, store, bot)).status).toBe("skipped");
+    await store.patch(bot.id, { enabled: true, tidyUp: { on: false, every: "night" } });
+    expect((await tidyUp({} as never, store, bot)).status).toBe("skipped");
+  });
+
+  it("tidies exact duplicate lines without a model call and preserves every distinct byte", async () => {
+    const bot = await store.save(input);
+    const memory = await store.readFile(bot.id, "memory");
+    await store.saveFile(bot.id, "memory", "# Rules\r\n- Keep (from A)\r\n\r\n- Keep (from A)\r\n- Keep (from A)\n- Do not keep\n- Keep (from B)\n- Keep (from A)", memory.revision);
+    const create = vi.fn(async () => { throw new Error("No model calls permitted"); });
+    const result = await tidyUp({ agents: { create } } as never, store, bot);
+    expect(result).toMatchObject({ status: "succeeded", agentId: null });
+    expect(create).not.toHaveBeenCalled();
+    expect((await store.readFile(bot.id, "memory")).text).toBe("# Rules\r\n- Keep (from A)\r\n\r\n- Keep (from A)\n- Do not keep\n- Keep (from B)\n- Keep (from A)");
+    const [row] = await store.memoryHistory(bot.id);
+    expect(row).toMatchObject({ by: "tidy-up", added: [], removed: ["- Keep (from A)\r"] });
+    await store.undoMemory(bot.id, row.id);
+    expect((await store.readFile(bot.id, "memory")).text).toBe("# Rules\r\n- Keep (from A)\r\n\r\n- Keep (from A)\r\n- Keep (from A)\n- Do not keep\n- Keep (from B)\n- Keep (from A)");
+  });
+
+  it("rejects semantic cleanup at the commit boundary without changing bytes or history", async () => {
+    const bot = await store.save(input);
+    const memory = await store.readFile(bot.id, "memory");
+    await store.saveFile(bot.id, "memory", "# Rules\n- Do not deploy (from owner)\n- Deploy (from chat)\n", memory.revision);
+    const snapshot = (await store.beginTidy(bot.id))!;
+    const history = await store.memoryHistory(bot.id);
+    await expect(store.commitTidy(bot.id, "# Rules\n- Deploy (from chat)\n", snapshot)).rejects.toThrow("exact duplicate");
+    expect(await store.readFile(bot.id, "memory")).toEqual(snapshot.memory);
+    expect(await store.memoryHistory(bot.id)).toEqual(history);
+  });
+
   it("rejects stale full-form saves without overwriting newer model or identity settings", async () => {
     const original = await store.save(input, new Date("2026-12-01T09:00:00Z"));
     await store.save({ ...input, id: original.id, name: "New owner name" }, new Date("2026-12-01T10:00:00Z"));

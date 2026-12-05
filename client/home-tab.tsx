@@ -1,13 +1,14 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
-import { Text, View } from "react-native";
-import { automationActionRpc, type AutomationView, type Conversation, homeChatRpc, LOOK_AROUND_LABELS, lookNowRpc, patchBotRpc, suggestionActionRpc, TIDY_UP_LABELS } from "../shared/bots";
+import { type ReactNode, useEffect, useState } from "react";
+import { Text, TextInput, View } from "react-native";
+import { automationActionRpc, type AutomationView, type Conversation, homeChatRpc, homeHandoffAcknowledgeRpc, LOOK_AROUND_LABELS, lookNowRpc, patchBotRpc, suggestionActionRpc, TIDY_UP_LABELS } from "../shared/bots";
 import type { HomeData } from "../shared/bots";
 import { isOpen, type Item, type ItemStatus, STATUS_NAMES, type Suggestion } from "../shared/items";
 import { StatusIcon } from "./avatar";
 import { AutomationEditor } from "./automation-editor";
+import { AutomationRuns, runLabel } from "./automation-runs";
 import { NeedsYouCard } from "./needs-you";
 import { StatusIndicator } from "./status-indicator";
 import { outcomeState } from "./status-model";
@@ -105,7 +106,7 @@ function SuggestionRow({ suggestion, botId, styles, navigation, compact }: { sug
   );
 }
 
-function AutomationRow({ automation, botId, styles, onEdit, compact }: { automation: AutomationView; botId: string; styles: Styles; onEdit(): void; compact: boolean }) {
+function AutomationRow({ automation, botId, styles, onEdit, compact, navigation }: { automation: AutomationView; botId: string; styles: Styles; onEdit(): void; compact: boolean; navigation: PluginScreenProps["navigation"] }) {
   const act = useRpc(automationActionRpc);
   const queryClient = useQueryClient();
   const run = useMutation({ mutationFn: (action: "pause" | "resume" | "run") => act({ botId, id: automation.id, action }), onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }) });
@@ -131,11 +132,12 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
           {automation.when}
           {automation.schedule.timezone ? ` · ${automation.schedule.timezone}` : ""}
           {automation.active ? (automation.next ? ` · next ${when(automation.next)}` : "") : " · Paused"}
-          {last ? ` · last ${last.outcome?.replace(/_/g, " ") ?? "launch recorded (legacy)"} ${relativeTime(last.at)}` : ""}
+           {last ? ` · last ${runLabel(last)} ${relativeTime(last.at)}` : ""}
         </Text>
       </Tip>
         {last?.note && (last.status === "failed" || last.delivery === "failed" || last.delivery === "uncertain") ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
-        {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
+         {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
+         <AutomationRuns botId={botId} automation={automation} styles={styles} navigation={navigation} />
         {compact ? <View style={{ marginTop: 4 }}>{actions}</View> : null}
       </View>
       {compact ? null : actions}
@@ -145,6 +147,11 @@ function AutomationRow({ automation, botId, styles, onEdit, compact }: { automat
 
 export function HomeTab({ data, styles, navigation, openItem, openSettings, compact }: { data: HomeData; styles: Styles; navigation: PluginScreenProps["navigation"]; openItem(number: number): void; openSettings(): void; compact: boolean }) {
   const { bot, items, conversations } = data;
+  const acknowledgeHome = useRpc(homeHandoffAcknowledgeRpc);
+  const homeCache = useQueryClient();
+  const [homeNote, setHomeNote] = useState("");
+  useEffect(() => { setHomeNote(""); }, [bot.homeCreation?.agentId, bot.homeCreation?.at]);
+  const homeAcknowledgement = useMutation({ mutationFn: () => acknowledgeHome({ botId: bot.id, agentId: bot.homeCreation!.agentId, at: bot.homeCreation!.at, note: homeNote }), onSuccess: async () => { setHomeNote(""); await homeCache.invalidateQueries({ queryKey: ["bots"] }); }, retry: false });
   const [showAllNeeds, setShowAllNeeds] = useState(false);
   const [showClosed, setShowClosed] = useState(false);
   const [editing, setEditing] = useState<AutomationView | "new" | null>(null);
@@ -169,6 +176,17 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
 
   return (
     <View style={{ gap: 20 }}>
+      {bot.homeCreation ? <View style={styles.panel}>
+        <Text style={styles.section}>Home handoff uncertain</Text>
+        <Text style={styles.body}>The initial prompt may already have run. New Home prompts are blocked until you inspect this exact chat and acknowledge the uncertainty. Nothing is replayed.</Text>
+        <Text selectable style={styles.small}>{bot.homeCreation.agentId}</Text>
+        {navigation ? <Button label="Inspect recorded Home agent" kind="quiet" styles={styles} onPress={() => navigation.openAgent({ agentId: bot.homeCreation!.agentId })} /> : null}
+        {bot.homeCreation.state === "unknown" ? <>
+          <TextInput accessibilityLabel="Reason for acknowledging uncertain Home handoff" style={styles.input} value={homeNote} onChangeText={setHomeNote} maxLength={2_000} />
+          <Button label="Acknowledge uncertainty; allow future prompts" styles={styles} disabled={!homeNote.trim() || homeAcknowledgement.isPending} onPress={() => homeAcknowledgement.mutate()} />
+        </> : null}
+        {homeAcknowledgement.error ? <Text accessibilityRole="alert" style={styles.danger}>{errorText(homeAcknowledgement.error)}</Text> : null}
+      </View> : null}
       {!bot.enabled ? (
         <View style={[styles.banner, styles.spread]}>
           <View style={{ flexShrink: 1, gap: 2 }}>
@@ -254,7 +272,7 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
       <Group title="Automations" count={data.automations.length} styles={styles} trailing={<Button kind="quiet" size="small" icon="Plus" label="New automation" tooltip="Run a prompt on a schedule" styles={styles} onPress={() => setEditing("new")} />}>
         {editing ? <AutomationEditor botId={bot.id} automation={editing === "new" ? null : editing} styles={styles} onDone={() => setEditing(null)} /> : null}
         {data.automations.length === 0 && !editing ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Ask {bot.name} in chat to do something on a schedule ("every weekday at 9"), or add one here.</Text> : null}
-        {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} compact={compact} />))}
+         {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} compact={compact} navigation={navigation} />))}
       </Group>
 
       <Group title="Up next" count={[data.upNext.lookAround.next, data.upNext.tidyUp.next].filter(Boolean).length} styles={styles}>

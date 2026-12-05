@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.12.0
+
+- Validate complete item snapshots before saving; keep permission cards restricted to exact tool identities and complete supported inputs.
+- Save connector acceptance and handoff intent durably; retain interrupted outcomes as unknown without replay and expose tracking acknowledgement.
+- Reserve automation capacity before launch, preserve unresolved history, add overlap controls and a run inspector with honest completion labels.
+- Save worker identity before creation, preserve closed-item state across late replies and distinguish tracking acknowledgement from stopping work.
+- Record optional deliverable evidence, remove only exact duplicate memory facts locally, and include compact descriptions in Skill discovery.
+- Expand deterministic regression coverage for interruption, ownership, concurrent admission, stale acknowledgement and evidence preservation.
+
 ## 2.11.2
 
 - Queue awaited Home Chat follow-ups through the daemon instead of observing idle state before sending. Successful completion means daemon acceptance, not a finished bot turn.

@@ -47,6 +47,26 @@ export const deliverySchema = z.object({
 export type Delivery = z.infer<typeof deliverySchema>;
 export const MAX_DELIVERIES = 200;
 
+export const inboundEventSchema = z.object({
+  kind: connectorKindSchema, thread: z.string().min(1).max(1000), where: z.string().max(1000), url: z.string().max(2000).nullable(),
+  senderId: z.string().min(1).max(500), senderName: z.string().max(500), fromOwner: z.boolean(), text: z.string().max(8000),
+  handle: z.string().max(100).nullable(), scope: z.string().min(1).max(500),
+});
+export const inboxEntrySchema = z.object({
+  id: z.string().uuid(), eventId: z.string().min(1).max(2000), account: z.string().min(1).max(1000), kind: connectorKindSchema,
+  generation: z.string().uuid().optional(),
+  thread: z.string().min(1).max(1000), botId: z.string().nullable(), event: inboundEventSchema.nullable(),
+  desiredAgentId: z.string().uuid(), messageId: z.string().uuid(), agentId: z.string().nullable(),
+  phase: z.enum(["pending", "creating", "sending", "accepted", "rejected", "unknown"]),
+  revision: z.number().int().positive(), at: z.string(), updatedAt: z.string(), note: z.string().max(2000).nullable(),
+  acknowledged: z.object({ at: z.string(), reason: z.string().trim().min(1).max(2000) }).optional(),
+});
+export type InboxEntry = z.infer<typeof inboxEntrySchema>;
+export function protectedInbox(entry: InboxEntry): boolean {
+  return entry.phase === "pending" || entry.phase === "creating" || entry.phase === "sending" || (entry.phase === "unknown" && !entry.acknowledged);
+}
+export const acknowledgeInboxSchema = z.object({ id: z.string().uuid(), revision: z.number().int().positive(), reason: z.string().trim().min(1).max(2000) });
+
 export const connectInputSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("slack"), appToken: z.string().regex(/^xapp-/, "The app-level token starts with xapp-"), botToken: z.string().regex(/^xoxb-/, "The bot token starts with xoxb-"), ownerId: z.string().regex(/^[UW][A-Z0-9]+$/, "Your Slack member ID looks like U0123ABCD") }),
   z.object({ kind: z.literal("github"), mode: z.enum(["gh-cli", "token"]), token: z.string().optional() }),
@@ -57,8 +77,9 @@ export type ConnectInput = z.infer<typeof connectInputSchema>;
 export const connectorsStatusRpc = defineRpc({
   name: "botwise.connectors.status",
   input: z.object({}),
-  output: z.object({ connections: z.array(connectionStatusSchema), deliveries: z.array(deliverySchema) }),
+  output: z.object({ connections: z.array(connectionStatusSchema), deliveries: z.array(deliverySchema), inbox: z.array(inboxEntrySchema).default([]) }),
 });
+export const connectorsAcknowledgeRpc = defineRpc({ name: "botwise.connectors.acknowledge", input: acknowledgeInboxSchema, output: z.object({ ok: z.literal(true) }) });
 export const connectorsConnectRpc = defineRpc({ name: "botwise.connectors.connect", input: connectInputSchema, output: z.object({ status: connectionStatusSchema }) });
 export const connectorsDisconnectRpc = defineRpc({ name: "botwise.connectors.disconnect", input: z.object({ kind: connectorKindSchema }), output: z.object({ ok: z.literal(true) }) });
 export const slackManifestRpc = defineRpc({ name: "botwise.connectors.slack.manifest", input: z.object({}), output: z.object({ yaml: z.string(), createUrl: z.string() }) });

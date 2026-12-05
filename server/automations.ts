@@ -1,9 +1,34 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
 import { type Automation, type AutomationRun, automationSchema, MAX_AUTOMATIONS, MAX_RUNS_KEPT, MAX_SUGGESTIONS, type Schedule, type Suggestion, suggestionSchema } from "../shared/items";
 import { parseCron, scheduleToCron } from "./cron";
 import { type BotStore, readJson } from "./store";
+
+export const MAX_ACTIVE_RUNS = 20;
+export const MAX_PROTECTED_RUNS = 100;
+const ACTIVE_OUTCOMES = ["running", "waiting_permission", "unknown"];
+const ACTIVE_PHASES = ["creating", "dispatching", "running", "waiting_permission", "unknown"];
+export function activeRun(run: AutomationRun): boolean {
+  return !run.acknowledgedAt && (ACTIVE_OUTCOMES.includes(run.outcome ?? "") || ACTIVE_PHASES.includes(run.phase ?? "") || (!run.outcome && run.status === "running"));
+}
+export function protectedRun(run: AutomationRun): boolean {
+  return !run.acknowledgedAt && (activeRun(run) || run.delivery === "sending" || run.delivery === "uncertain");
+}
+function retainRuns(runs: AutomationRun[]): AutomationRun[] {
+  let resolved = 0;
+  return runs.filter((run) => protectedRun(run) || resolved++ < MAX_RUNS_KEPT);
+}
+function uniqueRun(rows: Automation[], input: AutomationRun): AutomationRun {
+  const used = new Set(rows.flatMap((row) => row.runs.map((run) => run.at)));
+  let at = input.at;
+  if (used.has(at)) {
+    let time = Date.parse(at);
+    if (!Number.isFinite(time)) time = Date.now();
+    do { at = new Date(++time).toISOString(); } while (used.has(at));
+  }
+  return { ...input, at, id: randomUUID(), observedAt: new Date().toISOString() };
+}
 
 // A bot's automations (automations.json) and its look-around suggestions (suggestions.json).
 export class AutomationStore {
@@ -12,11 +37,14 @@ export class AutomationStore {
   recover(botId: string): Promise<void> {
     return this.change(botId, (automations) => {
       for (const automation of automations) for (const run of automation.runs) {
-        if (run.delivery === "sending") { run.delivery = "uncertain"; run.note = "Result delivery was interrupted. Inspect Home Chat before sending again; the run has not been replayed."; }
-        if (["running", "waiting_permission"].includes(run.outcome ?? "")) {
+        if (run.delivery === "sending") { run.delivery = "uncertain"; run.deliveryNote = "Result delivery was interrupted. Inspect Home Chat before sending again; the run has not been replayed."; run.note = run.deliveryNote; }
+        if (!run.acknowledgedAt && (run.status === "running" || ["creating", "dispatching", "running", "waiting_permission"].includes(run.phase ?? ""))) {
           run.outcome = "unknown";
+          run.phase = "unknown";
           run.status = "skipped";
-          run.note = "Tracking was interrupted. Inspect the run's agent; it has not been relaunched.";
+          run.dispatchNote = "Tracking was interrupted. Execution may still exist. Inspect the run's agent; it has not been relaunched.";
+          run.note = run.dispatchNote;
+          run.observedAt = new Date().toISOString();
         }
       }
     });
@@ -35,12 +63,14 @@ export class AutomationStore {
     return this.bots.serialize(async () => {
       const automations = await this.list(botId);
       const result = apply(automations);
-      await this.bots.writeAtomic(this.path(botId, "automations"), `${JSON.stringify(automations, null, 2)}\n`);
+      for (const automation of automations) automation.runs = retainRuns(automation.runs);
+      const next = z.array(automationSchema).parse(automations);
+      await this.bots.writeAtomic(this.path(botId, "automations"), `${JSON.stringify(next, null, 2)}\n`);
       return result;
     });
   }
 
-  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"] }, now = new Date()): Promise<Automation> {
+  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"] }, now = new Date()): Promise<Automation> {
     parseCron(scheduleToCron(input.schedule));
     this.validate(input);
     return this.change(botId, (automations) => {
@@ -52,7 +82,7 @@ export class AutomationStore {
     });
   }
 
-  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime">>, now = new Date()): Promise<Automation> {
+  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy">>, now = new Date()): Promise<Automation> {
     if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
     return this.change(botId, (automations) => {
       const automation = automations.find((candidate) => candidate.id === id);
@@ -65,12 +95,15 @@ export class AutomationStore {
     });
   }
 
-  reviewed(botId: string, id: string, expected: string, action: "update" | "pause" | "resume" | "delete" | "run", patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "runtime">> = {}): Promise<Automation> {
+  reviewed(botId: string, id: string, expected: string, action: "update" | "pause" | "resume" | "delete" | "run", patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "runtime" | "overlapPolicy">> = {}): Promise<Automation> {
     return this.change(botId, (rows) => {
       const index = rows.findIndex((row) => row.id === id);
       const row = rows[index];
       if (!row || JSON.stringify(row) !== expected) throw new Error("Automation changed since the preview. Propose again.");
-      if (action === "delete") rows.splice(index, 1);
+      if (action === "delete") {
+        if (row.runs.some(protectedRun)) throw new Error("Automation has protected runs. Inspect and acknowledge unknown tracking before deleting.");
+        rows.splice(index, 1);
+      }
       else if (action === "update") {
         this.validate({ ...row, ...patch });
         if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
@@ -86,19 +119,30 @@ export class AutomationStore {
   beginTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null): Promise<void> {
     return this.change(botId, (rows) => {
       const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
-      if (run && run.agentId === agentId && ["running", "waiting_permission"].includes(run.outcome ?? "") && run.turnId === null && turnId) run.turnId = turnId;
+      if (run && run.agentId === agentId && ["running", "waiting_permission"].includes(run.outcome ?? "") && run.turnId == null && turnId) {
+        run.turnId = turnId;
+        run.phase = "running";
+        run.startedAt ??= new Date().toISOString();
+        run.observedAt = new Date().toISOString();
+      }
     });
   }
 
   completeTurn(botId: string, id: string, at: string, agentId: string, turnId: string | null, outcome: "succeeded" | "failed" | "canceled", note: string | null, deliver = false): Promise<boolean> {
     return this.change(botId, (rows) => {
       const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
-      if (!run || run.agentId !== agentId || !turnId || (run.turnId != null && run.turnId !== turnId) || !["running", "waiting_permission"].includes(run.outcome ?? "")) return false;
+      if (!run || run.agentId !== agentId || !turnId || (run.turnId != null && run.turnId !== turnId)) return false;
+      const exactUnknown = run.outcome === "unknown" && !run.acknowledgedAt && run.turnId === turnId;
+      if (!["running", "waiting_permission"].includes(run.outcome ?? "") && !exactUnknown) return false;
       // Turn hooks do not wait: the first completion can reach storage before turn-before.
       run.turnId = turnId;
       run.status = outcome === "succeeded" ? "succeeded" : "failed";
       run.outcome = outcome;
+      run.phase = "ended";
+      run.endedAt = new Date().toISOString();
+      run.observedAt = run.endedAt;
       run.note = note;
+      if (deliver && run.delivery) return false;
       if (deliver) run.delivery = "sending";
       return true;
     });
@@ -116,6 +160,7 @@ export class AutomationStore {
     return this.change(botId, (automations) => {
       const index = automations.findIndex((candidate) => candidate.id === id);
       if (index === -1) throw new Error("That automation no longer exists.");
+      if (automations[index].runs.some(protectedRun)) throw new Error("Automation has protected runs. Inspect and acknowledge unknown tracking before deleting.");
       automations.splice(index, 1);
     });
   }
@@ -126,8 +171,9 @@ export class AutomationStore {
       const automation = automations.find((candidate) => candidate.id === id);
       if (!automation) return false;
       if (automation.lastSlot && automation.lastSlot >= slot) return false;
+      if (protectedRun(run) && automation.runs.filter(protectedRun).length >= MAX_PROTECTED_RUNS) return false;
       automation.lastSlot = slot;
-      automation.runs = [run, ...automation.runs].slice(0, MAX_RUNS_KEPT);
+      automation.runs = retainRuns([run, ...automation.runs]);
       return true;
     });
   }
@@ -137,14 +183,96 @@ export class AutomationStore {
     return this.change(botId, (automations) => {
       const automation = automations.find((candidate) => candidate.id === id);
       if (!automation) throw new Error("That automation no longer exists.");
-      automation.runs = [run, ...automation.runs].slice(0, MAX_RUNS_KEPT);
+      if (protectedRun(run) && automation.runs.filter(protectedRun).length >= MAX_PROTECTED_RUNS) throw new Error("100 protected runs retained. Inspect and acknowledge unknown tracking first.");
+      automation.runs = retainRuns([run, ...automation.runs]);
     });
   }
 
   finish(botId: string, id: string, at: string, patch: Partial<AutomationRun>): Promise<void> {
     return this.change(botId, (automations) => {
       const run = automations.find((candidate) => candidate.id === id)?.runs.find((candidate) => candidate.at === at);
-      if (run && !(["succeeded", "failed", "canceled", "unknown"].includes(run.outcome ?? "") && ["running", "waiting_permission"].includes(patch.outcome ?? ""))) Object.assign(run, patch);
+      if (!run) return;
+      const next = { ...patch };
+      delete next.id;
+      delete next.at;
+      delete next.slot;
+      delete next.trigger;
+      delete next.acknowledgedAt;
+      delete next.acknowledgementNote;
+      if (run.agentId) delete next.agentId;
+      if (run.turnId) delete next.turnId;
+      if (run.startedAt) delete next.startedAt;
+      // Late create/send returns may add receipts, but cannot rewrite a completed hook.
+      if (["launched", "succeeded", "failed", "canceled", "unknown"].includes(run.outcome ?? "")) {
+        delete next.outcome;
+        delete next.status;
+        delete next.phase;
+        delete next.endedAt;
+        if (patch.outcome) delete next.note;
+      }
+      const phases = ["creating", "dispatching", "running", "waiting_permission"];
+      if (next.phase && phases.includes(next.phase) && phases.indexOf(next.phase) < phases.indexOf(run.phase ?? "")) delete next.phase;
+      if (run.delivery === "sent" && next.delivery && next.delivery !== "sent") {
+        delete next.delivery;
+        delete next.deliveryNote;
+        delete next.note;
+      }
+      Object.assign(run, next, { observedAt: new Date().toISOString() });
+      if (next.outcome && ["launched", "succeeded", "failed", "canceled"].includes(next.outcome)) {
+        run.phase = "ended";
+        if (next.outcome === "launched") run.status = "succeeded";
+        run.endedAt ??= run.observedAt;
+      } else if (next.outcome === "unknown") run.phase = "unknown";
+      if (run.phase === "ended") run.endedAt ??= run.observedAt;
+    });
+  }
+
+  async admit(botId: string, id: string, slot: string | null, input: AutomationRun): Promise<{ admitted: boolean; reason: string | null; run: AutomationRun | null }> {
+    return this.bots.serialize(async () => {
+      const bot = await this.bots.get(botId);
+      const rows = await this.list(botId);
+      const automation = rows.find((row) => row.id === id);
+      if (!automation) return { admitted: false, reason: "That automation no longer exists.", run: null };
+      if (!bot.enabled || (slot !== null && !automation.active)) return { admitted: false, reason: "Bot or schedule is paused.", run: null };
+      if (slot !== null && automation.lastSlot && automation.lastSlot >= slot) return { admitted: false, reason: "Scheduled occurrence already consumed.", run: null };
+      if (automation.runs.filter(protectedRun).length >= MAX_PROTECTED_RUNS) {
+        if (slot !== null) {
+          automation.lastSlot = slot;
+          await this.bots.writeAtomic(this.path(botId, "automations"), `${JSON.stringify(z.array(automationSchema).parse(rows), null, 2)}\n`);
+        }
+        return { admitted: false, reason: `100 protected runs retained. ${slot !== null ? "Scheduled occurrence skipped without dispatch; " : ""}inspect and acknowledge unknown tracking first.`, run: null };
+      }
+      const active = rows.reduce((count, row) => count + row.runs.filter(activeRun).length, 0);
+      const reason = active >= MAX_ACTIVE_RUNS ? `Bot has ${active} active or unknown runs (limit 20). Inspect runs before trying again.` : automation.overlapPolicy === "skip" && automation.runs.some(activeRun) ? `Overlap skipped: this automation has ${automation.runs.filter(activeRun).length} active or unknown run(s). Inspect its runs.` : null;
+      if (reason && slot === null) return { admitted: false, reason, run: null };
+      const run = uniqueRun(rows, { ...input, slot, trigger: slot === null ? "manual" : "scheduled" });
+      delete run.acknowledgedAt;
+      delete run.acknowledgementNote;
+      delete run.endedAt;
+      if (reason) Object.assign(run, { status: "skipped", outcome: undefined, phase: "ended", endedAt: run.observedAt, note: reason });
+      else {
+        run.status = "running";
+        run.outcome = "running";
+        run.phase = input.phase === "dispatching" ? "dispatching" : "creating";
+      }
+      if (slot !== null) automation.lastSlot = slot;
+      automation.runs = retainRuns([run, ...automation.runs]);
+      const next = z.array(automationSchema).parse(rows);
+      await this.bots.writeAtomic(this.path(botId, "automations"), `${JSON.stringify(next, null, 2)}\n`);
+      return { admitted: !reason, reason, run };
+    });
+  }
+
+  acknowledge(botId: string, id: string, at: string, expected: string, note: string): Promise<AutomationRun> {
+    return this.change(botId, (rows) => {
+      const run = rows.find((row) => row.id === id)?.runs.find((row) => row.at === at);
+      if (!run || JSON.stringify(run) !== expected) throw new Error("Run changed since inspection. Refresh and inspect again; your note has not been saved.");
+      if (!note.trim() || note.length > 2000) throw new Error("Add an acknowledgement note of 1-2000 characters.");
+      if (run.acknowledgedAt || (run.outcome !== "unknown" && run.delivery !== "uncertain") || (activeRun(run) && run.outcome !== "unknown")) throw new Error("Only unknown execution or uncertain delivery can be acknowledged. This does not stop active work.");
+      run.acknowledgedAt = new Date().toISOString();
+      run.acknowledgementNote = note.trim();
+      run.observedAt = run.acknowledgedAt;
+      return structuredClone(run);
     });
   }
 

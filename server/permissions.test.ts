@@ -15,6 +15,16 @@ function handle(fields: { bound?: boolean; requests?: unknown[]; snapshot?: unkn
 }
 
 describe("respondToRequest", () => {
+  it("refuses a foreign memory suffix instead of approving undisplayed inputs", async () => {
+    const { value, respond } = handle({ requests: [{ id: "r1", kind: "tool", name: "mcp__other__bot_remember", input: { note: "Visible note", destination: "elsewhere" }, detail: { type: "unknown" } }] });
+    await expect(respondToRequest(value, { requestId: "r1", behavior: "allow" })).rejects.toThrow("Answer it in the chat");
+    expect(respond).not.toHaveBeenCalled();
+  });
+  it("requires full chat review for extra inputs on the real memory tool", async () => {
+    const { value, respond } = handle({ requests: [{ id: "r1", kind: "tool", name: "mcp__paseo__bot_remember", input: { note: "Visible note", extra: true }, detail: { type: "unknown" } }] });
+    await expect(respondToRequest(value, { requestId: "r1", behavior: "allow" })).rejects.toThrow("Answer it in the chat");
+    expect(respond).not.toHaveBeenCalled();
+  });
   it("answers a pending approval on a bot conversation", async () => {
     const { value, respond } = handle();
     await respondToRequest(value, { requestId: "r1", behavior: "allow" });

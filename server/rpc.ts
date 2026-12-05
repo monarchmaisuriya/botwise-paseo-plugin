@@ -137,7 +137,7 @@ export type Services = {
   // Sends the owner's text to a bot's chat; true when it was delivered.
   deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean>;
   // False when a run of it is already going.
-  runAutomationNow(paseo: PaseoApi, bot: Bot, automation: Automation): boolean;
+  runAutomationNow(paseo: PaseoApi, bot: Bot, automation: Automation): Promise<boolean>;
 };
 
 // server.handle, passing each call's daemon connection to `connect` first (the scheduler needs one).

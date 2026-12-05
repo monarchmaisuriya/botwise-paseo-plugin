@@ -3,9 +3,10 @@ import { Markdown } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { itemAnswerRpc, itemStatusRpc } from "../shared/bots";
+import { itemAnswerRpc, itemStatusRpc, workerInspectRpc, workerAcknowledgeRpc } from "../shared/bots";
 import { ITEM_STATUSES, type Item, type ItemEvent, type ItemQuestion, type ItemStatus, STATUS_NAMES } from "../shared/items";
 import { StatusIcon } from "./avatar";
+import { evidenceLabel } from "../shared/evidence";
 import { Button, errorText, FixedIcon, type Styles, Tip } from "./ui";
 
 const ACTOR: Record<ItemEvent["by"], string> = { bot: "", owner: "You", botwise: "Botwise" };
@@ -96,10 +97,14 @@ function QuestionCard({ question, botName, styles, busy, onAnswer }: { question:
 export function ItemView({ botId, botName, item, styles, navigation, onBack }: { botId: string; botName: string; item: Item; styles: Styles; navigation: PluginScreenProps["navigation"]; onBack(): void }) {
   const answerRpc = useRpc(itemAnswerRpc);
   const statusRpc = useRpc(itemStatusRpc);
+  const inspectWorker = useRpc(workerInspectRpc);
+  const acknowledgeWorker = useRpc(workerAcknowledgeRpc);
   const queryClient = useQueryClient();
   const [comment, setComment] = useState("");
   const [statusOpen, setStatusOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [workerSnapshot, setWorkerSnapshot] = useState<NonNullable<Item["workers"]>[number] | null>(null);
+  const [workerNote, setWorkerNote] = useState("");
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["bots"] });
   const answer = useMutation({
     mutationFn: (input: { questionId: string | null; answer: string }) => answerRpc({ botId, item: item.number, ...input }),
@@ -109,6 +114,8 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
     },
   });
   const setStatus = useMutation({ mutationFn: (status: ItemStatus) => statusRpc({ botId, item: item.number, status }), onSuccess: refresh });
+  const inspect = useMutation({ mutationFn: (attempt: string) => inspectWorker({ botId, item: item.number, attempt }), onSuccess: refresh, retry: false });
+  const acknowledge = useMutation({ mutationFn: () => acknowledgeWorker({ botId, item: item.number, attempt: workerSnapshot!.id, expected: JSON.stringify(workerSnapshot), note: workerNote }), onSuccess: async () => { setWorkerSnapshot(null); setWorkerNote(""); onBack(); await refresh(); }, retry: false });
   const open = item.questions.filter((question) => question.answer === null);
   const chat = item.links.find((link) => link.kind === "chat");
   const others = item.links.filter((link) => link.kind !== "chat");
@@ -173,6 +180,14 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
       ) : null}
 
       <View style={styles.fields}>
+        <View style={styles.fieldRow}>
+          <Text style={styles.fieldLabel}>Evidence</Text>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.body}>{evidenceLabel(item)}</Text>
+            {item.evidence ? <><Text selectable style={styles.body}>{item.evidence.summary}</Text>{item.evidence.checks.map((check, index) => <Text selectable key={index} style={styles.small}>{check.result.replace(/_/g, " ")}: {check.criterion}{check.reference ? ` · ${check.reference}` : ""}</Text>)}</> : null}
+          </View>
+        </View>
+        {item.links.some((link) => link.kind === "worker") ? <Text style={styles.small}>Closing this item does not stop linked workers. Open a worker to inspect its live state.</Text> : null}
         {chat ? (
           <View style={styles.fieldRow}>
             <Text style={styles.fieldLabel}>Chat</Text>
@@ -226,6 +241,26 @@ export function ItemView({ botId, botName, item, styles, navigation, onBack }: {
           </View>
         ) : null}
       </View>
+
+      {item.workers?.length ? <View style={{ gap: 8 }}>
+        <Text style={styles.section}>Worker attempts</Text>
+        {item.workers.map((worker) => <View key={worker.id} style={styles.panel}>
+          <Text style={styles.title}>{worker.title}</Text>
+          <Text selectable style={styles.small}>{worker.phase} · {worker.agentId}</Text>
+          {worker.note ? <Text selectable style={styles.body}>{worker.note}</Text> : null}
+          <View style={styles.row}>
+            {navigation ? <Button label="Open native worker" kind="quiet" styles={styles} onPress={() => navigation.openAgent({ agentId: worker.agentId })} /> : null}
+            <Button label="Refresh exact identity" kind="quiet" styles={styles} disabled={inspect.isPending} onPress={() => inspect.mutate(worker.id)} />
+            {worker.phase === "unknown" && !worker.acknowledgedAt ? <Button label="Acknowledge unknown tracking…" kind="quiet" styles={styles} onPress={() => { setWorkerSnapshot(structuredClone(worker)); setWorkerNote(""); }} /> : null}
+          </View>
+        </View>)}
+        {workerSnapshot ? <View style={{ gap: 8 }}>
+          <Text style={styles.body}>Release tracking only. The worker may still exist or run. This does not stop work or mark success; closed-item history may expire normally afterward.</Text>
+          <TextInput accessibilityLabel="Reason for acknowledging unknown worker" style={styles.input} value={workerNote} onChangeText={setWorkerNote} maxLength={2_000} />
+          <View style={styles.row}><Button label="Release tracking with warning" styles={styles} disabled={!workerNote.trim() || acknowledge.isPending} onPress={() => acknowledge.mutate()} /><Button label="Keep tracking" kind="quiet" styles={styles} onPress={() => setWorkerSnapshot(null)} /></View>
+        </View> : null}
+        {inspect.error || acknowledge.error ? <Text accessibilityRole="alert" style={styles.danger}>{errorText(inspect.error ?? acknowledge.error)} Refresh and inspect the current attempt before trying again.</Text> : null}
+      </View> : null}
 
       {item.description ? (
         <View style={styles.markdown}>

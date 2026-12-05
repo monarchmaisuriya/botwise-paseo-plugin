@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { type Bot, type BotPatch, type Conversation, patchBotRpc } from "../shared/bots";
-import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, slackManifestRpc } from "../shared/connectors";
+import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
 import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles, Tip } from "./ui";
 
@@ -14,7 +14,34 @@ const PLACES: Record<ConnectorKind, { label: string; placeholder: string; help: 
   github: { label: "Repositories", placeholder: "owner/repo, owner/other", help: "Up to 10. Botwise checks their issue and pull request comments every minute." },
   jira: { label: "Project keys", placeholder: "ENG, OPS", help: "At least one. Botwise checks issues updated in these projects every minute." },
 };
-const OUTCOME: Record<Delivery["outcome"], string> = { started: "Started a chat", continued: "Added to the chat", queued: "Sent to the chat", "not-allowed": "Not allowed to ask", paused: "Bot paused", "no-bot": "No bot matched", failed: "Failed", ignored: "Ignored" };
+const OUTCOME: Record<Delivery["outcome"], string> = { started: "Started a chat", continued: "Host accepted", queued: "Legacy queue record (send not confirmed)", "not-allowed": "Not allowed to ask", paused: "Bot paused", "no-bot": "No bot matched", failed: "Failed", ignored: "Ignored" };
+
+function InboxRow({ entry, styles, navigation, refresh }: { entry: InboxEntry; styles: Styles; navigation: PluginScreenProps["navigation"]; refresh(): void }) {
+  const acknowledge = useRpc(connectorsAcknowledgeRpc);
+  const [reason, setReason] = useState("");
+  const save = useMutation({ mutationFn: () => acknowledge({ id: entry.id, revision: entry.revision, reason }), onSuccess: refresh });
+  const label = entry.phase === "pending" ? "Queued locally" : entry.phase === "accepted" ? "Host accepted" : entry.phase === "unknown" ? "Unknown: no automatic replay" : entry.phase === "rejected" ? "Rejected before handoff" : "Handoff in progress";
+  return (
+    <View style={[styles.listRow, { gap: 6 }]}>
+      <Text style={styles.title}>{CONNECTOR_NAMES[entry.kind]} · {label}</Text>
+      <Text style={styles.small}>{entry.thread} · accepted locally {relativeTime(entry.at)} · updated {relativeTime(entry.updatedAt)}</Text>
+      <Text style={styles.small}>Event {entry.eventId}{"\n"}Message {entry.messageId}{"\n"}Agent {entry.agentId ?? entry.desiredAgentId}</Text>
+      {entry.note ? <Text style={styles.body}>{entry.note}</Text> : null}
+      {entry.event ? <Text style={styles.body}>{entry.event.text}</Text> : <Text style={styles.small}>Terminal message body expired after 48 hours.</Text>}
+      {navigation ? <Button kind="quiet" size="small" label="Inspect native agent" styles={styles} onPress={() => navigation.openAgent({ agentId: entry.agentId ?? entry.desiredAgentId })} /> : null}
+      {entry.acknowledged ? <Text style={styles.small}>Tracking acknowledged: {entry.acknowledged.reason}. The original effect is still unknown.</Text> : entry.phase === "unknown" ? (
+        <>
+          <Text style={styles.small}>Acknowledging releases tracking capacity and this thread. It does not resend, confirm delivery or stop work. Inspect the exact agent first. Unresolved message bodies remain on this computer until acknowledged.</Text>
+          <Field label="Acknowledgement reason" styles={styles}>
+            <TextInput accessibilityLabel="Acknowledgement reason" style={styles.input} value={reason} onChangeText={setReason} maxLength={2000} multiline />
+          </Field>
+          <Button kind="secondary" size="small" label={save.isPending ? "Acknowledging…" : "Acknowledge unknown tracking"} disabled={save.isPending || !reason.trim()} styles={styles} onPress={() => save.mutate()} />
+          {save.error ? <Text accessibilityRole="alert" style={styles.danger}>{errorText(save.error)} Your reason remains here. Refresh the saved entry before trying again.</Text> : null}
+        </>
+      ) : null}
+    </View>
+  );
+}
 
 function howToAsk(kind: ConnectorKind, handle: string): string {
   if (kind === "slack") return `Mention the Slack app and start with "${handle}", or send it a direct message. Replies in that thread go to the same chat.`;
@@ -167,10 +194,12 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
 // Where people reach the bot: Slack, GitHub and Jira, connected straight from this computer by Botwise itself.
 export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot: Bot; conversations: Conversation[]; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
   const statusRpc = useRpc(connectorsStatusRpc);
+  const [inboxPage, setInboxPage] = useState(0);
   const queryClient = useQueryClient();
   const status = useQuery({ queryKey: ["bots", "connectors"], queryFn: () => statusRpc({}), refetchInterval: 10_000 });
   const fromOutside = conversations.filter((conversation) => conversation.source === "env");
   const deliveries = (status.data?.deliveries ?? []).filter((delivery) => delivery.botId === bot.id || delivery.botId === null).slice(0, 15);
+  const inbox = (status.data?.inbox ?? []).filter((entry) => entry.botId === bot.id || entry.botId === null);
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["bots"] });
 
   return (
@@ -189,7 +218,20 @@ export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot:
         <Text style={styles.groupTitle}>What Botwise enforces for these chats</Text>
         <Text style={styles.body}>Only you, and people in {bot.name}'s Who can ask (Settings), can start or steer a chat. Messages from anyone else never reach the bot. Each Slack thread, GitHub issue or Jira issue gets one chat.</Text>
         <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from.</Text>
-        <Text style={styles.small}>Slack messages sent while Paseo is not running are not seen. GitHub and Jira catch up on the last 24 hours. A paused bot ignores messages.</Text>
+        <Text style={styles.small}>Durable acceptance begins only when a message is committed to the local inbox. Slack transport acknowledgement happens earlier and does not mean local acceptance. GitHub and Jira use a 24-hour lookback with bounded pages and comment windows, not guaranteed eventual retrieval. Messages may be lost before local acceptance. A paused bot rejects messages.</Text>
+        <Text style={styles.small}>Limits: 20 unresolved messages per thread, 200 overall, plus 200 terminal records. Terminal bodies expire after 48 hours; unresolved bodies remain owner-only until acknowledged. Host acceptance does not confirm completed work or an external reply.</Text>
+      </View>
+
+      <View style={{ gap: 8 }}>
+        <Text style={styles.groupTitle}>Local inbox · {inbox.length}</Text>
+        <Button kind="quiet" size="small" label={status.isFetching ? "Refreshing…" : "Refresh saved inbox"} disabled={status.isFetching} styles={styles} onPress={() => void status.refetch()} />
+        {inbox.length === 0 ? <Text style={styles.muted}>No locally accepted messages yet.</Text> : null}
+        {inbox.slice(inboxPage * 10, inboxPage * 10 + 10).map((entry) => <InboxRow key={entry.id} entry={entry} styles={styles} navigation={navigation} refresh={refresh} />)}
+        {inbox.length > 10 ? <View style={styles.row}>
+          <Button kind="quiet" size="small" label="Previous messages" disabled={inboxPage === 0} styles={styles} onPress={() => setInboxPage(inboxPage - 1)} />
+          <Text style={styles.small}>Page {inboxPage + 1}</Text>
+          <Button kind="quiet" size="small" label="Next messages" disabled={(inboxPage + 1) * 10 >= inbox.length} styles={styles} onPress={() => setInboxPage(inboxPage + 1)} />
+        </View> : null}
       </View>
 
       <View style={{ gap: 8 }}>

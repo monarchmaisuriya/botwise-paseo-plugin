@@ -1,10 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import type { Bot } from "../shared/bots";
 import {
   isOpen,
+  isProtectedWorker,
   type Item,
   type ItemActor,
   type ItemEvent,
+  type ItemEvidence,
   type ItemLink,
   type ItemOption,
   type ItemsFile,
@@ -35,7 +38,7 @@ function event(by: ItemActor, kind: ItemEvent["kind"], text: string, now: Date, 
 
 // Closed items beyond MAX_CLOSED_KEPT are dropped oldest first; open items are never dropped.
 function trim(items: Item[]): Item[] {
-  const closed = items.filter((item) => !isOpen(item.status)).sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
+  const closed = items.filter((item) => !isOpen(item.status) && !item.workers?.some(isProtectedWorker)).sort((a, b) => (b.closedAt ?? "").localeCompare(a.closedAt ?? ""));
   const drop = new Set(closed.slice(MAX_CLOSED_KEPT).map((item) => item.number));
   return items.filter((item) => !drop.has(item.number));
 }
@@ -68,6 +71,7 @@ export class ItemStore {
       const file = await this.read(botId);
       const result = apply(file);
       file.items = trim(file.items);
+      itemsFileSchema.parse(file);
       await this.bots.writeAtomic(this.path(botId), `${JSON.stringify(file, null, 2)}\n`);
       return result;
     });
@@ -80,6 +84,20 @@ export class ItemStore {
       apply(item);
       item.updatedAt = now.toISOString();
       return structuredClone(item);
+    });
+  }
+
+  changeWorker<T>(botId: string, number: number, apply: (item: Item, file: ItemsFile, bot: Bot) => T): Promise<T> {
+    return this.bots.serialize(async () => {
+      const bot = await this.bots.get(botId);
+      const file = await this.read(botId);
+      const item = file.items.find((candidate) => candidate.number === number);
+      if (!item) throw new ItemNotFoundError(number);
+      const result = apply(item, file, bot);
+      file.items = trim(file.items);
+      itemsFileSchema.parse(file);
+      await this.bots.writeAtomic(this.path(botId), `${JSON.stringify(file, null, 2)}\n`);
+      return result;
     });
   }
 
@@ -115,11 +133,14 @@ export class ItemStore {
   set(
     botId: string,
     number: number,
-    input: { title?: string; description?: string | null; doneMeans?: string | null; status?: ItemStatus; comment?: string; wait?: string; reason?: string; asks?: AskInput[] },
+    input: { title?: string; description?: string | null; doneMeans?: string | null; status?: ItemStatus; comment?: string; wait?: string; reason?: string; asks?: AskInput[]; evidence?: Omit<ItemEvidence, "source" | "recordedAt"> },
     by: ItemActor,
     now = new Date(),
   ): Promise<Item> {
     return this.update(botId, number, now, (item) => {
+      const reopening = !isOpen(item.status) && (input.status !== undefined ? isOpen(input.status) : Boolean(input.asks?.length));
+      if (input.title !== undefined || input.description !== undefined || input.doneMeans !== undefined || reopening) delete item.evidence;
+      if (input.evidence !== undefined) item.evidence = { ...input.evidence, source: by === "owner" ? "owner" : "bot", recordedAt: now.toISOString() };
       if (input.title !== undefined) item.title = input.title.trim();
       if (input.description !== undefined) item.description = input.description?.trim() || null;
       if (input.doneMeans !== undefined) item.doneMeans = input.doneMeans?.trim() || null;
@@ -133,7 +154,7 @@ export class ItemStore {
         item.questions = item.questions.filter((question) => question.answer !== null);
         for (const ask of input.asks) {
           if (ask.recommended !== null && (ask.recommended < 0 || ask.recommended >= ask.options.length)) throw new Error("--recommended must point at one of the options.");
-          item.questions.push({ id: id(), text: ask.text.trim(), options: ask.options, recommended: ask.recommended, answer: null, answeredAt: null });
+          item.questions.push({ id: id(), text: ask.text.trim(), options: ask.options.map((option) => ({ ...option, label: option.label.trim() })), recommended: ask.recommended, answer: null, answeredAt: null });
           item.events.push(event(by, "asked", ask.text.trim(), now));
         }
       }

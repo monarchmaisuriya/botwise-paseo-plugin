@@ -9,7 +9,7 @@ const ITEM_RULES = [
   '- When you need your owner to decide, put it on the item it is about, or add one, and set it to Needs you with bot_item_set: status "needs-you", a short comment with the context, and asks: each ask is one decision, one line under 140 characters ending in ?, with options as quick-reply buttons and the one you recommend. Your owner answers with a button or in their own words; the answer comes to this chat as a message starting with [Botwise: owner answered] and moves the item to In progress.',
   '- When an item\'s work is only waiting on something outside you, your workers and your owner (CI with no worker on it, a deploy, a teammate\'s review or reply, a usage-limit reset), set it to Waiting with wait_note naming what it waits on and what will wake you. Workers you start are your own work: In progress, not Waiting. Waiting on your owner is Needs you.',
   "- Put worker results and findings on their item with bot_item_comment, not only in chat. Change an item's status only when its work changes state.",
-  "- When done means is met, bot_item_done; when the work is dropped, bot_item_cancel with the reason. You close your own items.",
+  "- When done means is met, bot_item_done with observed evidence; when the work is dropped, bot_item_cancel with the reason. Closing alone is not verification and does not stop linked workers. Never report your own evidence as independently verified.",
   "- In replies people read outside Botwise, name the work in plain words from its item's title; use an item number only as a reference, never as the work's only name.",
 ];
 

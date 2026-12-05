@@ -47,7 +47,7 @@ export function nextLookAround(bot: Bot, now: Date): Date | null {
 
 // Memory upkeep runs once between 3 and 8 AM, after a day with new chats, nightly or weekly.
 export function tidyDue(bot: Bot, now: Date): boolean {
-  if (!bot.enabled || !bot.memoryEnabled || !bot.tidyUp.on || !backgroundSupported(bot)) return false;
+  if (!bot.enabled || !bot.memoryEnabled || !bot.tidyUp.on) return false;
   if (now.getHours() < TIDY_FROM_HOUR || now.getHours() >= TIDY_UNTIL_HOUR) return false;
   const last = bot.lastTidyAt ? Date.parse(bot.lastTidyAt) : 0;
   const tonight = new Date(now);
@@ -59,7 +59,7 @@ export function tidyDue(bot: Bot, now: Date): boolean {
 }
 
 export function nextTidy(bot: Bot, now: Date): Date | null {
-  if (!bot.memoryEnabled || !bot.tidyUp.on || !backgroundSupported(bot)) return null;
+  if (!bot.memoryEnabled || !bot.tidyUp.on) return null;
   const next = new Date(now);
   next.setHours(TIDY_FROM_HOUR, 0, 0, 0);
   if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 1);

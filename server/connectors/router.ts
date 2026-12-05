@@ -1,13 +1,15 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { BOT_METADATA_KEY, type Bot } from "../../shared/bots";
-import type { ConnectorKind } from "../../shared/connectors";
+import { type ConnectorKind, type InboxEntry, protectedInbox } from "../../shared/connectors";
 import type { BotStore } from "../store";
-import type { Vault } from "./vault";
+import { accountIdentity, type Vault } from "./vault";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
 // One message from outside, already parsed by its connector.
 export type InboundEvent = {
+  eventId?: string;
+  account?: string;
   kind: ConnectorKind;
   // Where replies go and which chat continues: slack:<team>:<channel>:<thread_ts>, github:<owner/repo>#<n>, jira:<KEY-1>.
   thread: string;
@@ -36,8 +38,6 @@ export type RouterDeps = {
   bots: BotStore;
   vault: Vault;
   paseo(): PaseoApi | null;
-  // Hands a message to an existing chat without waiting for it to be idle; true when it was accepted.
-  deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean> | boolean;
   log(line: string): void;
 };
 
@@ -107,64 +107,127 @@ const threadLocks = new Map<string, Promise<unknown>>();
 // the thread's chat. Chats it starts are "env" chats: item tools and bot_reply only, memory read-only. Events for the
 // same thread run one after another, so two quick messages never start two chats.
 export function route(deps: RouterDeps, event: InboundEvent): Promise<RouteOutcome> {
-  const previous = threadLocks.get(event.thread) ?? Promise.resolve();
-  const next = previous.then(() => routeNow(deps, event), () => routeNow(deps, event));
-  threadLocks.set(event.thread, next);
+  return acceptAndDrain(deps, event);
+}
+
+async function acceptAndDrain(deps: RouterDeps, event: InboundEvent): Promise<RouteOutcome> {
+  if (!event.eventId || !event.account) throw new Error("Connector event requires stable service event and account identity.");
+  const { eventId, account } = event;
+  const decision = await lockThread(`${event.thread}:accept`, async () => {
+  const state = await deps.vault.state();
+  const known = state.threads[event.thread];
+  const bots = await deps.bots.list();
+  const bot = known ? bots.find((candidate) => candidate.id === known.botId) : pickBot(bots, event);
+  const rejection = !bot ? "No bot listens there, or several do: name one." : !bot.enabled ? "Bot paused." : !listens(bot, event) ? "Bot no longer listens there." : !mayAsk(bot, event) ? "Sender is not allowed to ask this bot." : !ASKING_MODES[bot.provider.split("/")[0]] ? "Provider has no mode that asks before acting." : null;
+  const accepted = await deps.vault.acceptInbox({ eventId, account, kind: event.kind, thread: event.thread, botId: bot?.id ?? null, event, ...(rejection ? { rejection } : {}) });
+  return { accepted, rejection, bot };
+  });
+  const { accepted, rejection, bot } = decision;
+  if (!accepted.entry) return { outcome: "queued", botId: bot?.id ?? null, agentId: null, note: "Previously handled identity; no host call was made." };
+  if (rejection) return { outcome: !bot ? "no-bot" : !bot.enabled ? "paused" : !listens(bot, event) ? "no-bot" : !mayAsk(bot, event) ? "not-allowed" : "failed", botId: bot?.id ?? null, agentId: null, note: rejection };
+  await drainInbox(deps, event.thread);
+  const entry = (await deps.vault.state()).inbox.find((candidate) => candidate.id === accepted.entry!.id) ?? accepted.entry;
+  return { outcome: entry.phase === "accepted" ? (entry.agentId === entry.desiredAgentId ? "started" : "continued") : entry.phase === "pending" ? "queued" : "failed", botId: entry.botId, agentId: entry.agentId, note: entry.note };
+}
+
+function lockThread<T>(thread: string, operation: () => Promise<T>): Promise<T> {
+  const previous = threadLocks.get(thread) ?? Promise.resolve();
+  const next = previous.then(operation, operation);
+  threadLocks.set(thread, next);
   void next.finally(() => {
-    if (threadLocks.get(event.thread) === next) threadLocks.delete(event.thread);
+    if (threadLocks.get(thread) === next) threadLocks.delete(thread);
   }).catch(() => undefined);
   return next;
 }
 
-async function routeNow(deps: RouterDeps, event: InboundEvent): Promise<RouteOutcome> {
-  const paseo = deps.paseo();
-  const finish = async (result: RouteOutcome) => {
-    await deps.vault.record({ kind: event.kind, botId: result.botId, from: event.senderName, where: event.where, text: event.text, outcome: result.outcome, note: result.note, agentId: result.agentId });
-    deps.log(`botwise: ${event.kind} ${event.thread} from ${event.senderName} -> ${result.outcome}${result.note ? `: ${result.note}` : ""}`);
-    return result;
-  };
-  const state = await deps.vault.state();
-  const known = state.threads[event.thread];
-  const bots = await deps.bots.list();
-  const owner = known ? (bots.find((candidate) => candidate.id === known.botId) ?? null) : null;
-  // A thread stays with its bot while that bot still listens there. One thread has one chat, so on GitHub and Jira a
-  // "/<other handle>" in it is refused rather than handed to the wrong bot.
-  const namesOther = owner && event.handle && event.kind !== "slack" && owner.connectors[event.kind]?.handle.toLowerCase() !== event.handle.toLowerCase();
-  if (owner && namesOther) return finish({ outcome: "no-bot", botId: owner.id, agentId: known!.agentId, note: `This thread belongs to ${owner.name}; ask ${event.handle} in another issue.` });
-  if (owner && !listens(owner, event)) return finish({ outcome: "no-bot", botId: owner.id, agentId: null, note: `${owner.name} no longer listens on ${PLACE[event.kind]} there.` });
-  const bot = owner ?? (known ? null : pickBot(bots, event));
-  if (!bot) return finish({ outcome: "no-bot", botId: null, agentId: null, note: event.handle ? `No bot listens as "${event.handle}" there.` : "No bot listens there, or several do: name one." });
-  if (!bot.enabled) return finish({ outcome: "paused", botId: bot.id, agentId: null, note: null });
-  if (!paseo) return finish({ outcome: "failed", botId: bot.id, agentId: null, note: "Botwise has no daemon connection yet." });
-  // Text from someone not allowed to ask never reaches a chat, not even as context.
-  if (!mayAsk(bot, event)) return finish({ outcome: "not-allowed", botId: bot.id, agentId: null, note: `${event.senderName} (${event.kind}:${event.senderId}) is not in ${bot.name}'s Who can ask.` });
-  const prompt = framePrompt(bot, event);
-
-  if (known) {
-    const current = await paseo.agents.ref(known.agentId).refresh().catch(() => null);
-    if (current && !current.agent.archivedAt) {
-      const delivered = await deps.deliver(paseo, known.agentId, prompt);
-      return finish({ outcome: delivered ? "queued" : "failed", botId: bot.id, agentId: known.agentId, note: delivered ? null : "Could not reach the chat." });
+export async function drainInbox(deps: RouterDeps, thread?: string): Promise<void> {
+  const threads = [...new Set((await deps.vault.state()).inbox.filter((entry) => entry.phase === "pending" && (!thread || entry.thread === thread)).map((entry) => entry.thread))];
+  await Promise.all(threads.map((key) => lockThread(key, async () => {
+    const entries = (await deps.vault.state()).inbox.filter((entry) => entry.thread === key).reverse();
+    for (const entry of entries) {
+      if (entry.phase === "unknown" && !entry.acknowledged) break;
+      if (entry.phase !== "pending") continue;
+      await dispatch(deps, entry);
+      const latest = (await deps.vault.state()).inbox.find((candidate) => candidate.id === entry.id);
+      if (latest?.phase === "unknown" || latest?.phase === "pending") break;
     }
+  })));
+}
+
+async function dispatch(deps: RouterDeps, entry: InboxEntry): Promise<void> {
+  const event = entry.event!;
+  const update = (phase: InboxEntry["phase"], note: string | null, agentId = entry.agentId) => deps.vault.updateState((state) => {
+    const current = state.inbox.find((candidate) => candidate.id === entry.id)!;
+    if (current.phase === "rejected" || current.phase === "unknown" || current.phase === "accepted" || current.acknowledged) return;
+    const owner = state.threads[entry.thread];
+    if (["creating", "sending", "accepted"].includes(phase) && owner && (owner.botId !== entry.botId || (owner.account && owner.account !== entry.account) || (agentId && owner.agentId !== agentId))) {
+      Object.assign(current, { phase: current.phase === "pending" ? "rejected" : "unknown", note: "Thread ownership changed. This entry cannot claim another bot's chat; no further handoff will be attempted.", revision: current.revision + 1, updatedAt: new Date().toISOString() });
+      return;
+    }
+    Object.assign(current, { phase, note, agentId, revision: current.revision + 1, updatedAt: new Date().toISOString() });
+    if (phase === "creating") state.threads[entry.thread] = { botId: entry.botId!, agentId: entry.desiredAgentId, account: entry.account, confirmed: false };
+    if (phase === "accepted" && agentId) state.threads[entry.thread] = { botId: entry.botId!, agentId, account: entry.account, confirmed: true };
+  });
+  const credentials = await deps.vault.credentials();
+  const account = accountIdentity(credentials, entry.kind);
+  const bot = (await deps.bots.list()).find((candidate) => candidate.id === entry.botId);
+  const ownerId = entry.kind === "slack" ? credentials.slack?.ownerId : entry.kind === "github" ? credentials.github?.login : credentials.jira?.accountId;
+  event.fromOwner = entry.kind === "github" ? event.senderId.toLowerCase() === ownerId?.toLowerCase() : event.senderId === ownerId;
+  if (account !== entry.account || (entry.generation && entry.generation !== credentials.generations?.[entry.kind]) || !bot?.enabled || !listens(bot, event) || !mayAsk(bot, event) || (event.kind !== "slack" && event.handle && bot.connectors[event.kind]?.handle.toLowerCase() !== event.handle.toLowerCase())) {
+    await update("rejected", "Connection account, sender permission or bot scope changed before dispatch. No host call was made.");
+    return;
   }
+  const paseo = deps.paseo();
+  if (!paseo) return;
+  const state = await deps.vault.state();
+  if (state.inbox.some((candidate) => candidate.thread === entry.thread && candidate.phase === "unknown" && protectedInbox(candidate))) return;
+  const known = state.threads[entry.thread];
+  if (known && known.botId !== entry.botId) { await update("rejected", "Thread belongs to another bot. No host handoff was attempted."); return; }
+  if (known?.account && known.account !== entry.account) { await update("rejected", "Thread belongs to another connection account."); return; }
   const provider = bot.provider.split("/")[0];
   const mode = ASKING_MODES[provider];
-  if (!mode) return finish({ outcome: "failed", botId: bot.id, agentId: null, note: `${bot.provider} has no mode that asks before acting, so it cannot take messages from outside.` });
-  if (overLimit(event.kind, event.senderId)) return finish({ outcome: "failed", botId: bot.id, agentId: null, note: "Rate limited: too many new chats from outside this hour." });
-  recent.push({ kind: event.kind, sender: event.senderId, at: Date.now() });
+  if (!mode) { await update("rejected", "Provider has no mode that asks before acting."); return; }
+  if (!known && overLimit(event.kind, event.senderId)) { await update("rejected", "Rate limited: too many new chats from outside this hour."); return; }
+  if (known) {
+    try {
+      const current = await paseo.agents.ref(known.agentId).refresh();
+      if (!current || current.agent.id !== known.agentId || current.agent.archivedAt) { await update("rejected", "The exact linked chat is unavailable or archived. No replacement was created."); return; }
+      if (known.confirmed === false) {
+        const metadata = current.agent.metadata?.[BOT_METADATA_KEY] as { botId?: string; source?: string; thread?: string } | undefined;
+        if (metadata?.botId !== bot.id || metadata.source !== "env" || metadata.thread !== entry.thread) { await update("rejected", "The exact agent does not have matching bot, source and thread metadata. No chat was adopted."); return; }
+        const repaired = await deps.vault.updateState((next) => {
+          const owner = next.threads[entry.thread];
+          if (!owner || owner.botId !== entry.botId || owner.agentId !== known.agentId || owner.account !== known.account) return false;
+          next.threads[entry.thread] = { ...owner, confirmed: true };
+          return true;
+        });
+        if (!repaired) { await update("rejected", "Thread ownership changed during inspection. No chat was adopted or sent a message."); return; }
+      }
+    } catch { await update("pending", "Could not inspect the exact linked chat. Queued locally; a later drain will retry inspection only. No host send or replacement was attempted."); return; }
+  }
+  const latestBot = (await deps.bots.list()).find((candidate) => candidate.id === entry.botId);
+  const latestCredentials = await deps.vault.credentials();
+  if (!latestBot?.enabled || !listens(latestBot, event) || !mayAsk(latestBot, event) || accountIdentity(latestCredentials, entry.kind) !== entry.account || (entry.generation && latestCredentials.generations?.[entry.kind] !== entry.generation)) {
+    await update("rejected", "Account or authorization changed while inspecting the chat. No host call was made.");
+    return;
+  }
+  await update(known ? "sending" : "creating", null, known?.agentId ?? entry.desiredAgentId);
+  // Recheck the durable claim after the save: disconnect may have invalidated it while inspection was awaiting.
+  const claimed = (await deps.vault.state()).inbox.find((candidate) => candidate.id === entry.id)!;
+  const dispatchCredentials = await deps.vault.credentials();
+  if (claimed.phase !== (known ? "sending" : "creating")) return;
+  if (accountIdentity(dispatchCredentials, entry.kind) !== entry.account || (entry.generation && dispatchCredentials.generations?.[entry.kind] !== entry.generation)) { await update("rejected", "Connection changed before the host call. No handoff was attempted."); return; }
   try {
-    const agent = await paseo.agents.create({
-      config: { provider: `${provider}/${bot.model}`, modeId: mode },
-      cwd: bot.cwd,
-      title: `${bot.name} · ${event.where}`.slice(0, 120),
-      prompt,
-      metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "env", thread: event.thread } },
-    });
-    await deps.vault.updateState((next) => {
-      next.threads[event.thread] = { botId: bot.id, agentId: agent.id };
-    });
-    return finish({ outcome: "started", botId: bot.id, agentId: agent.id, note: null });
-  } catch (error) {
-    return finish({ outcome: "failed", botId: bot.id, agentId: null, note: error instanceof Error ? error.message : String(error) });
+    if (known) await paseo.agents.ref(known.agentId).send(framePrompt(bot, event), { messageId: entry.messageId, activeTurnBehavior: "queue" });
+    else {
+      recent.push({ kind: event.kind, sender: event.senderId, at: Date.now() });
+      const agent = await paseo.agents.create({ agentId: entry.desiredAgentId, idempotencyKey: entry.id, clientMessageId: entry.messageId, config: { provider: `${provider}/${bot.model}`, modeId: mode }, cwd: bot.cwd, title: `${bot.name} · ${event.where}`.slice(0, 120), prompt: framePrompt(bot, event), metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "env", thread: event.thread } } });
+      if (agent.id !== entry.desiredAgentId) throw new Error("Host returned a different agent identity; no thread was adopted.");
+    }
+    await update("accepted", "Host accepted the handoff; turn completion and external reply are not confirmed.", known?.agentId ?? entry.desiredAgentId);
+    deps.log(`botwise: connector inbox ${entry.id} host accepted`);
+  } catch {
+    await update("unknown", "Host handoff or receipt persistence failed. The effect may exist; it will not be replayed. Inspect the exact agent before acknowledging tracking.", known?.agentId ?? entry.desiredAgentId);
+    deps.log(`botwise: connector inbox ${entry.id} unknown; no replay`);
   }
 }

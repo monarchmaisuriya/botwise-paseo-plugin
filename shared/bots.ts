@@ -109,6 +109,8 @@ export const botSchema = z.object({
   connectors: botConnectorsSchema.default({}),
   // The agent id of the bot's Home Chat, null until it is first opened or after it was archived.
   homeChatId: z.string().nullable().default(null),
+  homeCreation: z.object({ agentId: z.string().uuid(), state: z.enum(["creating", "unknown"]), at: z.string() }).nullable().optional(),
+  homeCreationAcknowledgement: z.object({ agentId: z.string().uuid(), at: z.string(), note: z.string().min(1).max(2_000) }).optional(),
   // True until the owner's first message to a new bot is handled.
   firstRun: z.boolean().default(false),
   templateId: z.string().nullable().default(null),
@@ -333,13 +335,16 @@ export const itemAnswerRpc = defineRpc({
 
 export const itemStatusRpc = defineRpc({
   name: "botwise.item.status",
-  input: z.object({ botId: botIdSchema, item: z.number().int().positive(), status: itemStatusSchema, note: z.string().max(8_000).optional() }),
+  input: z.object({ botId: botIdSchema, item: z.number().int().positive(), status: itemStatusSchema, note: z.string().max(8_000).optional(), evidence: itemSchema.shape.evidence.unwrap().omit({ source: true, recordedAt: true }).optional() }),
   output: z.object({ item: itemSchema }),
 });
 
+export const workerInspectRpc = defineRpc({ name: "botwise.worker.inspect", input: z.object({ botId: botIdSchema, item: z.number().int().positive(), attempt: z.string().uuid() }), output: z.object({ item: itemSchema }) });
+export const workerAcknowledgeRpc = defineRpc({ name: "botwise.worker.acknowledge", input: z.object({ botId: botIdSchema, item: z.number().int().positive(), attempt: z.string().uuid(), expected: z.string().min(1), note: z.string().trim().min(1).max(2_000) }), output: z.object({ acknowledged: z.literal(true) }) });
+
 export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
-  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional() }),
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional() }),
   output: z.object({ automation: automationViewSchema }),
 });
 
@@ -348,6 +353,8 @@ export const automationActionRpc = defineRpc({
   input: z.object({ botId: botIdSchema, id: z.string(), action: z.enum(["pause", "resume", "run", "delete"]) }),
   output: z.object({ ok: z.literal(true) }),
 });
+
+export const automationRunAcknowledgeRpc = defineRpc({ name: "botwise.automation.run.acknowledge", input: z.object({ botId: botIdSchema, id: z.string().min(1), at: z.string().min(1), expected: z.string().min(1), note: z.string().trim().min(1).max(2_000) }), output: z.object({ ok: z.literal(true) }) });
 
 export const suggestionActionRpc = defineRpc({
   name: "botwise.suggestion.action",
@@ -379,6 +386,7 @@ export const homeChatRpc = defineRpc({
   input: z.object({ botId: botIdSchema, prompt: z.string().max(8_000).optional() }),
   output: z.object({ agentId: z.string() }),
 });
+export const homeHandoffAcknowledgeRpc = defineRpc({ name: "botwise.home.handoff.acknowledge", input: z.object({ botId: botIdSchema, agentId: z.string().uuid(), at: z.string(), note: z.string().trim().min(1).max(2_000) }), output: z.object({ ok: z.literal(true) }) });
 
 export const createFromTemplateRpc = defineRpc({
   name: "botwise.template.create",
