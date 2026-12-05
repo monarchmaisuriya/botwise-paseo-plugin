@@ -1,0 +1,33 @@
+# Work tracking and recovery
+
+Botwise owns accepted work records around native Paseo agents. The model's output is a report, not authoritative evidence that an external effect or deliverable succeeded.
+
+## Operational guarantees and limits
+
+- Item writes validate the entire next snapshot before saving. Invalid required text leaves the existing ledger unchanged.
+- Automation admission is serialized before dispatch. Each bot permits at most 20 active or unknown attempts; schedules can allow overlap or skip while active. Protected unknown execution/delivery survives terminal-history pruning.
+- Workers save intended native identity before creation and link receipts through the item store. Closing an item does not stop workers. Unknown attempts are never automatically relaunched.
+- Connector acceptance saves the incoming event and duplicate-detection mark together. Authorization and thread ownership are rechecked before handoff. Pending never-dispatched work can continue after temporary inspection failure. Ambiguous create/send outcomes are not replayed.
+- Host queue acceptance, ended execution, reported evidence and delivered output are distinct. Reported failed checks remain failed even when the item is closed. Owner assertions are labeled separately from bot reports.
+- Automatic memory cleanup removes exact duplicate fact-line bytes only, without a model call. Different dates, sources, negations, whitespace and line endings remain distinct. History and Undo preserve recovery.
+- Skill descriptions are derived from bounded text metadata or prose. They aid selection without expanding permissions or loading disabled content.
+
+These are single-process local file protocols, not transactions spanning arbitrary remote services. Stable identifiers support correlation; they do not establish exactly-once effects. Slack acknowledgement precedes local journal acceptance. GitHub/Jira catch-up is bounded by lookback, paging and comment windows. Events lost before local acceptance may not be recovered.
+
+## Inspecting uncertainty
+
+Use Runs for the recorded attempt, occurrence, native agent, turn, timing and full uncertainty notes. Use the connector journal or an item's worker attempts for their corresponding records. Inspect the exact native agent before deciding whether to release tracking. Acknowledgement requires the inspected identity/revision and a reason. It preserves uncertainty and releases capacity only: no repeat, success claim or termination occurs.
+
+An uncertain initial Home Chat handoff blocks further Home prompts until explicit acknowledgement. Recovering the Home agent identity alone does not prove the original prompt was absent.
+
+Usage is shown as unknown when unavailable. Count and backlog limits are enforced; Botwise does not claim token, monetary or runtime budget enforcement.
+
+## Upgrade and rollback
+
+Drain tracked activity before updating. Back up the complete Botwise data root, preserving permissions, and verify a restored copy. Do not run mixed-version writers against one root. Older versions can strip new optional intent/evidence fields: prefer restoring matching pre-upgrade code and data rather than retaining later files without a reviewed conversion. Preserve later evidence separately and reconcile work performed after the backup. A code rollback cannot undo external effects or stop existing native agents.
+
+## Verification
+
+Run `npm test` and `npm run typecheck`. Default tests use synthetic hosts and scratch-backed stores, with no paid model calls or real connector writes. Coverage includes invalid snapshots, exact approval identity, concurrent admission, protected retention, lost receipts, cross-bot thread ownership, legacy duplicate marks, unknown acknowledgement and byte-preserving cleanup.
+
+The deterministic reliability corpus includes 27 scenario definitions and 100 fixed interruption schedules plus a bounded local benchmark. These inject exceptions, not actual process/power loss, and use controlled native receipts. They do not measure provider quality, live transport reliability, native accessibility or production incident rates. The existing skipped test is not counted as passing coverage.

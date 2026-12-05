@@ -4,16 +4,15 @@ import type { ConnectInput, ConnectionStatus, ConnectorKind } from "../../shared
 import type { BotStore } from "../store";
 import { type GithubComment, githubReply, githubRequest, githubToEvent } from "./github";
 import { type JiraAuth, type JiraComment, jiraReply, jiraRequest, jiraToEvent } from "./jira";
-import { type InboundEvent, route } from "./router";
+import { drainInbox, type InboundEvent, route } from "./router";
 import { SlackSocket, slackIdentity, slackReply, slackToEvent } from "./slack";
-import { type Credentials, hint, Vault } from "./vault";
+import { accountIdentity, type Credentials, hint, Vault } from "./vault";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 type Fetch = typeof fetch;
 
 export const POLL_MS = 60_000;
 const BACKFILL_MS = 24 * 3_600_000;
-const SLACK_SEEN_MS = 24 * 3_600_000;
 
 type Live = { state: ConnectionStatus["state"]; error: string | null; lastEventAt: string | null };
 
@@ -33,7 +32,6 @@ export class Connectors {
     private readonly deps: {
       vault: Vault;
       bots: BotStore;
-      deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean> | boolean;
       notify(title: string, body: string): void;
       log(line: string): void;
       fetcher?: Fetch;
@@ -72,10 +70,12 @@ export class Connectors {
   }
 
   async start(): Promise<void> {
+    await this.deps.vault.recoverInbox();
     const credentials = await this.deps.vault.credentials();
     if (credentials.slack && !this.slack) this.startSlack(credentials.slack);
     if (credentials.github) this.live.github.state = "live";
     if (credentials.jira) this.live.jira.state = "live";
+    await drainInbox(this.routeDeps());
     this.timer ??= setInterval(() => this.background(() => this.poll()), POLL_MS);
   }
 
@@ -87,7 +87,7 @@ export class Connectors {
   }
 
   private routeDeps() {
-    return { bots: this.deps.bots, vault: this.deps.vault, paseo: () => this.paseoApi, deliver: this.deps.deliver, log: this.deps.log };
+    return { bots: this.deps.bots, vault: this.deps.vault, paseo: () => this.paseoApi, log: this.deps.log };
   }
 
   private async handle(event: InboundEvent): Promise<void> {
@@ -130,19 +130,14 @@ export class Connectors {
     let name = userId;
     const parsed = slackToEvent(payload as never, { botUserId: config.botUserId, ownerId: config.ownerId, userName: () => userId, knownThread: (key) => Boolean(state.threads[key]) });
     if (!parsed) return;
-    const eventId = typeof payload.event_id === "string" ? payload.event_id : null;
-    if (eventId) {
-      const fresh = await this.deps.vault.updateState((state) => {
-        const cutoff = Date.now() - SLACK_SEEN_MS;
-        for (const [id, at] of Object.entries(state.slackSeen)) if (Date.parse(at) < cutoff) delete state.slackSeen[id];
-        if (state.slackSeen[eventId]) return false;
-        state.slackSeen[eventId] = new Date().toISOString();
-        return true;
-      });
-      if (!fresh) return;
-    }
+    const eventId = typeof payload.event_id === "string" ? payload.event_id.trim() : "";
+    if (!eventId) throw new Error("Slack event has no stable event_id; it was not accepted.");
+    if (payload.team_id !== config.teamId) throw new Error("Slack event team does not match the connected account.");
+    const account = accountIdentity({ slack: config }, "slack")!;
+    const identity = `${account}:${eventId}`;
+    if (state.slackSeen[identity] || state.inbox.some((entry) => entry.eventId === identity)) return;
     if (userId) name = await this.slackName(config.botToken, userId);
-    await this.handle({ ...parsed, senderName: name });
+    await this.handle({ ...parsed, senderName: name, eventId: identity, account });
   }
 
   // --- GitHub and Jira polling ---------------------------------------------------------------------------------------
@@ -168,6 +163,7 @@ export class Connectors {
     if (this.polling || !this.paseoApi) return;
     this.polling = true;
     try {
+      await drainInbox(this.routeDeps());
       const [credentials, bots] = await Promise.all([this.deps.vault.credentials(), this.deps.bots.list()]);
       const on = (kind: "github" | "jira") => bots.filter((bot) => bot.enabled && bot.connectors[kind]?.on);
       if (credentials.github && on("github").length) await this.pollGithub(credentials.github, on("github"), now).then(() => (this.live.github = { ...this.live.github, state: "live", error: null }), (error: unknown) => this.fail("github", error));
@@ -204,15 +200,18 @@ export class Connectors {
           const result: Awaited<ReturnType<typeof githubRequest<GithubComment[]>>> = await githubRequest<GithubComment[]>(this.fetcher, token, path, page === 0 ? { etag: state.seenComments[key] } : {});
           if (page === 0 && result.etag) etags[key] = result.etag;
           for (const comment of result.data ?? []) {
-            const id = `github:${comment.id}`;
+            if (!Number.isSafeInteger(comment.id) || comment.id <= 0) throw new Error("GitHub comment has no stable identity; poll cursor was not advanced.");
+            const account = accountIdentity({ github: config }, "github")!;
+            const id = `${account}:${repo}:${comment.id}`;
             // An edit makes an old comment "updated"; only comments written since the last poll ask a bot.
-            if (this.posted.has(id) || state.seenComments[id] || Date.parse(comment.created_at) < sinceMs) continue;
-            await this.deps.vault.updateState((next) => void (next.seenComments[id] = new Date(now).toISOString()));
+            const current = await this.deps.vault.state();
+            if (this.posted.has(`github:${comment.id}`) || current.seenComments[id] || current.inbox.some((entry) => entry.eventId === id) || Date.parse(comment.created_at) < sinceMs) continue;
             const event = githubToEvent(repo, comment, config.login);
-            if (event) await this.handle(event);
+            if (event) await this.handle({ ...event, eventId: id, account });
           }
           path = result.next;
           if (path && page === 4) {
+            delete etags[key];
             const last = result.data?.at(-1);
             if (last) cursor = Math.min(cursor, Date.parse(last.updated_at));
           }
@@ -222,13 +221,14 @@ export class Connectors {
         problems.push(error instanceof Error ? error.message : String(error));
       }
     }
+    if (problems.length) throw new Error(problems.join(" "));
     await this.deps.vault.updateState((next) => {
       next.githubSince = new Date(cursor).toISOString();
+      for (const repo of repos) if (!etags[`github-etag:${repo}`]) delete next.seenComments[`github-etag:${repo}`];
       for (const key of Object.keys(next.seenComments)) if (key.startsWith("github-etag:") && !repos.includes(key.slice(12))) delete next.seenComments[key];
       Object.assign(next.seenComments, etags);
       prune(next.seenComments, now);
     });
-    if (problems.length) throw new Error(problems.join(" "));
   }
 
   private async pollJira(config: NonNullable<Credentials["jira"]>, bots: Bot[], now: number): Promise<void> {
@@ -256,15 +256,17 @@ export class Connectors {
       // The newest 50 comments, handled oldest first.
       const comments = await jiraRequest<{ comments: JiraComment[] }>(this.fetcher, auth, `/rest/api/3/issue/${issue.key}/comment?orderBy=-created&maxResults=50`);
       for (const comment of comments.comments.reverse()) {
-        const id = `jira:${comment.id}`;
-        if (this.posted.has(id) || state.seenComments[id] || Date.parse(comment.created) < since.getTime()) continue;
-        await this.deps.vault.updateState((next) => void (next.seenComments[id] = new Date(now).toISOString()));
+        if (!comment.id?.trim()) throw new Error("Jira comment has no stable identity; poll cursor was not advanced.");
+        const account = accountIdentity({ jira: config }, "jira")!;
+        const id = `${account}:${comment.id}`;
+        const current = await this.deps.vault.state();
+        if (this.posted.has(`jira:${comment.id}`) || current.seenComments[id] || current.inbox.some((entry) => entry.eventId === id) || Date.parse(comment.created) < since.getTime()) continue;
         const event = jiraToEvent(config.site, issue, comment, config.accountId);
-        if (event) await this.handle(event);
+        if (event) await this.handle({ ...event, eventId: id, account });
       }
     }
     await this.deps.vault.updateState((next) => {
-      next.jiraSince = new Date(now).toISOString();
+      if (!pageToken) next.jiraSince = new Date(now).toISOString();
       prune(next.seenComments, now);
     });
   }
@@ -274,8 +276,10 @@ export class Connectors {
   // Posts only to a thread Botwise itself started this exact chat for; the chat's metadata alone is not trusted.
   async reply(thread: string, agentId: string, text: string, botName: string): Promise<void> {
     const owner = (await this.deps.vault.state()).threads[thread];
-    if (!owner || owner.agentId !== agentId) throw new Error("This chat was not started from that place by Botwise, so it cannot reply there.");
+    if (!owner || owner.agentId !== agentId || owner.confirmed === false) throw new Error("This chat was not started from that place by Botwise, so it cannot reply there.");
     const credentials = await this.deps.vault.credentials();
+    const kind = thread.split(":")[0] as ConnectorKind;
+    if (owner.account && owner.account !== accountIdentity(credentials, kind)) throw new Error("This thread belongs to a different connection account.");
     const signed = `${text.trim()}\n\n— ${botName} (Botwise)`;
     if (thread.startsWith("slack:")) {
       if (!credentials.slack) throw new Error("Slack is not connected any more.");
@@ -297,6 +301,7 @@ export class Connectors {
   }
 
   async connectWith(input: ConnectInput): Promise<ConnectionStatus> {
+    this.ghToken = null;
     if (input.kind === "slack") {
       const who = await slackIdentity(this.fetcher, input.botToken, input.appToken);
       await this.deps.vault.setCredentials("slack", { appToken: input.appToken, botToken: input.botToken, teamId: who.teamId, botUserId: who.botUserId, botName: who.botName, ownerId: input.ownerId });
@@ -316,6 +321,7 @@ export class Connectors {
       await this.deps.vault.updateState((state) => void (state.jiraSince = new Date().toISOString()));
       this.live.jira = { state: "live", error: null, lastEventAt: null };
     }
+    await drainInbox(this.routeDeps());
     return (await this.status()).find((status) => status.kind === input.kind)!;
   }
 
@@ -326,13 +332,28 @@ export class Connectors {
     }
     await this.deps.vault.setCredentials(kind, undefined);
     await this.deps.vault.updateState((state) => {
-      for (const key of Object.keys(state.threads)) if (key.startsWith(`${kind}:`)) delete state.threads[key];
+      for (const entry of state.inbox) if (entry.kind === kind && ["pending", "creating", "sending"].includes(entry.phase)) {
+        entry.phase = entry.phase === "pending" ? "rejected" : "unknown";
+        entry.note = entry.phase === "rejected" ? "Disconnected before dispatch. No host call was made." : "Disconnected during host handoff. The effect may exist; no automatic replay.";
+        entry.revision++;
+        entry.updatedAt = new Date().toISOString();
+      }
     });
     this.live[kind] = { state: "off", error: null, lastEventAt: null };
   }
 
   async deliveries() {
     return (await this.deps.vault.state()).deliveries.slice(0, 40);
+  }
+
+  async inbox() {
+    await this.deps.vault.updateState(() => undefined);
+    return (await this.deps.vault.state()).inbox;
+  }
+
+  async acknowledge(input: Parameters<Vault["acknowledgeInbox"]>[0]): Promise<void> {
+    await this.deps.vault.acknowledgeInbox(input);
+    await drainInbox(this.routeDeps());
   }
 
   async status(): Promise<ConnectionStatus[]> {

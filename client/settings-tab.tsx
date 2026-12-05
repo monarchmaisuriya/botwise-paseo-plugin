@@ -210,7 +210,7 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
 
       <Disclosure title="Tidy memory" summary={!bot.memoryEnabled ? "Paused · bot memory is off" : bot.tidyUp.on ? TIDY_UP_LABELS[bot.tidyUp.every] : "Off"} styles={styles}>
         <SettingsCard>
-          <SettingsSwitch label="Tidy memory" hint={!bot.memoryEnabled ? "Paused while bot-specific memory is off. Your cleanup preference is kept." : background ? "After a day with new chats it merges and drops memory lines overnight. Each change has Undo." : "Needs Claude Code."} disabled={!background || !bot.memoryEnabled} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
+          <SettingsSwitch label="Tidy memory" hint={!bot.memoryEnabled ? "Paused while bot-specific memory is off. Your cleanup preference is kept." : "Removes only exact duplicate fact lines overnight. Distinct notes stay unchanged. No model call; each change has Undo."} disabled={!bot.memoryEnabled} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
           <SettingsSelect label="When" disabled={!bot.tidyUp.on || !bot.memoryEnabled} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
         </SettingsCard>
       </Disclosure>

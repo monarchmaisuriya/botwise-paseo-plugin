@@ -23,6 +23,7 @@ import { registerWorkflowRpcs } from "./server/workflow-rpc";
 import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
 import { deliverRunResult } from "./server/automation-runs";
+import { WorkerStore } from "./server/workers";
 import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -35,19 +36,21 @@ export default function contribute(server: PluginServerContext) {
       console.log(`botwise: data folder ${root}`);
       const bots = new BotStore(root);
       const automations = new AutomationStore(bots);
+      const items = new ItemStore(bots);
       for (const bot of await bots.list()) {
+        await bots.recoverHomeHandoff(bot.id);
         await new ProposalStore(bots).recover(bot.id);
         await new DelegationStore(bots).recover(bot.id);
         await automations.recover(bot.id);
+        await new WorkerStore(bots, items).recover(bot.id);
       }
       const connectors = new Connectors({
         vault: new Vault(join(root, "connectors")),
         bots,
-        deliver: (paseo, agentId, text) => deliverLater(paseo, agentId, text),
         notify: (title, body) => void server.notifications.send({ title: `Botwise: ${title}`, body, key: `connector:${title}`, open: { type: "screen", screenId: "bots" } }).catch(() => undefined),
         log,
       });
-      return { bots, items: new ItemStore(bots), automations, connectors };
+      return { bots, items, automations, connectors };
     });
     return stores;
   };
@@ -97,28 +100,20 @@ export default function contribute(server: PluginServerContext) {
     }
   }
 
-  // Messages from connectors: queued per chat in arrival order, sent when the chat is idle, without making the poll
-  // or the socket wait for it.
-  const deliveryQueues = new Map<string, Promise<unknown>>();
-  function deliverLater(paseo: PaseoApi, agentId: string, text: string): boolean {
-    const previous = deliveryQueues.get(agentId) ?? Promise.resolve();
-    const next = previous.then(() => deliver(paseo, agentId, text));
-    deliveryQueues.set(agentId, next);
-    void next.finally(() => {
-      if (deliveryQueues.get(agentId) === next) deliveryQueues.delete(agentId);
-    });
-    return true;
-  }
-
   // One automation run: the prompt goes to the Home Chat or a new chat, and the run is recorded. The slot is
   // claimed before anything starts, so a reload never runs it twice.
   async function runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date, manual = false): Promise<void> {
     const { automations } = await getStores();
-    const at = new Date().toISOString();
+    let at = new Date().toISOString();
     const childId = automation.runIn !== "home" ? randomUUID() : null;
     const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: manual ? "Run now" : null };
-    if (manual) await automations.record(bot.id, automation.id, run);
-    else if (!(await automations.claim(bot.id, automation.id, slot.toISOString(), run))) return;
+    const admission = await automations.admit(bot.id, automation.id, manual ? null : slot.toISOString(), { ...run, phase: automation.runIn === "home" ? "dispatching" : "creating" });
+    if (!admission.admitted || !admission.run) {
+      if (manual) throw new Error(admission.reason ?? "Run was not admitted.");
+      log(`botwise: automation ${automation.id} skipped: ${admission.reason}`);
+      return;
+    }
+    at = admission.run.at;
     const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${automation.prompt}`;
     try {
       let agentId: string;
@@ -140,8 +135,8 @@ export default function contribute(server: PluginServerContext) {
       log(`botwise: automation ${automation.id} ran -> started ${agentId}`);
     } catch (error) {
       const note = error instanceof Error ? error.message : String(error);
-      await automations.finish(bot.id, automation.id, at, { status: "failed", outcome: "failed", note });
-      log(`botwise: automation ${automation.id} ran -> failed: ${note}`);
+      await automations.finish(bot.id, automation.id, at, { status: "skipped", outcome: "unknown", phase: "unknown", note: `Dispatch outcome unknown; inspect the recorded agent before repeating. ${note}` });
+      log(`botwise: automation ${automation.id} dispatch unknown`);
       if (bot.notifications.couldNotFinish) await notifyItem(server.notifications, bot, `${automation.name} couldn't run`, note, `run:${automation.id}`, log);
     }
   }
@@ -170,7 +165,7 @@ export default function contribute(server: PluginServerContext) {
     afterAnswer: (paseo) => attention.refresh(paseo),
     deliver,
     // A manual run is its own slot; it never takes the place of a scheduled one.
-    runAutomationNow: (paseo, bot, automation) => scheduler.start(`automation:${bot.id}:${automation.id}`, () => runAutomation(paseo, bot, automation, new Date(), true)),
+    runAutomationNow: async (paseo, bot, automation) => { await runAutomation(paseo, bot, automation, new Date(), true); return true; },
   };
   registerRpcs(server, services);
   registerHomeRpcs(server, services);
@@ -241,6 +236,7 @@ export default function contribute(server: PluginServerContext) {
       const bound = binding(agent.metadata);
       if (!bound || bound.source === "look" || bound.source === "tidy") return;
       const bots = await getStore();
+      await new WorkerStore(bots, (await getStores()).items).finish(agent, outcome, turnId);
       await new DelegationStore(bots).finish(paseo, agent, outcome, turnId);
       const runMetadata = agent.metadata[BOT_METADATA_KEY];
       const deliversHome = runMetadata !== null && typeof runMetadata === "object" && !Array.isArray(runMetadata) && Reflect.get(runMetadata, "deliver") === "home";

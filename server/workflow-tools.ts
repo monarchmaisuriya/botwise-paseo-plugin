@@ -6,6 +6,7 @@ import { ProposalStore } from "./proposals";
 import { type Stores } from "./tools";
 import { profileChangeSchema, skillChangeSchema, skillIdSchema } from "../shared/workflows";
 import { scheduleSchema, automationSchema } from "../shared/items";
+import { skillDescription } from "../shared/skill-catalog";
 
 export function appBot(agent: PluginHookAgent): string {
   const bound = binding(agent.metadata);
@@ -21,7 +22,7 @@ export function workflowTools(stores: Stores) {
       const bound = binding(agent.metadata);
       if (!bound || !["app", "env"].includes(bound.source)) throw new Error("This source cannot read private Skills.");
       const list = (await skills.list(bound.botId)).filter((skill) => skill.enabled);
-      if (!id) return { text: JSON.stringify(list.map(({ id, revision }) => ({ id, revision }))) };
+      if (!id) return { text: JSON.stringify(list.map(({ id, revision, text }) => ({ id, revision, description: skillDescription(text) }))) };
       const skill = list.find((entry) => entry.id === id);
       if (!skill) throw new Error("This Skill is missing or disabled.");
       return { text: JSON.stringify({ id: skill.id, revision: skill.revision, text: skill.text }) };

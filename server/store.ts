@@ -24,6 +24,17 @@ export function revisionOf(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
+// Include each line ending in its identity: cleanup must not normalize owner-authored bytes.
+export function deduplicateMemory(text: string): string {
+  const seen = new Set<string>();
+  return (text.match(/[^\r\n]*(?:\r\n|\r|\n|$)/g) ?? []).filter((line) => {
+    if (!line.startsWith("- ")) return true;
+    if (seen.has(line)) return false;
+    seen.add(line);
+    return true;
+  }).join("");
+}
+
 export function fileLimitProblem(name: string, kind: FileKind, text: string): string | null {
   if (text.length <= MAX_FILE_CHARS) return null;
   return `Bot ${name}: ${FILE_NAMES[kind]} is ${text.length.toLocaleString("en-US")} characters; the limit is ${MAX_FILE_CHARS.toLocaleString("en-US")}. Shorten it and try again.`;
@@ -113,11 +124,16 @@ export class BotStore {
       if (!bot.enabled || !bot.memoryEnabled || !bot.tidyUp.on || this.tidyTokens.get(id) !== snapshot.token) return false;
       const current = await this.readFile(id, "memory");
       if (current.revision !== snapshot.memory.revision) return false;
+      if (text !== deduplicateMemory(current.text)) throw new Error("Memory cleanup may only remove later byte-identical exact duplicate fact lines.");
       const problem = fileLimitProblem(bot.name, "memory", text);
       if (problem) throw new Error(problem);
       if (current.text !== text) {
         await this.writeWithHistory(id, "memory", current.text, text, now);
-        await this.recordMemoryChange(id, current.text, text, { by: "tidy-up", source: null }, now);
+        try {
+          await this.recordMemoryChange(id, current.text, text, { by: "tidy-up", source: null }, now);
+        } catch (error) {
+          throw new Error(`MEMORY.md was cleaned and its previous version was saved, but memory history could not be recorded. Use file version history to restore it. ${error instanceof Error ? error.message : String(error)}`);
+        }
       }
       return true;
     });
@@ -265,7 +281,28 @@ export class BotStore {
 
   // Fields Botwise itself keeps on a bot (Home Chat, first run, when background jobs last ran), never set by
   // the owner's form.
-  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt">>): Promise<Bot> {
+  recoverHomeHandoff(id: string): Promise<void> {
+    return this.serialize(async () => {
+      const bot = await this.get(id);
+      if (bot.homeCreation?.state !== "creating") return;
+      bot.homeCreation.state = "unknown";
+      await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(botSchema.parse(bot), null, 2)}\n`);
+    });
+  }
+
+  acknowledgeHomeHandoff(id: string, agentId: string, at: string, note: string): Promise<void> {
+    return this.serialize(async () => {
+      const reason = z.string().trim().min(1).max(2_000).parse(note);
+      const bot = await this.get(id);
+      if (!bot.homeCreation || bot.homeCreation.agentId !== agentId || bot.homeCreation.at !== at || bot.homeCreation.state !== "unknown") throw new Error("Home handoff changed. Inspect the current recorded chat before acknowledging.");
+      bot.homeChatId = agentId;
+      bot.homeCreationAcknowledgement = { agentId, at: new Date().toISOString(), note: reason };
+      bot.homeCreation = null;
+      await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(botSchema.parse(bot), null, 2)}\n`);
+    });
+  }
+
+  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt">>): Promise<Bot> {
     return this.serialize(async () => {
       const bot = botSchema.parse({ ...(await this.get(id)), ...patch });
       await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
@@ -362,13 +399,22 @@ export class BotStore {
   private async recordMemoryChange(id: string, before: string, after: string, author: MemoryAuthor, now: Date): Promise<void> {
     const beforeLines = before.split("\n").filter((line) => line.trim());
     const afterLines = after.split("\n").filter((line) => line.trim());
+    const difference = (lines: string[], other: string[]) => {
+      const remaining = [...other];
+      return lines.filter((line) => {
+        const index = remaining.indexOf(line);
+        if (index < 0) return true;
+        remaining.splice(index, 1);
+        return false;
+      });
+    };
     const row: MemoryHistoryRow = {
       id: randomBytes(6).toString("hex"),
       at: now.toISOString(),
       by: author.by,
       source: author.source,
-      added: afterLines.filter((line) => !beforeLines.includes(line)),
-      removed: beforeLines.filter((line) => !afterLines.includes(line)),
+      added: difference(afterLines, beforeLines),
+      removed: difference(beforeLines, afterLines),
       before,
     };
     const cutoff = now.getTime() - MEMORY_HISTORY_DAYS * 86_400_000;

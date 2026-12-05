@@ -3,7 +3,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { BOT_METADATA_KEY, MAX_NOTE_CHARS } from "../shared/bots";
-import { type Item, ITEM_STATUSES, type ItemStatus, MAX_ASK_CHARS, MAX_ITEM_TEXT_CHARS, MAX_OPTIONS, MAX_TITLE_CHARS, MAX_WAIT_NOTE_CHARS, openQuestions, STATUS_NAMES } from "../shared/items";
+import { type Item, itemEvidenceSchema, ITEM_STATUSES, type ItemStatus, MAX_ASK_CHARS, MAX_ITEM_TEXT_CHARS, MAX_OPTIONS, MAX_TITLE_CHARS, MAX_WAIT_NOTE_CHARS, openQuestions, STATUS_NAMES } from "../shared/items";
 import type { AutomationStore } from "./automations";
 import { describeSchedule, scheduleFromCron } from "./cron";
 import { binding } from "./hooks";
@@ -11,6 +11,7 @@ import type { ItemStore } from "./items";
 import type { BotStore } from "./store";
 import { runtimeConfig } from "./providers";
 import { ProposalStore } from "./proposals";
+import { WorkerStore } from "./workers";
 
 export type Stores = { bots: BotStore; items: ItemStore; automations: AutomationStore };
 // Told when a bot moves an item to Needs you or Done, for the owner's notifications.
@@ -148,18 +149,18 @@ export function itemTools({ items }: Stores, changed: ItemChanged = () => undefi
     }),
     defineAgentTool({
       name: "bot_item_done",
-      description: "Close an item whose done-means is met.",
-      input: z.object({ item: z.number().int().positive(), note: z.string().max(MAX_ITEM_TEXT_CHARS).optional() }),
+      description: "Close an item whose done-means is met. Attach observed evidence when available; closing alone is not verification. Linked workers are not stopped.",
+      input: z.object({ item: z.number().int().positive(), note: z.string().max(MAX_ITEM_TEXT_CHARS).optional(), evidence: itemEvidenceSchema.omit({ source: true, recordedAt: true }).optional() }),
       execute: (input, context) =>
         safe(async ({ agent }) => {
-          const item = await items.set(bound(agent).botId, input.item, { status: "done", comment: input.note }, "bot");
+          const item = await items.set(bound(agent).botId, input.item, { status: "done", comment: input.note, evidence: input.evidence }, "bot");
           changed(bound(agent).botId, item);
           return `Closed ${itemLine(item)}`;
         })(context),
     }),
     defineAgentTool({
       name: "bot_item_cancel",
-      description: "Close an item that was dropped, with the reason.",
+      description: "Close an item that was dropped, with the reason. Closes this item only; linked workers are not stopped.",
       input: z.object({ item: z.number().int().positive(), reason: z.string().max(MAX_ITEM_TEXT_CHARS) }),
       execute: (input, context) =>
         safe(async ({ agent }) => {
@@ -306,18 +307,8 @@ export function workerTool({ bots, items }: Stores) {
         const bot = await bots.get(botId);
         await items.get(botId, input.item);
         if (!(await isGitFolder(agent.cwd))) throw new Error(`${agent.cwd} is not a git repository, so a worker has no worktree to branch from. Ask your owner to set your working folder to a repository in your Settings.`);
-        const worker = await paseo.agents.create({
-          config: runtimeConfig(bot),
-          cwd: agent.cwd,
-          parent: agent.id,
-          title: input.title,
-          prompt: input.prompt,
-          worktree: { mode: "branch-off", newBranch: input.branch, ...(input.base ? { base: input.base } : {}) },
-          metadata: { [BOT_METADATA_KEY]: { botId, source: "worker", item: input.item } },
-        });
-        await items.link(botId, input.item, [{ kind: "worker", ref: worker.id, title: input.title }]);
-        if ((await items.get(botId, input.item)).status === "planned") await items.set(botId, input.item, { status: "working" }, "bot");
-        return `Started worker ${worker.id} on branch ${input.branch}, linked to #${input.item}.`;
+        const worker = await new WorkerStore(bots, items).start(paseo, agent, input);
+        return `Started worker ${worker.agentId} on branch ${input.branch}, linked to #${input.item}.`;
       })(context),
   });
 }

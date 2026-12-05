@@ -44,7 +44,7 @@ export function registerWorkflowRpcs(server: PluginServerContext, services: Serv
       }
       const current = await stores.automations.reviewed(botId, change.id, change.expected, change.action);
       if (change.action === "run") {
-        if (!services.runAutomationNow(paseo, bot, current)) throw new Error("Automation is already running.");
+        if (!(await services.runAutomationNow(paseo, bot, current))) throw new Error("Automation is already running.");
       }
       return `Automation ${change.action} accepted.`;
     });

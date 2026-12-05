@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,6 +22,21 @@ afterEach(async () => {
 });
 
 describe("ItemStore", () => {
+  it("rejects a blank normalized title without changing the saved ledger", async () => {
+    await items.add(botId, { title: "Keep this", chatId: null });
+    const path = join(bots.dir(botId), "items.json");
+    const before = await readFile(path, "utf8");
+    await expect(items.add(botId, { title: "  \t ", chatId: null })).rejects.toThrow();
+    expect(await readFile(path, "utf8")).toBe(before);
+    expect((await items.list(botId))[0].title).toBe("Keep this");
+  });
+  it("rejects a whitespace question without changing the saved ledger", async () => {
+    await items.add(botId, { title: "Keep this", chatId: null });
+    const path = join(bots.dir(botId), "items.json");
+    const before = await readFile(path, "utf8");
+    await expect(items.set(botId, 1, { asks: [{ text: "  ", options: [], recommended: null }] }, "bot")).rejects.toThrow();
+    expect(await readFile(path, "utf8")).toBe(before);
+  });
   it("numbers items per bot and starts them Planned", async () => {
     const first = await items.add(botId, { title: "Fix Safari pay tap", doneMeans: "First tap works", chatId: "agent-1" });
     const second = await items.add(botId, { title: "Flaky e2e", status: "working", chatId: null });

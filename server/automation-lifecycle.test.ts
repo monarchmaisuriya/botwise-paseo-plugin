@@ -26,7 +26,7 @@ it("wires background launch and concurrent completion into one Home report witho
     list: async () => ({ entries: [], pageInfo: { hasMore: false } }),
     ref: () => ({ timeline: { refetch: async () => ({ entries: [{ turnId: "turn", item: { type: "assistant_message", text: "Final report" } }] }) }, send, archive }),
     create: async (input: Record<string, unknown>) => {
-      if (!input.agentId) return { id: "home" };
+      if ((input.metadata as { botwise?: { home?: boolean } })?.botwise?.home) return { id: input.agentId };
       launched = input;
       const agent = { id: input.agentId, metadata: input.metadata, background: true, title: "Digest" };
       await hooks.get("agent.turn.before")!({ agent, turnId: "turn" }, { paseo });

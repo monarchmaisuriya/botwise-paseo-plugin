@@ -45,9 +45,9 @@ New Home Chats are hidden from workspace lists and remain accessible with **Chat
 ## What runs without you asking
 
 - **Look around**: by default every 4 hours from 8 AM to 8 PM on weekdays, a read-only run that lists next steps under Suggestions. Anything that would write, run or send is refused.
-- **Tidy memory**: after a day with new chats, after 3 AM, a run with no tools merges and drops memory lines. Every memory change is listed in **Settings → Soul and memory → History** with **Undo**.
+- **Tidy memory**: after a day with new chats, after 3 AM, local cleanup removes exact duplicate fact lines without a model call. Distinct facts and their sources stay unchanged. Every memory change is listed in **Settings → Soul and memory → History** with **Undo**.
 
-Both use your agent plan and need a Claude Code bot: they run in Claude's read-only plan mode, and Codex in Paseo has no read-only mode Botwise can select. Bots made before Botwise 2.0 start with both off; turn them on in Settings.
+Look around uses your agent plan and needs a Claude Code bot in read-only plan mode. Tidy memory is local and provider-independent. Bots made before Botwise 2.0 start with both off; turn them on in Settings.
 
 ## Bots in the sidebar
 
@@ -69,7 +69,7 @@ It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and
 
 ## Code work and safety
 
-For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Chats started from outside Paseo (Slack, GitHub, Jira, or Hub triggers) receive read-only Botwise memory when enabled, but no Botwise memory-write, delegation or management tools. Connector chats retain their owner-approval mode. Other plugins' tools have independent permission rules. A paused bot starts no new work; existing chats continue.
+For code changes the bot starts a worker: a new agent in its own git worktree on a new branch, linked to the item, so changes stay out of your checkout. Worker creation intent is saved first; uncertain attempts are not automatically restarted. Closing or cancelling an item does not stop linked workers. Items can carry reported evidence; a finished turn or closed item alone is not verified completion. Chats started from outside Paseo (Slack, GitHub, Jira, or Hub triggers) receive read-only Botwise memory when enabled, but no Botwise memory-write, delegation or management tools. Connector chats retain their owner-approval mode. Other plugins' tools have independent permission rules. A paused bot starts no new work; existing chats continue.
 
 ## Reach it from Slack, GitHub or Jira
 
@@ -83,7 +83,7 @@ Each thread or issue gets one chat; the bot answers there with `bot_reply`, sign
 
 ## Setup and limits
 
-- Requires Paseo 0.18.1 or later. Look around and tidy memory need Claude Code. OpenCode can be selected but is untested; ACP agents cannot be used.
+- Requires Paseo 0.19.1 or later. Look around needs Claude Code; exact-duplicate memory cleanup works locally without a model. OpenCode can be selected but is untested; ACP agents cannot be used.
 - Bot files live in `plugin-data/botwise` under the daemon's Paseo home. Deleting a bot archives its chats (interrupting running work), then moves its folder to `plugin-data/botwise/trash`. Chat history is kept. Bot-only plain-folder workspaces are archived; shared workspaces, workspaces with terminals, and git checkouts/worktrees stay open. If cleanup fails before the move, the bot stays and the error names partial progress. After the move, remaining cleanup issues are warnings. On plugin startup, the same cleanup also handles chats of bots already in trash, excluding ids that still have a current bot folder.
 - Automations, look around and tidy memory run while the Paseo daemon runs; a run missed by less than 30 minutes still runs.
 - Not in Botwise (no Paseo plugin surface for them): per-bot Slack apps, bot groups across computers, sharing bots by link, and importing from other bot apps.

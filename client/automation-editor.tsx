@@ -25,6 +25,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const [prompt, setPrompt] = useState(automation?.prompt ?? "");
   const [schedule, setSchedule] = useState<Schedule>(automation?.schedule ?? { kind: "weekdays", time: "09:00", day: 1, cron: "0 9 * * 1-5" });
   const [runIn, setRunIn] = useState(automation?.runIn ?? "home");
+  const [overlapPolicy, setOverlapPolicy] = useState(automation?.overlapPolicy ?? "allow");
   const [timezone, setTimezone] = useState(automation?.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [runtime, setRuntime] = useState(automation?.runtime ?? null);
   const providerList = useRpc(listProvidersRpc);
@@ -38,7 +39,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...schedule, timezone }, runIn, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...schedule, timezone }, runIn, overlapPolicy, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
   const timeOk = /^\d{2}:\d{2}$/.test(schedule.time) && Number(schedule.time.slice(0, 2)) < 24 && Number(schedule.time.slice(3)) < 60;
   const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : schedule.kind === "cron" ? (!schedule.cron.trim() ? "Add a cron schedule." : null) : !timeOk ? "Use a time like 09:00." : null;
@@ -82,6 +83,12 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           <Chip label="Home Chat" on={runIn === "home"} styles={styles} onPress={() => setRunIn("home")} />
           <Chip label="A new chat each time" on={runIn === "new"} styles={styles} onPress={() => setRunIn("new")} />
           <Chip label="In the background" on={runIn === "background"} styles={styles} onPress={() => setRunIn("background")} />
+        </View>
+      </Field>
+      <Field label="Overlapping runs" styles={styles} help="Allow is the default. Skip refuses another attempt while this automation has active or unknown execution. Every bot has a hard limit of 20 active or unknown runs.">
+        <View accessibilityRole="radiogroup" style={styles.row}>
+          <Chip label="Allow" on={overlapPolicy === "allow"} styles={styles} onPress={() => setOverlapPolicy("allow")} />
+          <Chip label="Skip while active or unknown" on={overlapPolicy === "skip"} styles={styles} onPress={() => setOverlapPolicy("skip")} />
         </View>
       </Field>
       {runIn === "background" ? <Text style={styles.small}>A fresh agent each run, hidden from the workspace list. Its final report is posted to Home Chat and starts a reply there. Run permissions are available from the bot's Chats tab.</Text> : null}

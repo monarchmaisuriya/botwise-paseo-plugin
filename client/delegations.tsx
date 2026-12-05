@@ -17,7 +17,7 @@ export function DelegatedTasks({ botId, styles, navigation }: { botId: string; s
     {query.error ? <Text style={styles.danger}>{errorText(query.error)}</Text> : null}
     {query.data?.tasks.map((task) => <View key={task.id} style={styles.panel}>
       <Text style={styles.title}>{task.title}</Text>
-      <View style={styles.row}><StatusIndicator state={outcomeState(task.state)} colors={styles.colors} /><Text style={styles.small}>{task.state} · result {task.delivery}</Text></View>
+      <View style={styles.row}><StatusIndicator state={outcomeState(task.state)} colors={styles.colors} /><Text style={styles.small}>{task.state === "completed" ? "Turn finished; deliverable not verified" : task.state} · result {task.delivery}</Text></View>
       <View style={styles.row}>
         {task.agentId && navigation ? <Button label="Open task" kind="quiet" styles={styles} onPress={() => navigation.openAgent({ agentId: task.agentId! })} /> : null}
         <Button label={expanded === task.id ? "Hide details" : "Show details"} kind="quiet" styles={styles} onPress={() => setExpanded(expanded === task.id ? null : task.id)} />

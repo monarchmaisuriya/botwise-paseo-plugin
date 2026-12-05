@@ -56,11 +56,43 @@ export type ItemEvent = z.infer<typeof itemEventSchema>;
 export const linkSchema = z.object({ kind: z.enum(["chat", "worker", "url"]), ref: z.string(), title: z.string().nullable() });
 export type ItemLink = z.infer<typeof linkSchema>;
 
+export const workerAttemptSchema = z.object({
+  id: z.string().uuid(),
+  agentId: z.string().uuid(),
+  botId: z.string().min(1),
+  item: z.number().int().positive(),
+  parentAgentId: z.string().min(1),
+  title: z.string().trim().min(1).max(120),
+  prompt: z.string().trim().min(1).max(MAX_ITEM_TEXT_CHARS),
+  branch: z.string().regex(/^[A-Za-z0-9._/-]{1,80}$/),
+  base: z.string().min(1).max(120).nullable(),
+  cwd: z.string().min(1).max(4_096),
+  phase: z.enum(["creating", "linked", "unknown", "ended"]),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+  linkedAt: z.string().datetime().nullable(),
+  endedAt: z.string().datetime().nullable(),
+  note: z.string().max(2_000).nullable(),
+  acknowledgedAt: z.string().datetime().nullable(),
+  acknowledgementNote: z.string().trim().min(1).max(2_000).nullable(),
+});
+export type WorkerAttempt = z.infer<typeof workerAttemptSchema>;
+export const isProtectedWorker = (worker: WorkerAttempt): boolean => worker.phase !== "ended" && worker.acknowledgedAt === null;
+
+export const itemEvidenceSchema = z.object({
+  summary: z.string().trim().min(1).max(2_000),
+  checks: z.array(z.object({ criterion: z.string().trim().min(1).max(500), result: z.enum(["passed", "failed", "not_checked"]), reference: z.string().max(1_000).nullable() })).max(20),
+  source: z.enum(["bot", "owner"]),
+  recordedAt: z.string(),
+});
+export type ItemEvidence = z.infer<typeof itemEvidenceSchema>;
+
 export const itemSchema = z.object({
   number: z.number().int().positive(),
   title: z.string().min(1).max(MAX_TITLE_CHARS),
   description: z.string().max(MAX_ITEM_TEXT_CHARS).nullable(),
   doneMeans: z.string().max(MAX_ITEM_TEXT_CHARS).nullable(),
+  evidence: itemEvidenceSchema.optional(),
   status: itemStatusSchema,
   // The chat (agent id) the item was made in; answers go there.
   chatId: z.string().nullable(),
@@ -68,6 +100,7 @@ export const itemSchema = z.object({
   closeNote: z.string().nullable(),
   questions: z.array(questionSchema),
   links: z.array(linkSchema),
+  workers: z.array(workerAttemptSchema).optional(),
   events: z.array(itemEventSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -97,7 +130,16 @@ export const scheduleSchema = z.object({
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 
-export const runSchema = z.object({ at: z.string(), status: z.enum(["running", "succeeded", "failed", "skipped"]), agentId: z.string().nullable(), note: z.string().nullable(), outcome: z.enum(["launched", "running", "waiting_permission", "succeeded", "failed", "canceled", "unknown"]).optional(), turnId: z.string().nullable().optional(), delivery: z.enum(["sending", "sent", "failed", "uncertain"]).optional() });
+export const runSchema = z.object({
+  at: z.string(), status: z.enum(["running", "succeeded", "failed", "skipped"]), agentId: z.string().nullable(), note: z.string().nullable(),
+  outcome: z.enum(["launched", "running", "waiting_permission", "succeeded", "failed", "canceled", "unknown"]).optional(),
+  turnId: z.string().nullable().optional(), delivery: z.enum(["sending", "sent", "failed", "uncertain"]).optional(),
+  id: z.string().optional(), slot: z.string().nullable().optional(), trigger: z.enum(["manual", "scheduled"]).optional(),
+  phase: z.enum(["creating", "dispatching", "running", "waiting_permission", "ended", "unknown"]).optional(),
+  startedAt: z.string().optional(), endedAt: z.string().optional(), observedAt: z.string().optional(),
+  dispatchNote: z.string().nullable().optional(), deliveryNote: z.string().nullable().optional(),
+  acknowledgedAt: z.string().optional(), acknowledgementNote: z.string().min(1).max(2000).optional(),
+});
 export type AutomationRun = z.infer<typeof runSchema>;
 
 export const automationSchema = z.object({
@@ -108,6 +150,7 @@ export const automationSchema = z.object({
   // Background runs start fresh and post their report to Home Chat.
   runIn: z.enum(["home", "new", "background"]),
   active: z.boolean(),
+  overlapPolicy: z.enum(["allow", "skip"]).optional(),
   createdAt: z.string(),
   // Set before a run starts, so a reload never starts the same slot twice.
   lastSlot: z.string().nullable(),

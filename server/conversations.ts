@@ -21,7 +21,8 @@ function clip(text: string | undefined | null): string | null {
 // Botwise's own memory tool, as providers name it (claude: "mcp__paseo__bot_remember").
 function rememberedNote(request: Request): string | null {
   const name = request.name ?? "";
-  if (name !== "bot_remember" && !name.endsWith("__bot_remember")) return null;
+  if (name !== "bot_remember" && name !== "mcp__paseo__bot_remember") return null;
+  if (!request.input || Object.keys(request.input).some((key) => key !== "note")) return null;
   const note = request.input?.note;
   return typeof note === "string" ? note : null;
 }
@@ -36,10 +37,15 @@ function shownText(request: Request): string | null {
 // mode switches need the chat. The respond RPC applies the same rule, so a client cannot widen it.
 export function isAnswerable(request: Request): boolean {
   if (request.kind !== "tool") return false;
+  const name = request.name ?? "";
+  if (name === "bot_remember" || name.endsWith("__bot_remember")) {
+    const note = rememberedNote(request)?.trim();
+    return Boolean(note && note.length <= MAX_DETAIL_CHARS && (!request.detail || request.detail.type === "unknown"));
+  }
   // The bot's own bookkeeping touches only its items and listings; nothing outside the bot to show.
   if (isOwnBookkeeping(request.name ?? "")) return true;
   const what = shownText(request)?.trim();
-  return what !== undefined && what.length > 0 && what.length <= MAX_DETAIL_CHARS;
+  return what != null && what.length > 0 && what.length <= MAX_DETAIL_CHARS;
 }
 
 // What a card shows for one request: the command or file it touches when the provider says, else its description.

@@ -1,18 +1,23 @@
 import { mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 import {
   automationActionRpc,
   automationSaveRpc,
+  automationRunAcknowledgeRpc,
   type AutomationView,
   BOT_METADATA_KEY,
   type Bot,
   createFromTemplateRpc,
   homeChatRpc,
+  homeHandoffAcknowledgeRpc,
   homeRpc,
   itemAnswerRpc,
   itemShowRpc,
   itemStatusRpc,
+  workerInspectRpc,
+  workerAcknowledgeRpc,
   lookNowRpc,
   MAX_SCANNED_AGENTS,
   memoryEditRpc,
@@ -32,6 +37,8 @@ import { type Services, withConnection, validateBot } from "./rpc";
 import { nextLookAround, nextTidy } from "./scheduler";
 import { TEMPLATE_SKILLS } from "./template-skills";
 import { runtimeConfig } from "./providers";
+import { WorkerStore } from "./workers";
+import { revisionOf } from "./store";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -75,28 +82,50 @@ async function openHomeChat(services: Services, paseo: PaseoApi, botId: string, 
   const { bots } = await services.getStores();
   const bot = await bots.get(botId);
   if (prompt?.trim() && !bot.enabled) throw new Error(`${bot.name} is paused. Resume it to send it work.`);
+  if (bot.homeCreation) {
+    const found = await paseo.agents.ref(bot.homeCreation.agentId).refresh();
+    const metadata = found?.agent.metadata?.[BOT_METADATA_KEY];
+    if (!found || found.agent.archivedAt || !metadata || typeof metadata !== "object" || Array.isArray(metadata) || metadata.botId !== bot.id || metadata.home !== true) throw new Error("Home Chat creation is uncertain. Inspect the recorded agent before starting another chat.");
+    await bots.mark(bot.id, { homeChatId: bot.homeCreation.agentId });
+    if (prompt?.trim()) throw new Error("Home Chat was recovered, but its initial prompt is uncertain. Inspect the chat and acknowledge the initial handoff before sending work again.");
+    return bot.homeCreation.agentId;
+  }
   if (bot.homeChatId) {
-    const current = await paseo.agents.ref(bot.homeChatId).refresh().catch(() => null);
+    const current = await paseo.agents.ref(bot.homeChatId).refresh();
     if (current && !current.agent.archivedAt) {
       if (prompt?.trim()) await queueHomePrompt(paseo, bot.homeChatId, prompt.trim());
       return bot.homeChatId;
     }
   }
   if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start a chat.`);
-  const agent = await paseo.agents.create({
-    config: chatConfig(bot),
-    cwd: bot.cwd,
-    title: `${bot.name} · Home Chat`,
-    background: true,
-    metadata: { [BOT_METADATA_KEY]: { botId: bot.id, home: true } },
-    ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
-  });
-  await bots.mark(bot.id, { homeChatId: agent.id });
-  return agent.id;
+  const agentId = randomUUID();
+  await bots.mark(bot.id, { homeCreation: { agentId, state: "creating", at: new Date().toISOString() } });
+  try {
+    const agent = await paseo.agents.create({
+      agentId,
+      idempotencyKey: `botwise-home:${bot.id}:${agentId}`,
+      config: chatConfig(bot),
+      cwd: bot.cwd,
+      title: `${bot.name} · Home Chat`,
+      background: true,
+      metadata: { [BOT_METADATA_KEY]: { botId: bot.id, home: true } },
+      ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
+    });
+    if (agent.id !== agentId) throw new Error("Home Chat creation returned a different identity; inspect the reserved agent before repeating.");
+    await bots.mark(bot.id, { homeChatId: agent.id, homeCreation: null });
+    return agent.id;
+  } catch (error) {
+    await bots.mark(bot.id, { homeCreation: { agentId, state: "unknown", at: new Date().toISOString() } });
+    throw error;
+  }
 }
 
 export function registerHomeRpcs(server: PluginServerContext, services: Services): void {
   const handle = withConnection(server, services.connect);
+  handle(homeHandoffAcknowledgeRpc, async ({ botId, agentId, at, note }) => {
+    await (await services.getStore()).acknowledgeHomeHandoff(botId, agentId, at, note);
+    return { ok: true as const };
+  });
 
   handle(schedulerPingRpc, async () => ({ ok: true as const }));
 
@@ -123,7 +152,7 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
       suggestions,
       upNext: {
         lookAround: { supported, next: bot.enabled ? (nextLookAround(bot, now)?.toISOString() ?? null) : null, last: bot.lastLookAt, running: services.scheduler.isRunning(`look:${botId}`) },
-        tidyUp: { supported, next: bot.enabled ? (nextTidy(bot, now)?.toISOString() ?? null) : null, last: bot.lastTidyAt },
+        tidyUp: { supported: true, next: bot.enabled ? (nextTidy(bot, now)?.toISOString() ?? null) : null, last: bot.lastTidyAt },
       },
     };
   });
@@ -143,10 +172,20 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
     return { item, delivered };
   });
 
-  handle(itemStatusRpc, async ({ botId, item, status, note }) => {
+  handle(itemStatusRpc, async ({ botId, item, status, note, evidence }) => {
     const { items } = await services.getStores();
     const input = status === "waiting" ? { status, wait: note ?? "Set by you" } : status === "canceled" ? { status, reason: note ?? "Canceled by you" } : { status, comment: note };
-    return { item: await items.set(botId, item, input, "owner") };
+    return { item: await items.set(botId, item, { ...input, evidence }, "owner") };
+  });
+  handle(workerInspectRpc, async ({ botId, item, attempt }, { paseo }) => {
+    const stores = await services.getStores();
+    await new WorkerStore(stores.bots, stores.items).reconcile(paseo, botId, item, attempt);
+    return { item: await stores.items.get(botId, item) };
+  });
+  handle(workerAcknowledgeRpc, async ({ botId, item, attempt, expected, note }) => {
+    const stores = await services.getStores();
+    await new WorkerStore(stores.bots, stores.items).acknowledge(botId, item, attempt, revisionOf(expected), note);
+    return { acknowledged: true as const };
   });
 
   handle(automationSaveRpc, async ({ botId, id, ...input }, { paseo }) => {
@@ -154,6 +193,10 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
     if (input.runtime) await validateBot(paseo, { ...input.runtime, name: input.name, purpose: "", cwd: (await (await services.getStore()).get(botId)).cwd, enabled: true });
     const automation = id ? await automations.update(botId, id, input) : await automations.create(botId, input);
     return { automation: automationView(automation) };
+  });
+  handle(automationRunAcknowledgeRpc, async ({ botId, id, at, expected, note }) => {
+    await (await services.getStores()).automations.acknowledge(botId, id, at, expected, note);
+    return { ok: true as const };
   });
 
   handle(automationActionRpc, async ({ botId, id, action }, { paseo }) => {
@@ -165,7 +208,7 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
       if (!automation) throw new Error("That automation no longer exists.");
       const bot = await bots.get(botId);
       if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to run automations.`);
-      if (!services.runAutomationNow(paseo, bot, automation)) throw new Error(`${automation.name} is already running.`);
+      if (!(await services.runAutomationNow(paseo, bot, automation))) throw new Error(`${automation.name} is already running.`);
     }
     return { ok: true as const };
   });
