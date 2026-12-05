@@ -244,15 +244,15 @@ const STATUS: Record<Conversation["status"], { label: string; icon: string }> = 
 };
 
 // Status is always an icon and a word, never colour alone.
-export function StatusText({ conversation, styles }: { conversation: Pick<Conversation, "status" | "needsYou">; styles: Styles }) {
+export function StatusText({ conversation, styles }: { conversation: Pick<Conversation, "status" | "needsYou" | "requiresAttention" | "attentionReason">; styles: Styles }) {
   const c = styles.colors;
-  const status = conversation.needsYou === "permission" ? { label: "Needs you", icon: "Hand" } : conversation.needsYou === "error" ? STATUS.error : STATUS[conversation.status];
-  const state = conversationState(conversation.status, conversation.needsYou);
+  const state = conversationState(conversation.status, conversation.needsYou, conversation.requiresAttention, conversation.attentionReason);
+  const label = { loading: "Starting", running: "Working", needs_input: "Needs input", failed: "Failed", attention: "Unread result", done: "Idle / Done" }[state];
   const color = statusColor(c, state);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-      <StatusIndicator state={state} colors={c} size={12} label={status.label} />
-      <Text style={[styles.small, { color }]}>{status.label}</Text>
+      <StatusIndicator state={state} colors={c} size={12} label={label} />
+      <Text style={[styles.small, { color }]}>{label}</Text>
     </View>
   );
 }

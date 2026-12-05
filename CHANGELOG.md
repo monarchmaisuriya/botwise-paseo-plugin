@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.1
+
+- Show all six chat states with Morphise-compatible default colors, geometry and motion, retaining unread attention through the sidebar feed.
+- Keep sidebar text, indicators and counts consistent; preserve unread chats in attention-first sorting and remove the misleading static provider mark below avatars.
+
 ## 2.13.0
 
 - Add This week's workspace automation mode: visible automation-named tabs share a bot workspace dated by Monday in the schedule timezone, without Home Chat delivery.

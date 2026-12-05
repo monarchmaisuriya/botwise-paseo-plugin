@@ -50,12 +50,12 @@ describe("Bot chats section", () => {
     expect(chatTitle(chat("a", { title: null }))).toBe("New chat");
   });
 
-  it("says only a state worth reading, with its tone", () => {
-    expect(chatState(chat("a"))).toEqual({ text: "Scout", tone: "muted" });
+  it("names every state explicitly with its tone", () => {
+    expect(chatState(chat("a"))).toEqual({ text: "Scout · Idle / Done", tone: "muted" });
     expect(chatState(chat("a", { status: "running" }))).toEqual({ text: "Scout · Working", tone: "active" });
-    expect(chatState(chat("a", { needsYou: "permission" }))).toEqual({ text: "Scout · Needs your approval", tone: "warning" });
-    expect(chatState(chat("a", { needsYou: "error" }))).toEqual({ text: "Scout · Stopped with an error", tone: "danger" });
-    expect(chatState(chat("a", { source: "env" }))).toEqual({ text: "Scout · from outside", tone: "muted" });
+    expect(chatState(chat("a", { needsYou: "permission" }))).toEqual({ text: "Scout · Needs input", tone: "warning" });
+    expect(chatState(chat("a", { needsYou: "error" }))).toEqual({ text: "Scout · Failed", tone: "danger" });
+    expect(chatState(chat("a", { source: "env" }))).toEqual({ text: "Scout · Idle / Done · from outside", tone: "muted" });
   });
 });
 
@@ -126,8 +126,8 @@ describe("row details", () => {
   it("puts every fact in the tooltip, one per line", () => {
     const now = Date.parse("2026-12-01T10:05:00Z");
     const text = chatTooltip(chat("a", { title: "Scout · Home Chat", needsYou: "permission", pending: 2 }), { branch: "fix-login", workspace: "work", project: "acme", additions: 12, deletions: 3 }, "Looks good overall", now);
-    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs your approval · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”"]);
-    expect(chatTooltip(chat("a", { title: "Scout · Home Chat" }), { branch: null, workspace: "home", project: "home", additions: 0, deletions: 0 }, null, now).split("\n")).toEqual(["Home Chat", "Scout · updated 5m ago", "Claude Code · Opus 5", "home"]);
+    expect(text.split("\n")).toEqual(["Home Chat", "Scout · Needs input · updated 5m ago", "2 requests waiting for your approval", "Claude Code · Opus 5", "acme · fix-login", "+12 −3 lines changed", "“Looks good overall”"]);
+    expect(chatTooltip(chat("a", { title: "Scout · Home Chat" }), { branch: null, workspace: "home", project: "home", additions: 0, deletions: 0 }, null, now).split("\n")).toEqual(["Home Chat", "Scout · Idle / Done · updated 5m ago", "Claude Code · Opus 5", "home"]);
   });
 
   it("previews the bot's last message as one plain line", () => {

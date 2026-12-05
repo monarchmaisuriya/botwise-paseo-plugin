@@ -1,9 +1,22 @@
 import { expect, it } from "vitest";
 import { botState, conversationState, itemState, outcomeState, STATUS_MOTION, statusColor } from "./status-model";
 
+it("shows unread completed turns separately from read idle chats", () => {
+  expect(conversationState("idle", null, true, "finished")).toBe("attention");
+  expect(conversationState("idle", null, false, null)).toBe("done");
+});
+
+it("matches Morphise precedence across permission, failure, working, unread and seen errors", () => {
+  expect(conversationState("running", null, true, "permission")).toBe("needs_input");
+  expect(conversationState("error", null, true, "error")).toBe("failed");
+  expect(conversationState("running", null, true, "finished")).toBe("running");
+  expect(conversationState("error", null, false, null)).toBe("done");
+  expect(botState(true, [{ status: "idle", needsYou: null, archived: false, requiresAttention: true, attentionReason: "finished" }], false, false, null)).toBe("attention");
+});
+
 it("uses the Morphise default motion language for all six states", () => {
-  expect(STATUS_MOTION.loading.duration).toBe(900);
-  expect(STATUS_MOTION.running.duration).toBe(900);
+  expect(STATUS_MOTION.loading.duration).toBe(800);
+  expect(STATUS_MOTION.running.duration).toBe(800);
   expect(STATUS_MOTION.needs_input.duration).toBe(3200);
   expect(STATUS_MOTION.attention.duration).toBe(3200);
   expect(STATUS_MOTION.failed).toEqual({ label: "Failed", duration: 0, ring: true });
