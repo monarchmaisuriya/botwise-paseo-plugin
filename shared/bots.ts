@@ -347,7 +347,7 @@ export const workerAcknowledgeRpc = defineRpc({ name: "botwise.worker.acknowledg
 
 export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
-  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional() }),
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional(), after: z.array(z.string().min(1)).max(5).optional() }),
   output: z.object({ automation: automationViewSchema }),
 });
 

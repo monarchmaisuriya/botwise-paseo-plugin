@@ -150,6 +150,7 @@ export const automationSchema = z.object({
   // Background runs start fresh and post their report to Home Chat.
   runIn: z.enum(["home", "new", "background", "week"]),
   active: z.boolean(),
+  after: z.array(z.string().min(1)).max(5).optional(),
   overlapPolicy: z.enum(["allow", "skip"]).optional(),
   createdAt: z.string(),
   // Set before a run starts, so a reload never starts the same slot twice.

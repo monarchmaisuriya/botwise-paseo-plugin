@@ -108,7 +108,7 @@ export default function contribute(server: PluginServerContext) {
     let at = new Date().toISOString();
     const childId = automation.runIn !== "home" ? randomUUID() : null;
     const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: manual ? "Run now" : null };
-    const admission = await automations.admit(bot.id, automation.id, manual ? null : slot.toISOString(), { ...run, phase: automation.runIn === "home" ? "dispatching" : "creating" });
+    const admission = await automations.admit(bot.id, automation.id, manual ? null : slot.toISOString(), { ...run, phase: automation.runIn === "home" ? "dispatching" : "creating" }, automation.after ?? [], JSON.stringify([automation.runIn, automation.schedule, automation.runtime, automation.prompt, automation.name]));
     if (!admission.admitted || !admission.run) {
       if (manual) throw new Error(admission.reason ?? "Run was not admitted.");
       log(`botwise: automation ${automation.id} skipped: ${admission.reason}`);

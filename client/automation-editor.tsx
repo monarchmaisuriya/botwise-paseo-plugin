@@ -2,7 +2,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, TextInput, View } from "react-native";
-import { automationActionRpc, automationSaveRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
+import { automationActionRpc, automationSaveRpc, homeRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
 import { SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { compileRecurrence, defaultRecurrence, parseRecurrence, recurrenceError, RECURRENCE_DAYS, RECURRENCE_MONTHS, summarizeRecurrence, type Recurrence, type RecurrenceKind } from "../shared/automation-recurrence";
@@ -33,6 +33,9 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   };
   const [runIn, setRunIn] = useState(automation?.runIn ?? "home");
   const [overlapPolicy, setOverlapPolicy] = useState(automation?.overlapPolicy ?? "allow");
+  const [after, setAfter] = useState<string[]>(automation?.after ?? []);
+  const readHome = useRpc(homeRpc);
+  const choices = useQuery({ queryKey: ["bots", "run-after-options", botId], queryFn: () => readHome({ botId }) });
   const [timezone, setTimezone] = useState(automation?.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [runtime, setRuntime] = useState(automation?.runtime ?? null);
   const providerList = useRpc(listProvidersRpc);
@@ -46,7 +49,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, after, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
   const scheduleError = recurrenceError(recurrence);
   const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : scheduleError;
@@ -60,7 +63,8 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
       <Field label="What it does" styles={styles} help="What the bot is told at each run.">
         <TextInput accessibilityLabel="What the automation does" style={[styles.input, { minHeight: 72, textAlignVertical: "top" }]} multiline value={prompt} onChangeText={setPrompt} placeholder="Summarize what changed in acme/web and what needs my review." />
       </Field>
-      <Field label="When" styles={styles} help="Times follow the timezone saved below, including daylight-saving changes.">
+      <Field label="When" styles={styles} help={after.length ? "Clock trigger is inactive while Run after is selected. These settings are kept as the fallback." : "Times follow the timezone saved below, including daylight-saving changes."}>
+        <View pointerEvents={after.length ? "none" : "auto"} accessibilityElementsHidden={after.length > 0} importantForAccessibility={after.length ? "no-hide-descendants" : "auto"} style={{ opacity: after.length ? 0.45 : 1, gap: 8 }}>
         <View accessibilityRole="radiogroup" style={styles.row}>
           {KINDS.map((kind) => (
             <Chip key={kind.id} label={kind.label} on={recurrence.kind === kind.id} styles={styles} onPress={() => selectRecurrence(kind.id)} />
@@ -91,6 +95,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           </Field>
         </>}
         {scheduleError ? <Text accessibilityRole="alert" style={styles.danger}>{scheduleError}</Text> : <Text style={styles.body}>{summarizeRecurrence(recurrence)} Times use the timezone below.</Text>}
+        </View>
       </Field>
       <Field label="Timezone" styles={styles} help="IANA timezone, for example Asia/Kolkata or America/New_York.">
         <TextInput accessibilityLabel="Automation timezone" style={styles.input} value={timezone} onChangeText={setTimezone} autoCapitalize="none" placeholder="Asia/Kolkata" />
@@ -102,6 +107,16 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           <Chip label="In the background" on={runIn === "background"} styles={styles} onPress={() => setRunIn("background")} />
           <Chip label="This week's workspace" on={runIn === "week"} styles={styles} onPress={() => setRunIn("week")} />
         </View>
+      </Field>
+      <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not. Manual runs do not trigger it. The clock schedule is then only a saved fallback; timezone still selects the weekly workspace. Unknown runs block the chain. Weekly-workspace chains require the same timezone and week for all prerequisites.">
+        {choices.isPending ? <Text style={styles.small}>Loading this bot's automations…</Text> : null}
+        {choices.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load automations: {errorText(choices.error)}. Existing selections are kept.</Text> : null}
+        <View style={styles.row}>
+          {(choices.data?.automations ?? []).filter((row) => row.id !== automation?.id).map((row) => <Chip key={row.id} label={`${row.name}${row.runIn === "home" ? " (Home delivery only)" : ""}`} on={after.includes(row.id)} styles={styles} onPress={() => setAfter((current) => current.includes(row.id) ? current.filter((id) => id !== row.id) : row.runIn !== "home" && current.length < 5 ? [...current, row.id] : current)} />)}
+        </View>
+        {after.length ? <Button kind="quiet" label="Use clock schedule instead" styles={styles} onPress={() => setAfter([])} /> : <Text style={styles.small}>No dependencies selected. This automation follows its clock schedule.</Text>}
+        {after.length >= 5 ? <Text style={styles.small}>Five prerequisites selected, the maximum. Deselect one to choose another.</Text> : null}
+        {!choices.isPending && !choices.error && !(choices.data?.automations ?? []).some((row) => row.id !== automation?.id && row.runIn !== "home") ? <Text style={styles.small}>Create another non-Home automation for this bot to use Run after.</Text> : null}
       </Field>
       <Field label="Overlapping runs" styles={styles} help="Allow is the default. Skip refuses another attempt while this automation has active or unknown execution. Every bot has a hard limit of 20 active or unknown runs.">
         <View accessibilityRole="radiogroup" style={styles.row}>

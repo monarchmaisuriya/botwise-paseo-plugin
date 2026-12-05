@@ -27,6 +27,16 @@ it("serializes 32 racing admissions into at most20 unique reservations", async (
   expect(results.filter((row) => !row.admitted).every((row) => row.reason?.includes("20"))).toBe(true);
 });
 
+it("rejects stale run placement after validating a changed automation", async () => {
+  const before = (await store.list(botId))[0];
+  const expected = JSON.stringify([before.runIn, before.schedule, before.runtime, before.prompt, before.name]);
+  await store.update(botId, id, { runIn: "week" });
+  const result = await store.admit(botId, id, "2026-01-02T09:00:00.000Z", attempt(), [], expected);
+  expect(result.admitted).toBe(false);
+  expect(result.reason).toContain("settings changed");
+  expect((await store.list(botId))[0].runs).toEqual([]);
+});
+
 it("keeps unresolved runs beyond20 terminal records and rejects deletion", async () => {
   await store.record(botId, id, { ...attempt(), at: "active" });
   for (let i = 0; i < 25; i++) await store.record(botId, id, { ...attempt(), at: `ended-${i}`, outcome: "succeeded", status: "succeeded" });

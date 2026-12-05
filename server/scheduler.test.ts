@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { botSchema } from "../shared/bots";
+import { automationSchema } from "../shared/items";
 import { isReadOnlyTool, parseTidy, readOnlyConfig, runBackground } from "./background";
 import { automationDue, lookAroundDue, nextLookAround, nextTidy, Scheduler, tidyDue } from "./scheduler";
 
@@ -58,6 +59,27 @@ describe("automations", () => {
     expect(automationDue(automation, at("2026-12-01T09:00:30"))?.getHours()).toBe(9);
     expect(automationDue({ ...automation, lastSlot: at("2026-12-01T09:00:00").toISOString() }, at("2026-12-01T09:05:00"))).toBeNull();
     expect(automationDue({ ...automation, active: false }, at("2026-12-01T09:00:30"))).toBeNull();
+  });
+
+  it("ignores the clock while a Run after prerequisite has no scheduled run", () => {
+    expect(automationDue({ ...automation, after: ["missing"] }, at("2026-12-01T09:00:30"))).toBeNull();
+  });
+
+  it("keeps clock timing unchanged for an explicitly empty Run after list", () => {
+    expect(automationDue({ ...automation, after: [] }, at("2026-12-01T09:00:30"))).toEqual(automationDue(automation, at("2026-12-01T09:00:30")));
+  });
+
+  it("passes every bot row to readiness and starts the dependent outside its clock window", async () => {
+    const slot = "2026-12-01T09:00:00.000Z";
+    const prerequisite = automationSchema.parse({ ...automation, id: "prerequisite", runIn: "week", lastSlot: slot, runs: [{ at: slot, slot, trigger: "scheduled", phase: "ended", status: "succeeded", agentId: null, note: null }] });
+    const dependent = automationSchema.parse({ ...automation, runIn: "week", after: ["prerequisite"] });
+    const runAutomation = vi.fn(async () => undefined);
+    const scheduler = new Scheduler({ listBots: async () => [bot({ lookAround: { on: false, every: "every-4h", weekdaysOnly: true, focus: "" } })], automations: { list: async () => [dependent, prerequisite] } as never, runAutomation, lookAround: vi.fn(), tidyUp: vi.fn(), log: () => undefined });
+    scheduler.connect({} as never);
+    try {
+      await scheduler.tick(at("2026-12-01T12:00:00.000Z"));
+      expect(runAutomation).toHaveBeenCalledExactlyOnceWith({}, expect.anything(), dependent, at(slot));
+    } finally { scheduler.stop(); }
   });
 
   it("starts due automations and background runs from one tick, one at a time per key, and skips paused bots", async () => {
