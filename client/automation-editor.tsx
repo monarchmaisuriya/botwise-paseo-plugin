@@ -34,6 +34,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const [runIn, setRunIn] = useState(automation?.runIn ?? "home");
   const [overlapPolicy, setOverlapPolicy] = useState(automation?.overlapPolicy ?? "allow");
   const [after, setAfter] = useState<string[]>(automation?.after ?? []);
+  const [folder, setFolder] = useState(automation?.folder ?? "");
   const readHome = useRpc(homeRpc);
   const choices = useQuery({ queryKey: ["bots", "run-after-options", botId], queryFn: () => readHome({ botId }) });
   const [timezone, setTimezone] = useState(automation?.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -49,7 +50,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, after, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, after, folder: runIn !== "home" && folder.trim() ? folder.trim() : null, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
   const scheduleError = recurrenceError(recurrence);
   const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : scheduleError;
@@ -108,6 +109,9 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           <Chip label="This week's workspace" on={runIn === "week"} styles={styles} onPress={() => setRunIn("week")} />
         </View>
       </Field>
+      {runIn !== "home" ? <Field label="Folder" styles={styles} help="Optional subfolder of this bot's working folder, for example jobs/research. It must already exist and stay inside that folder, including symlinks. The run starts there; configure complete provider rules there yourself. This is not a sandbox. Weekly runs use a separate workspace per folder.">
+        <TextInput accessibilityLabel="Automation folder" style={styles.input} value={folder} onChangeText={setFolder} maxLength={200} autoCapitalize="none" autoCorrect={false} placeholder="Use bot working folder" />
+      </Field> : null}
       <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not. Manual runs do not trigger it. The clock schedule is then only a saved fallback; timezone still selects the weekly workspace. Unknown runs block the chain. Weekly-workspace chains require the same timezone and week for all prerequisites.">
         {choices.isPending ? <Text style={styles.small}>Loading this bot's automations…</Text> : null}
         {choices.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load automations: {errorText(choices.error)}. Existing selections are kept.</Text> : null}

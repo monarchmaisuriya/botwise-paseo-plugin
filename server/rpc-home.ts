@@ -39,6 +39,7 @@ import { TEMPLATE_SKILLS } from "./template-skills";
 import { runtimeConfig } from "./providers";
 import { WorkerStore } from "./workers";
 import { revisionOf } from "./store";
+import { resolveFolder } from "./automation-folder";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -190,8 +191,10 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
   });
 
   handle(automationSaveRpc, async ({ botId, id, ...input }, { paseo }) => {
-    const { automations } = await services.getStores();
-    if (input.runtime) await validateBot(paseo, { ...input.runtime, name: input.name, purpose: "", cwd: (await (await services.getStore()).get(botId)).cwd, enabled: true });
+    const { automations, bots } = await services.getStores();
+    const bot = await bots.get(botId);
+    if (input.folder != null) await resolveFolder(bot.cwd, input.folder);
+    if (input.runtime) await validateBot(paseo, { ...input.runtime, name: input.name, purpose: "", cwd: bot.cwd, enabled: true });
     const automation = id ? await automations.update(botId, id, input) : await automations.create(botId, input);
     return { automation: automationView(automation, new Date(), await automations.list(botId)) };
   });

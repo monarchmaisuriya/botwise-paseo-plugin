@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.16.0
+
+- Add owner-only automation subfolders with canonical containment checks at save and dispatch, no root fallback and explicit known pre-launch failures.
+- Use separate folder/week workspace mappings with actual-directory and ownership checks, preserving legacy Monday maps and proposal boundaries.
+
 ## 2.15.0
 
 - Add owner-configured Run after dependencies: scheduler starts a dependent after all newer scheduled prerequisite runs end, with serialized readiness revalidation and at-most-once slot admission.

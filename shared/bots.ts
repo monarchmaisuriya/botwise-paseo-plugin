@@ -1,7 +1,7 @@
 import { defineRpc, defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 import { botConnectorsSchema } from "./connectors";
-import { automationSchema, itemSchema, itemStatusSchema, memoryHistoryRowSchema, scheduleSchema, suggestionSchema } from "./items";
+import { automationSchema, FOLDER_PATTERN, itemSchema, itemStatusSchema, memoryHistoryRowSchema, scheduleSchema, suggestionSchema } from "./items";
 
 // An automation as screens show it: its record plus when it runs next and how its schedule reads.
 export const automationViewSchema = automationSchema.extend({ next: z.string().nullable(), when: z.string() });
@@ -110,6 +110,7 @@ export const botSchema = z.object({
   // The agent id of the bot's Home Chat, null until it is first opened or after it was archived.
   homeChatId: z.string().nullable().default(null),
   weekWorkspaces: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().min(1)).optional(),
+  folderWeekWorkspaces: z.record(z.string().min(1).max(200).regex(FOLDER_PATTERN), z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().min(1))).optional(),
   homeCreation: z.object({ agentId: z.string().uuid(), state: z.enum(["creating", "unknown"]), at: z.string() }).nullable().optional(),
   homeCreationAcknowledgement: z.object({ agentId: z.string().uuid(), at: z.string(), note: z.string().min(1).max(2_000) }).optional(),
   // True until the owner's first message to a new bot is handled.
@@ -347,7 +348,7 @@ export const workerAcknowledgeRpc = defineRpc({ name: "botwise.worker.acknowledg
 
 export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
-  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional(), after: z.array(z.string().min(1)).max(5).optional() }),
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional(), after: z.array(z.string().min(1)).max(5).optional(), folder: automationSchema.shape.folder }),
   output: z.object({ automation: automationViewSchema }),
 });
 

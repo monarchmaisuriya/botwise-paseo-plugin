@@ -302,7 +302,7 @@ export class BotStore {
     });
   }
 
-  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "weekWorkspaces" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt">>): Promise<Bot> {
+  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "weekWorkspaces" | "folderWeekWorkspaces" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt">>): Promise<Bot> {
     return this.serialize(async () => {
       const bot = botSchema.parse({ ...(await this.get(id)), ...patch });
       await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);

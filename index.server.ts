@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import type { PluginHandlerContext, PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
 import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot } from "./shared/bots";
 import { type Automation, isOpen } from "./shared/items";
-import { AutomationStore } from "./server/automations";
+import { AutomationStore, dispatchFingerprint } from "./server/automations";
+import { AutomationFolderError, resolveFolder } from "./server/automation-folder";
 import { lookAround, tidyUp } from "./server/background";
 import { bindOnCreate, binding, boundBotId, connectorThread, instructOnOpen } from "./server/hooks";
 import { ItemStore } from "./server/items";
@@ -108,7 +109,7 @@ export default function contribute(server: PluginServerContext) {
     let at = new Date().toISOString();
     const childId = automation.runIn !== "home" ? randomUUID() : null;
     const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: manual ? "Run now" : null };
-    const admission = await automations.admit(bot.id, automation.id, manual ? null : slot.toISOString(), { ...run, phase: automation.runIn === "home" ? "dispatching" : "creating" }, automation.after ?? [], JSON.stringify([automation.runIn, automation.schedule, automation.runtime, automation.prompt, automation.name]));
+    const admission = await automations.admit(bot.id, automation.id, manual ? null : slot.toISOString(), { ...run, phase: automation.runIn === "home" ? "dispatching" : "creating" }, automation.after ?? [], dispatchFingerprint(automation));
     if (!admission.admitted || !admission.run) {
       if (manual) throw new Error(admission.reason ?? "Run was not admitted.");
       log(`botwise: automation ${automation.id} skipped: ${admission.reason}`);
@@ -116,11 +117,22 @@ export default function contribute(server: PluginServerContext) {
     }
     at = admission.run.at;
     const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${automation.prompt}`;
+    let cwd = bot.cwd;
+    try {
+      if (automation.runIn !== "home") cwd = await resolveFolder((await (await getStore()).get(bot.id)).cwd, automation.folder);
+    } catch (error) {
+      const note = error instanceof Error ? error.message : String(error);
+      await automations.finish(bot.id, automation.id, at, { status: "skipped", outcome: "failed", note });
+      log(`botwise: automation ${automation.id} folder refused: ${note}`);
+      if (bot.notifications.couldNotFinish) await notifyItem(server.notifications, bot, `${automation.name} couldn't run`, note, `run:${automation.id}`, log);
+      if (manual) throw error;
+      return;
+    }
     try {
       let agentId: string;
       if (automation.runIn === "home") agentId = await ensureHomeChat(services, paseo, await (await getStore()).get(bot.id), prompt);
       else if (automation.runIn === "week") {
-        const started = await startWeekRun(paseo, await getStore(), bot, automation, slot, at, childId!, prompt);
+        const started = await startWeekRun(paseo, await getStore(), bot, automation, slot, at, childId!, prompt, cwd);
         agentId = started.agentId;
         log(`botwise: automation ${automation.id} started ${agentId} in weekly workspace ${started.workspaceId}`);
       }
@@ -129,7 +141,7 @@ export default function contribute(server: PluginServerContext) {
           agentId: childId!,
           idempotencyKey: `botwise-automation:${automation.id}:${at}`,
           config: runtimeConfig(automation.runtime ?? bot),
-          cwd: bot.cwd,
+          cwd,
           title: `${bot.name} · ${automation.name}`,
           prompt,
           ...(automation.runIn === "background" ? { background: true } : {}),
@@ -141,6 +153,13 @@ export default function contribute(server: PluginServerContext) {
       log(`botwise: automation ${automation.id} ran -> started ${agentId}`);
     } catch (error) {
       const note = error instanceof Error ? error.message : String(error);
+      if (error instanceof AutomationFolderError) {
+        await automations.finish(bot.id, automation.id, at, { status: "skipped", outcome: "failed", note });
+        log(`botwise: automation ${automation.id} folder refused: ${note}`);
+        if (bot.notifications.couldNotFinish) await notifyItem(server.notifications, bot, `${automation.name} couldn't run`, note, `run:${automation.id}`, log);
+        if (manual) throw error;
+        return;
+      }
       await automations.finish(bot.id, automation.id, at, { status: "skipped", outcome: "unknown", phase: "unknown", note: `Dispatch outcome unknown; inspect the recorded agent before repeating. ${note}` });
       log(`botwise: automation ${automation.id} dispatch unknown`);
       if (bot.notifications.couldNotFinish) await notifyItem(server.notifications, bot, `${automation.name} couldn't run`, note, `run:${automation.id}`, log);
