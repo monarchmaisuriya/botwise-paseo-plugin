@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { AutomationRun } from "../shared/items";
 import { BotStore } from "./store";
-import { AutomationStore } from "./automations";
+import { AutomationStore, dispatchFingerprint } from "./automations";
 
 let root: string, botId: string, id: string;
 let bots: BotStore, store: AutomationStore;
@@ -29,11 +29,19 @@ it("serializes 32 racing admissions into at most20 unique reservations", async (
 
 it("rejects stale run placement after validating a changed automation", async () => {
   const before = (await store.list(botId))[0];
-  const expected = JSON.stringify([before.runIn, before.schedule, before.runtime, before.prompt, before.name]);
+  const expected = dispatchFingerprint(before);
   await store.update(botId, id, { runIn: "week" });
   const result = await store.admit(botId, id, "2026-01-02T09:00:00.000Z", attempt(), [], expected);
   expect(result.admitted).toBe(false);
   expect(result.reason).toContain("settings changed");
+  expect((await store.list(botId))[0].runs).toEqual([]);
+});
+
+it("rejects folder-only changes after the dispatch snapshot was selected", async () => {
+  const before = (await store.list(botId))[0];
+  await store.update(botId, id, { folder: "research" });
+  const result = await store.admit(botId, id, "2026-01-02T09:00:00.000Z", attempt(), [], dispatchFingerprint(before));
+  expect(result.admitted).toBe(false);
   expect((await store.list(botId))[0].runs).toEqual([]);
 });
 

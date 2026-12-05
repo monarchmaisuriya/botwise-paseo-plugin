@@ -142,6 +142,9 @@ export const runSchema = z.object({
 });
 export type AutomationRun = z.infer<typeof runSchema>;
 
+export const FOLDER_PATTERN = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
+export const automationFolderSchema = z.string().min(1).max(200).regex(FOLDER_PATTERN).nullable().optional();
+
 export const automationSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(120),
@@ -151,6 +154,7 @@ export const automationSchema = z.object({
   runIn: z.enum(["home", "new", "background", "week"]),
   active: z.boolean(),
   after: z.array(z.string().min(1)).max(5).optional(),
+  folder: automationFolderSchema,
   overlapPolicy: z.enum(["allow", "skip"]).optional(),
   createdAt: z.string(),
   // Set before a run starts, so a reload never starts the same slot twice.

@@ -7,6 +7,9 @@ import { type BotStore, readJson } from "./store";
 import { mondayOf } from "./week-workspace";
 
 export const MAX_ACTIVE_RUNS = 20;
+export function dispatchFingerprint(automation: Pick<Automation, "runIn" | "schedule" | "runtime" | "prompt" | "name" | "folder">): string {
+  return JSON.stringify([automation.runIn, automation.schedule, automation.runtime, automation.prompt, automation.name, automation.folder ?? null]);
+}
 export const MAX_PROTECTED_RUNS = 100;
 const ACTIVE_OUTCOMES = ["running", "waiting_permission", "unknown"];
 const ACTIVE_PHASES = ["creating", "dispatching", "running", "waiting_permission", "unknown"];
@@ -101,7 +104,7 @@ export class AutomationStore {
     });
   }
 
-  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"]; after?: string[] }, now = new Date()): Promise<Automation> {
+  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"]; after?: string[]; folder?: string | null }, now = new Date()): Promise<Automation> {
     parseCron(scheduleToCron(input.schedule));
     this.validate(input);
     return this.change(botId, (automations) => {
@@ -114,7 +117,7 @@ export class AutomationStore {
     });
   }
 
-  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy" | "after">>, now = new Date()): Promise<Automation> {
+  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy" | "after" | "folder">>, now = new Date()): Promise<Automation> {
     if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
     return this.change(botId, (automations) => {
       const automation = automations.find((candidate) => candidate.id === id);
@@ -129,6 +132,7 @@ export class AutomationStore {
   }
 
   reviewed(botId: string, id: string, expected: string, action: "update" | "pause" | "resume" | "delete" | "run", patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "runtime" | "overlapPolicy">> = {}): Promise<Automation> {
+    if (Object.prototype.hasOwnProperty.call(patch, "folder") || Object.prototype.hasOwnProperty.call(patch, "after")) return Promise.reject(new Error("Reviewed bot changes cannot set owner-only folder or Run after settings."));
     return this.change(botId, (rows) => {
       const index = rows.findIndex((row) => row.id === id);
       const row = rows[index];
@@ -183,7 +187,8 @@ export class AutomationStore {
     });
   }
 
-  private validate(input: { schedule: Schedule; runIn: Automation["runIn"]; runtime?: Automation["runtime"] }): void {
+  private validate(input: { schedule: Schedule; runIn: Automation["runIn"]; runtime?: Automation["runtime"]; folder?: string | null }): void {
+    if (input.runIn === "home" && input.folder != null) throw new Error("Home Chat runs use the bot's working folder. Choose another Runs in option to use a folder.");
     if (input.schedule.timezone) {
       try { new Intl.DateTimeFormat("en", { timeZone: input.schedule.timezone }); }
       catch { throw new Error("Use a valid IANA timezone, such as Asia/Kolkata."); }
@@ -307,7 +312,7 @@ export class AutomationStore {
       const rows = await this.list(botId);
       const automation = rows.find((row) => row.id === id);
       if (!automation) return { admitted: false, reason: "That automation no longer exists.", run: null };
-      if (expectedDispatch !== undefined && JSON.stringify([automation.runIn, automation.schedule, automation.runtime, automation.prompt, automation.name]) !== expectedDispatch) return { admitted: false, reason: "Automation settings changed since selection. Select the current configuration again.", run: null };
+      if (expectedDispatch !== undefined && dispatchFingerprint(automation) !== expectedDispatch) return { admitted: false, reason: "Automation settings changed since selection. Select the current configuration again.", run: null };
       if (!bot.enabled || (slot !== null && !automation.active)) return { admitted: false, reason: "Bot or schedule is paused.", run: null };
       if (slot !== null && expectedAfter !== undefined && JSON.stringify(automation.after ?? []) !== JSON.stringify(expectedAfter)) return { admitted: false, reason: "Run after changed since this scheduled run was selected.", run: null };
       if (slot !== null && automation.lastSlot && automation.lastSlot >= slot) return { admitted: false, reason: "Scheduled occurrence already consumed.", run: null };

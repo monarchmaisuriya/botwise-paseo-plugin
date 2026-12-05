@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -6,6 +6,33 @@ import contribute from "../index.server";
 import { BotStore } from "./store";
 import { AutomationStore } from "./automations";
 import { automationActionRpc } from "../shared/bots";
+
+it("starts a new automation in its resolved child folder", async () => {
+  data.root = await mkdtemp(join(tmpdir(), "botwise-folder-lifecycle-"));
+  const bots = new BotStore(data.root), automations = new AutomationStore(bots);
+  const bot = await bots.save({ name: "Folder", purpose: "Synthetic", provider: "claude", model: "test", modeId: null, enabled: true });
+  await mkdir(join(bot.cwd, "research"));
+  const automation = await automations.create(bot.id, { name: "Read", prompt: "Read dummy data", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "new", folder: "research", active: false });
+  const rpcs = new Map<string, Function>();
+  const create = vi.fn(async (input: { agentId: string }) => ({ id: input.agentId }));
+  cleanup = contribute({ handle: (contract: { name: string }, handler: Function) => { rpcs.set(contract.name, handler); return () => {}; }, addHook: () => () => {}, notifications: { send: async () => {} } } as never);
+  await rpcs.get(automationActionRpc.name)!({ botId: bot.id, id: automation.id, action: "run" }, { paseo: { agents: { create } } });
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ cwd: await realpath(join(bot.cwd, "research")) }));
+});
+
+it("records a missing folder as a known failed run without starting an agent", async () => {
+  data.root = await mkdtemp(join(tmpdir(), "botwise-folder-refusal-"));
+  const bots = new BotStore(data.root), automations = new AutomationStore(bots);
+  const bot = await bots.save({ name: "Folder", purpose: "Synthetic", provider: "claude", model: "test", modeId: null, enabled: true });
+  const automation = await automations.create(bot.id, { name: "Read", prompt: "Read dummy data", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "new", folder: "missing", active: false });
+  const rpcs = new Map<string, Function>();
+  const create = vi.fn(), notify = vi.fn(async () => ({ status: "sent" }));
+  cleanup = contribute({ handle: (contract: { name: string }, handler: Function) => { rpcs.set(contract.name, handler); return () => {}; }, addHook: () => () => {}, notifications: { send: notify } } as never);
+  await expect(rpcs.get(automationActionRpc.name)!({ botId: bot.id, id: automation.id, action: "run" }, { paseo: { agents: { create } } })).rejects.toThrow("Nothing was started");
+  expect(create).not.toHaveBeenCalled();
+  expect((await automations.list(bot.id))[0].runs[0]).toMatchObject({ outcome: "failed", phase: "ended", note: expect.stringContaining("Nothing was started") });
+  expect(notify).toHaveBeenCalled();
+});
 
 const data = vi.hoisted(() => ({ root: "" }));
 vi.mock("./paseo-home", () => ({ resolveDataRoot: async () => data.root }));
@@ -68,7 +95,7 @@ it("wires background launch and concurrent completion into one Home report witho
   cleanup = contribute(server as never);
   await rpcs.get(automationActionRpc.name)!({ botId: bot.id, id: automation.id, action: "run" }, { paseo });
   await finished;
-  expect(launched).toMatchObject({ background: true, cwd: bot.cwd, config: { provider: "claude/test" }, metadata: { botwise: { botId: bot.id, deliver: "home" } } });
+  expect(launched).toMatchObject({ background: true, cwd: await realpath(bot.cwd), config: { provider: "claude/test" }, metadata: { botwise: { botId: bot.id, deliver: "home" } } });
   expect(send).toHaveBeenCalledOnce();
   expect(archive).toHaveBeenCalledOnce();
   expect((await automations.list(bot.id))[0].runs[0]).toMatchObject({ outcome: "succeeded", delivery: "sent" });
