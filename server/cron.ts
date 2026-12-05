@@ -42,7 +42,7 @@ export function parseCron(expression: string): Cron {
   return { minute, hour, day, month, weekday, anyDay: fields[2] === "*", anyWeekday: fields[4] === "*" };
 }
 
-type Calendar = { minute: number; hour: number; month: number; day: number; weekday: number };
+type Calendar = { minute: number; hour: number; month: number; day: number; weekday: number; year?: number };
 function calendar(date: Date): Calendar { return { minute: date.getMinutes(), hour: date.getHours(), month: date.getMonth() + 1, day: date.getDate(), weekday: date.getDay() }; }
 function matches(cron: Cron, date: Calendar): boolean {
   if (!cron.minute.has(date.minute) || !cron.hour.has(date.hour) || !cron.month.has(date.month)) return false;
@@ -56,7 +56,7 @@ function matches(cron: Cron, date: Calendar): boolean {
 }
 
 const zoneFormatters = new Map<string, Intl.DateTimeFormat>();
-function inZone(date: Date, timezone: string): Calendar {
+export function inZone(date: Date, timezone: string): Calendar & { year: number } {
   let formatter = zoneFormatters.get(timezone);
   if (!formatter) {
     formatter = new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -64,7 +64,7 @@ function inZone(date: Date, timezone: string): Calendar {
     zoneFormatters.set(timezone, formatter);
   }
   const fields = Object.fromEntries(formatter.formatToParts(date).map((part) => [part.type, part.value]));
-  return { minute: Number(fields.minute), hour: Number(fields.hour), month: Number(fields.month), day: Number(fields.day), weekday: new Date(Date.UTC(Number(fields.year), Number(fields.month) - 1, Number(fields.day))).getUTCDay() };
+  return { year: Number(fields.year), minute: Number(fields.minute), hour: Number(fields.hour), month: Number(fields.month), day: Number(fields.day), weekday: new Date(Date.UTC(Number(fields.year), Number(fields.month) - 1, Number(fields.day))).getUTCDay() };
 }
 
 export function scheduleToCron(schedule: Schedule): string {

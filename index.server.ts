@@ -24,6 +24,7 @@ import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
 import { deliverRunResult } from "./server/automation-runs";
 import { WorkerStore } from "./server/workers";
+import { startWeekRun } from "./server/week-workspace";
 import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -118,6 +119,11 @@ export default function contribute(server: PluginServerContext) {
     try {
       let agentId: string;
       if (automation.runIn === "home") agentId = await ensureHomeChat(services, paseo, await (await getStore()).get(bot.id), prompt);
+      else if (automation.runIn === "week") {
+        const started = await startWeekRun(paseo, await getStore(), bot, automation, slot, at, childId!, prompt);
+        agentId = started.agentId;
+        log(`botwise: automation ${automation.id} started ${agentId} in weekly workspace ${started.workspaceId}`);
+      }
       else {
         const agent = await paseo.agents.create({
           agentId: childId!,

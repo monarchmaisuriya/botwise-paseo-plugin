@@ -26,6 +26,20 @@ it("archives only bound chats and bot-only directory workspaces, preserving chec
   expect(result.leftOpen).toEqual([{ id: "worktree", kind: "worktree" }, { id: "mixed", kind: "directory" }]);
 });
 
+it("archives a weekly directory workspace containing three tabs owned by the deleted bot", async () => {
+  const f = fixture([agent("radar", "test-aaaaaa", "week"), agent("problems", "test-aaaaaa", "week"), agent("brief", "test-aaaaaa", "week")], [{ id: "week", workspaceKind: "directory" }]);
+  await archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true });
+  expect(f.archivedAgents).toEqual(["radar", "problems", "brief"]);
+  expect(f.archivedWorkspaces).toEqual(["week"]);
+});
+
+it("archives an empty weekly workspace with exact bot metadata after first-tab failure", async () => {
+  const f = fixture([], [{ id: "week", workspaceKind: "directory", metadata: { botwise: { botId: "test-aaaaaa", week: "2026-12-07" } } } as never]);
+  const result = await archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true });
+  expect(f.archivedWorkspaces).toEqual(["week"]);
+  expect(result.failures).toEqual([]);
+});
+
 it("refuses cascade archive of an unrelated descendant before touching chats", async () => {
   const f = fixture([agent("parent", "test-aaaaaa", "home"), agent("owner-child", null, "other", null, "parent")]);
   await expect(archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true })).rejects.toThrow("unrelated descendant");

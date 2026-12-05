@@ -109,6 +109,7 @@ export const botSchema = z.object({
   connectors: botConnectorsSchema.default({}),
   // The agent id of the bot's Home Chat, null until it is first opened or after it was archived.
   homeChatId: z.string().nullable().default(null),
+  weekWorkspaces: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().min(1)).optional(),
   homeCreation: z.object({ agentId: z.string().uuid(), state: z.enum(["creating", "unknown"]), at: z.string() }).nullable().optional(),
   homeCreationAcknowledgement: z.object({ agentId: z.string().uuid(), at: z.string(), note: z.string().min(1).max(2_000) }).optional(),
   // True until the owner's first message to a new bot is handled.
