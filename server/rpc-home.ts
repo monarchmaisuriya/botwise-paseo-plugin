@@ -42,8 +42,9 @@ import { revisionOf } from "./store";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
-export function automationView(automation: Automation, now = new Date()): AutomationView {
-  return { ...automation, next: automation.active ? (nextRun(automation.schedule, now)?.toISOString() ?? null) : null, when: describeSchedule(automation.schedule) };
+export function automationView(automation: Automation, now = new Date(), rows: readonly Automation[] = []): AutomationView {
+  const after = automation.after ?? [];
+  return { ...automation, next: automation.active && !after.length ? (nextRun(automation.schedule, now)?.toISOString() ?? null) : null, when: after.length ? `After ${after.map((id) => rows.find((row) => row.id === id)?.name ?? id).join(" and ")}` : describeSchedule(automation.schedule) };
 }
 
 function chatConfig(bot: Bot) {
@@ -148,7 +149,7 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
       stale: [...ItemStore.stale(list, bot.itemsStaleDays)],
       conversations,
       conversationsError,
-      automations: autos.map((automation) => automationView(automation, now)),
+      automations: autos.map((automation) => automationView(automation, now, autos)),
       suggestions,
       upNext: {
         lookAround: { supported, next: bot.enabled ? (nextLookAround(bot, now)?.toISOString() ?? null) : null, last: bot.lastLookAt, running: services.scheduler.isRunning(`look:${botId}`) },
@@ -192,7 +193,7 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
     const { automations } = await services.getStores();
     if (input.runtime) await validateBot(paseo, { ...input.runtime, name: input.name, purpose: "", cwd: (await (await services.getStore()).get(botId)).cwd, enabled: true });
     const automation = id ? await automations.update(botId, id, input) : await automations.create(botId, input);
-    return { automation: automationView(automation) };
+    return { automation: automationView(automation, new Date(), await automations.list(botId)) };
   });
   handle(automationRunAcknowledgeRpc, async ({ botId, id, at, expected, note }) => {
     await (await services.getStores()).automations.acknowledge(botId, id, at, expected, note);

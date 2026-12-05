@@ -264,7 +264,7 @@ export function automationTools({ automations, bots }: Stores) {
       execute: (_input, context) =>
         safe(async ({ agent }) => {
           const list = await automations.list(bound(agent).botId);
-          return list.length ? list.map((a) => `${a.id} ${a.name}: ${describeSchedule(a.schedule)}${a.schedule.timezone ? ` (${a.schedule.timezone})` : ""}, ${a.active ? "on" : "paused"}, ${a.runIn === "home" ? "Home Chat" : a.runIn === "background" ? "background, report to Home Chat" : a.runIn === "week" ? "this week's workspace" : "new chat"}`).join("\n") : "No automations.";
+          return list.length ? list.map((a) => `${a.id} ${a.name}: ${(a.after ?? []).length ? `After ${a.after!.map((id) => list.find((row) => row.id === id)?.name ?? id).join(" and ")}` : describeSchedule(a.schedule)}${a.schedule.timezone ? ` (${a.schedule.timezone})` : ""}, ${a.active ? "on" : "paused"}, ${a.runIn === "home" ? "Home Chat" : a.runIn === "background" ? "background, report to Home Chat" : a.runIn === "week" ? "this week's workspace" : "new chat"}`).join("\n") : "No automations.";
         })(context),
     }),
   ];

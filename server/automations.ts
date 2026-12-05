@@ -4,6 +4,7 @@ import { z } from "zod";
 import { type Automation, type AutomationRun, automationSchema, MAX_AUTOMATIONS, MAX_RUNS_KEPT, MAX_SUGGESTIONS, type Schedule, type Suggestion, suggestionSchema } from "../shared/items";
 import { parseCron, scheduleToCron } from "./cron";
 import { type BotStore, readJson } from "./store";
+import { mondayOf } from "./week-workspace";
 
 export const MAX_ACTIVE_RUNS = 20;
 export const MAX_PROTECTED_RUNS = 100;
@@ -28,6 +29,36 @@ function uniqueRun(rows: Automation[], input: AutomationRun): AutomationRun {
     do { at = new Date(++time).toISOString(); } while (used.has(at));
   }
   return { ...input, at, id: randomUUID(), observedAt: new Date().toISOString() };
+}
+
+export function afterDue(automation: Automation, rows: Automation[]): Date | null {
+  if (!automation.active || !automation.after?.length) return null;
+  const base = Date.parse(automation.lastSlot ?? automation.createdAt);
+  if (!Number.isFinite(base)) return null;
+  let newest = base;
+  let week: string | undefined;
+  const timezone = automation.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  for (const id of automation.after) {
+    const prerequisite = rows.find((row) => row.id === id);
+    if (!prerequisite?.active || prerequisite.runIn === "home") return null;
+    if (automation.runIn === "week" && (prerequisite.runIn !== "week" || (prerequisite.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone) !== timezone)) return null;
+    let latest: AutomationRun | undefined;
+    let slot = -Infinity;
+    for (const run of prerequisite.runs) {
+      if (run.trigger !== "scheduled" || !run.slot) continue;
+      const time = Date.parse(run.slot);
+      if (!Number.isFinite(time) || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(run.slot)) continue;
+      if (time > slot) { latest = run; slot = time; }
+    }
+    if (!latest || latest.phase !== "ended" || slot <= base) return null;
+    if (automation.runIn === "week") {
+      const prerequisiteWeek = mondayOf(new Date(slot), timezone);
+      if (week !== undefined && week !== prerequisiteWeek) return null;
+      week = prerequisiteWeek;
+    }
+    newest = Math.max(newest, slot);
+  }
+  return new Date(newest);
 }
 
 // A bot's automations (automations.json) and its look-around suggestions (suggestions.json).
@@ -70,24 +101,26 @@ export class AutomationStore {
     });
   }
 
-  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"] }, now = new Date()): Promise<Automation> {
+  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"]; after?: string[] }, now = new Date()): Promise<Automation> {
     parseCron(scheduleToCron(input.schedule));
     this.validate(input);
     return this.change(botId, (automations) => {
       if (automations.length >= MAX_AUTOMATIONS) throw new Error(`A bot can have ${MAX_AUTOMATIONS} automations.`);
       // A new automation's first slot is after it was made; it never catches up on earlier ones.
       const automation = automationSchema.parse({ id: randomBytes(5).toString("hex"), ...input, name: input.name.trim(), prompt: input.prompt.trim(), createdAt: now.toISOString(), lastSlot: now.toISOString(), runs: [] });
+      this.validateAfter(automation, automations);
       automations.push(automation);
       return automation;
     });
   }
 
-  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy">>, now = new Date()): Promise<Automation> {
+  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy" | "after">>, now = new Date()): Promise<Automation> {
     if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
     return this.change(botId, (automations) => {
       const automation = automations.find((candidate) => candidate.id === id);
       if (!automation) throw new Error("That automation no longer exists.");
       this.validate({ ...automation, ...patch });
+      this.validateAfter({ ...automation, ...patch }, automations);
       // Turning one back on starts from now, so it does not run a slot it missed while paused.
       if (patch.active && !automation.active) automation.lastSlot = now.toISOString();
       Object.assign(automation, patch);
@@ -101,11 +134,13 @@ export class AutomationStore {
       const row = rows[index];
       if (!row || JSON.stringify(row) !== expected) throw new Error("Automation changed since the preview. Propose again.");
       if (action === "delete") {
+        this.assertNotReferenced(rows, id);
         if (row.runs.some(protectedRun)) throw new Error("Automation has protected runs. Inspect and acknowledge unknown tracking before deleting.");
         rows.splice(index, 1);
       }
       else if (action === "update") {
         this.validate({ ...row, ...patch });
+        this.validateAfter({ ...row, ...patch }, rows);
         if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
         Object.assign(row, automationSchema.parse({ ...row, ...patch }));
       } else if (action === "pause" || action === "resume") {
@@ -156,10 +191,49 @@ export class AutomationStore {
     if (input.runIn === "home" && input.runtime) throw new Error("Home Chat runs use that chat's existing model settings. Choose a new chat for independent settings.");
   }
 
+  private assertNotReferenced(rows: Automation[], id: string): void {
+    const names = rows.filter((row) => row.after?.includes(id)).map((row) => row.name);
+    if (names.length) throw new Error(`${names.join(", ")} run after this automation. Remove it from their Run after first.`);
+  }
+
+  private validateAfter(automation: Automation, rows: Automation[]): void {
+    const after = automation.after ?? [];
+    if (after.length > 5) throw new Error("Run after can include at most 5 automations.");
+    if (new Set(after).size !== after.length) throw new Error("Run after cannot include duplicates.");
+    if (after.includes(automation.id)) throw new Error("Run after cannot include itself.");
+    if (automation.runIn === "home") this.assertNotReferenced(rows, automation.id);
+    const graph = new Map(rows.map((row) => [row.id, row]));
+    graph.set(automation.id, automation);
+    for (const dependent of graph.values()) {
+      if (dependent.runIn !== "week") continue;
+      for (const id of dependent.after ?? []) {
+        if (dependent.id !== automation.id && id !== automation.id) continue;
+        const prerequisite = graph.get(id);
+        if (!prerequisite || prerequisite.runIn === "home") continue;
+        if (prerequisite.runIn !== "week") throw new Error(`Run after: ${dependent.name} needs ${prerequisite.name} to run in a weekly workspace.`);
+        const timezone = dependent.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        const prerequisiteTimezone = prerequisite.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (timezone !== prerequisiteTimezone) throw new Error(`Run after: ${dependent.name} and ${prerequisite.name} must use the same timezone for their weekly workspace.`);
+      }
+    }
+    const checked = new Set<string>();
+    const visit = (id: string, path: string[]): void => {
+      const row = graph.get(id);
+      if (!row) throw new Error(`Run after: ${id} is not an automation of this bot.`);
+      if (path.includes(id)) throw new Error(`Run after would make a loop: ${[...path, id].map((key) => graph.get(key)?.name ?? key).join(" -> ")}.`);
+      if (checked.has(id)) return;
+      if (row.runIn === "home") throw new Error(`Run after: ${row.name} runs in Home Chat and cannot signal completion.`);
+      for (const next of row.after ?? []) visit(next, [...path, id]);
+      checked.add(id);
+    };
+    for (const id of after) visit(id, [automation.id]);
+  }
+
   remove(botId: string, id: string): Promise<void> {
     return this.change(botId, (automations) => {
       const index = automations.findIndex((candidate) => candidate.id === id);
       if (index === -1) throw new Error("That automation no longer exists.");
+      this.assertNotReferenced(automations, id);
       if (automations[index].runs.some(protectedRun)) throw new Error("Automation has protected runs. Inspect and acknowledge unknown tracking before deleting.");
       automations.splice(index, 1);
     });
@@ -227,14 +301,17 @@ export class AutomationStore {
     });
   }
 
-  async admit(botId: string, id: string, slot: string | null, input: AutomationRun): Promise<{ admitted: boolean; reason: string | null; run: AutomationRun | null }> {
+  async admit(botId: string, id: string, slot: string | null, input: AutomationRun, expectedAfter?: readonly string[], expectedDispatch?: string): Promise<{ admitted: boolean; reason: string | null; run: AutomationRun | null }> {
     return this.bots.serialize(async () => {
       const bot = await this.bots.get(botId);
       const rows = await this.list(botId);
       const automation = rows.find((row) => row.id === id);
       if (!automation) return { admitted: false, reason: "That automation no longer exists.", run: null };
+      if (expectedDispatch !== undefined && JSON.stringify([automation.runIn, automation.schedule, automation.runtime, automation.prompt, automation.name]) !== expectedDispatch) return { admitted: false, reason: "Automation settings changed since selection. Select the current configuration again.", run: null };
       if (!bot.enabled || (slot !== null && !automation.active)) return { admitted: false, reason: "Bot or schedule is paused.", run: null };
+      if (slot !== null && expectedAfter !== undefined && JSON.stringify(automation.after ?? []) !== JSON.stringify(expectedAfter)) return { admitted: false, reason: "Run after changed since this scheduled run was selected.", run: null };
       if (slot !== null && automation.lastSlot && automation.lastSlot >= slot) return { admitted: false, reason: "Scheduled occurrence already consumed.", run: null };
+      if (slot !== null && automation.after?.length && afterDue(automation, rows)?.toISOString() !== slot) return { admitted: false, reason: "Run after prerequisites are no longer ready for this slot.", run: null };
       if (automation.runs.filter(protectedRun).length >= MAX_PROTECTED_RUNS) {
         if (slot !== null) {
           automation.lastSlot = slot;

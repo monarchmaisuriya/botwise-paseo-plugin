@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.15.0
+
+- Add owner-configured Run after dependencies: scheduler starts a dependent after all newer scheduled prerequisite runs end, with serialized readiness revalidation and at-most-once slot admission.
+- Validate same-bot graphs and protect referenced prerequisites on both deletion paths and Home-mode changes. Show named dependencies instead of a next clock time.
+
 ## 2.14.0
 
 - Add configurable hourly, daily, weekdays, multi-day weekly, monthly, yearly and custom cron controls with validation, summaries and draft preservation, without new persisted schedule types.

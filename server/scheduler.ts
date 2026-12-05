@@ -1,7 +1,7 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { type Bot, LOOK_AROUND_EVERY } from "../shared/bots";
 import type { Automation } from "../shared/items";
-import type { AutomationStore } from "./automations";
+import { afterDue, type AutomationStore } from "./automations";
 import { backgroundSupported } from "./background";
 import { dueSlot } from "./cron";
 
@@ -66,8 +66,9 @@ export function nextTidy(bot: Bot, now: Date): Date | null {
   return next;
 }
 
-export function automationDue(automation: Automation, now: Date): Date | null {
+export function automationDue(automation: Automation, now: Date, rows: Automation[] = []): Date | null {
   if (!automation.active) return null;
+  if (automation.after?.length) return afterDue(automation, rows);
   const after = new Date(automation.lastSlot ?? automation.createdAt);
   return dueSlot(automation.schedule, after, now, GRACE_MS);
 }
@@ -127,8 +128,9 @@ export class Scheduler {
     try {
       for (const bot of await this.deps.listBots()) {
         if (!bot.enabled) continue;
-        for (const automation of await this.deps.automations.list(bot.id).catch(() => [])) {
-          const slot = automationDue(automation, now);
+        const rows = await this.deps.automations.list(bot.id).catch(() => []);
+        for (const automation of rows) {
+          const slot = automationDue(automation, now, rows);
           if (slot) this.start(`automation:${bot.id}:${automation.id}`, () => this.deps.runAutomation(paseo, bot, automation, slot));
         }
         if (this.backgroundBusy()) continue;
