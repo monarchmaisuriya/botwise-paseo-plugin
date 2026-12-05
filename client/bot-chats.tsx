@@ -1,25 +1,22 @@
 import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings, useComposers } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
-import { BotAvatar } from "./avatar";
-import { chatState, chatTitle, chatTooltip, inactiveChat, type RowPlace, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, chatTooltip, inactiveChat, type RowPlace } from "./bot-chats-model";
 import { createChatMenu } from "./chat-menu";
 import { useChatPreview } from "./chat-preview";
 import { liftOutOfRail } from "./rail-lift";
 import { TipPressable } from "./tip-pressable";
 import { type TooltipColors, useTooltip } from "./tooltip";
-import { useStyles } from "./ui";
 import { StatusIndicator } from "./status-indicator";
-import { statusColor } from "./status-model";
 import { chatStatus } from "../shared/chat-state";
 import { monochromeColor } from "./monochrome";
 
 // "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
-// count, a priority status indicator, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
-// with its age, the bot with the bot's latest message, and where it works (branch, workspace, changed
-// lines). Chats that need the owner come first. The heading stays available even without open chats.
+// count, a priority status indicator, a fold chevron and a button to Botwise; then two-line rows: a leading status,
+// the chat's name, and its bot and workspace. Full details stay in the tooltip and spoken label.
+// Chats that need the owner come first. The heading stays available even without open chats.
 
 // Survive the item remounting when the sidebar reorders; reset with the app.
 let foldedOnThisDevice = false;
@@ -43,7 +40,7 @@ function IconButton({ icon, label, onPress, c, touch }: { icon: string; label: s
   );
 }
 
-function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; muteInactive: boolean; mutedOpacity: number; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
+function ChatRow({ chat, now, c, touch, muteInactive, mutedOpacity, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; muteInactive: boolean; mutedOpacity: number; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
   // The row and its "…" button track hover apart: on web, entering the button can end the row's hover, and the button
   // must stay while the pointer is on it.
   const [rowHovered, setRowHovered] = useState(false);
@@ -56,8 +53,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   const indicatorColors = c;
   const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
-  const showMenu = touch || rowHovered || menuHovered;
-  const botTip = useTooltip(`Open ${chat.botName}'s page`, tipColors(c));
+  const showMenu = touch || Platform.OS !== "web" || rowHovered || menuHovered || focused;
   // No tooltip while the button is hidden, so an empty corner never says "More actions".
   const menuTip = useTooltip(showMenu ? "More actions" : undefined, tipColors(c));
   const workspace = useWorkspace(chat.workspaceId ?? "");
@@ -65,33 +61,19 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   const place: RowPlace | null = workspace ? { branch: workspace.branch, workspace: workspace.title || workspace.name, project: workspace.projectDisplayName, additions: workspace.diffStat?.additions ?? 0, deletions: workspace.diffStat?.deletions ?? 0 } : null;
   const title = chatTitle(chat);
   const state = chatState(chat);
-  const age = shortAge(chat.updatedAt, now);
   const tooltip = chatTooltip(chat, place, preview, now);
   // The row's card opens beside the sidebar, never over the rows and toolbar below, after a longer pause.
   const tip = useTooltip(tooltip, tipColors(c), "outside", 700);
   const indicator = chatStatus(chat);
-  const toneColor = statusColor(c, indicator);
-  const waitingRow = indicator === "needs_input" || indicator === "failed";
-  const attentionColor = indicator === "failed" ? c.statusDanger : c.statusWarning;
-  const meta: ReactNode[] = [];
-  if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} />);
-  else if (place?.workspace) meta.push(<Meta key="workspace" icon="Folder" text={place.workspace} c={c} />);
-  if (place && (place.additions || place.deletions)) {
-    meta.push(
-      <View key="diff" style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>
-        <Text style={{ color: c.statusSuccess, fontSize: 11 }}>+{place.additions}</Text>
-        <Text style={{ color: c.statusDanger, fontSize: 11 }}>−{place.deletions}</Text>
-      </View>,
-    );
-  }
-  if (chat.source === "env") meta.push(<Meta key="outside" icon="Radio" text="From outside" c={c} />);
-  if (chat.pending > 1) meta.push(<Meta key="pending" icon="Hand" text={`${chat.pending} requests`} c={c} color={c.statusWarning} />);
+  const location = place?.branch || place?.workspace;
+  const metadata = location ? `${chat.botName} · ${location}` : state.text;
 
   return (
+    <View style={{ marginHorizontal: 8, borderRadius: 8, backgroundColor: current || focused || rowHovered || menuHovered ? c.surface2 : "transparent" }}>
     <Pressable
       ref={tip as never}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${title}, ${state.text}, ${age === "now" ? "just now" : `${age} ago`}${preview ? `. ${preview}` : ""}`}
+      accessibilityLabel={`Open ${title}, ${tooltip.split("\n").slice(1).join(". ")}`}
       accessibilityActions={[{ name: "openBot", label: `Open ${chat.botName}` }, { name: "menu", label: "More actions" }]}
       onAccessibilityAction={(event) => (event.nativeEvent.actionName === "openBot" ? onOpenBot() : event.nativeEvent.actionName === "menu" ? onMenu() : undefined)}
       onPress={onOpen}
@@ -103,72 +85,41 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
       {...({ onContextMenu: (event: { preventDefault?(): void }) => { event.preventDefault?.(); onMenu(); } } as object)}
       style={(pressState) => ({
         flexDirection: "row",
-        alignItems: "flex-start",
-        gap: 10,
-        marginHorizontal: 8,
-        paddingLeft: 8,
-        paddingRight: 8,
-        paddingVertical: touch ? 9 : 7,
+        alignItems: "center",
+        gap: 8,
+        paddingLeft: 16,
+        paddingRight: 12,
+        paddingVertical: 8,
         borderRadius: 8,
-        borderLeftWidth: 2,
-        borderLeftColor: waitingRow ? attentionColor : "transparent",
-        backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : waitingRow ? `${attentionColor}14` : "transparent",
+        backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : "transparent",
       })}
     >
-      {/* Provider identity is in the tooltip, not a static mark that resembles activity. */}
-      <View style={[{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }, mutedStyle]}>
-        <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
-          <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} monochrome={dim && Platform.OS !== "web"} />
-        </Pressable>
+      <View style={{ width: 24, flexShrink: 0, alignItems: "center", alignSelf: "flex-start", paddingTop: 4 }}>
+        <StatusIndicator state={indicator} colors={indicatorColors} size={12} label={state.text} />
       </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
-          <StatusIndicator state={indicator} colors={indicatorColors} size={12} label={state.text} />
-          <Text testID="botwise-chat-title" style={[{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }, mutedStyle]} numberOfLines={1}>
-            {title}
-          </Text>
-          {/* The age and the menu button share one slot; both stay mounted so hovering never moves anything. */}
-          <View style={[{ flexShrink: 0, minWidth: 24, height: 18, alignItems: "flex-end", justifyContent: "center" }, mutedStyle]}>
-            <Text style={{ color: c.foregroundMuted, fontSize: 11, opacity: showMenu ? 0 : 0.75 }} numberOfLines={1}>
-              {age}
-            </Text>
-            <Pressable
-              ref={menuTip as never}
-              accessibilityRole="button"
-              accessibilityLabel={`More actions for ${title}`}
-              onPress={onMenu}
-              onHoverIn={() => setMenuHovered(true)}
-              onHoverOut={() => setMenuHovered(false)}
-              onFocus={() => setMenuHovered(true)}
-              onBlur={() => setMenuHovered(false)}
-              pointerEvents={showMenu ? "auto" : "none"}
-              hitSlop={6}
-              style={(state) => ({ position: "absolute", right: -4, top: -2, width: 24, height: 22, alignItems: "center", justifyContent: "center", borderRadius: 5, opacity: showMenu ? 1 : 0, backgroundColor: hovered(state) || state.pressed ? c.surface0 : "transparent" })}
-            >
-              <Icon name="Ellipsis" size={14} color={c.foregroundMuted} />
-            </Pressable>
-          </View>
-        </View>
-        <Text style={[{ color: c.foregroundMuted, fontSize: 12 }, mutedStyle]} numberOfLines={1}>
-          <Text style={{ color: state.tone === "muted" ? c.foregroundMuted : toneColor, fontWeight: state.tone === "muted" ? "400" : "500" }}>{state.text}</Text>
-           {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : null}
+      <View style={{ flex: 1, minWidth: 0, gap: 2, marginRight: touch ? 32 : 24 }}>
+        <Text testID="botwise-chat-title" style={[{ minWidth: 0, color: current || focused || rowHovered || menuHovered ? c.foreground : c.foregroundMuted, fontSize: touch ? 15 : 14, lineHeight: 20, fontWeight: "400" }, mutedStyle]} numberOfLines={1}>
+          {title}
         </Text>
-        {meta.length ? <View style={[{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }, mutedStyle]}>{meta}</View> : null}
+        <Text style={[{ color: c.foregroundMuted, fontSize: 12, lineHeight: 16 }, mutedStyle]} numberOfLines={1}>
+          {metadata}
+        </Text>
       </View>
     </Pressable>
-  );
-}
-
-function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors; color?: string }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>
-      {/* A fixed box that never shrinks, so a long label beside it cannot squeeze the icon smaller. */}
-      <View style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} size={11} color={color ?? c.foregroundMuted} />
-      </View>
-      <Text style={{ color: color ?? c.foregroundMuted, fontSize: 11, opacity: color ? 1 : 0.85, flexShrink: 1 }} numberOfLines={1}>
-        {text}
-      </Text>
+    <Pressable
+      ref={menuTip as never}
+      accessibilityRole="button"
+      accessibilityLabel={`More actions for ${title}`}
+      onPress={onMenu}
+      onHoverIn={() => setMenuHovered(true)}
+      onHoverOut={() => setMenuHovered(false)}
+      onFocus={() => setMenuHovered(true)}
+      onBlur={() => setMenuHovered(false)}
+      pointerEvents={showMenu ? "auto" : "none"}
+      style={(state) => ({ position: "absolute", right: 12, top: 6, width: touch ? 32 : 24, height: touch ? 32 : 24, alignItems: "center", justifyContent: "center", borderRadius: 5, opacity: showMenu ? 1 : 0, backgroundColor: hovered(state) || state.pressed ? c.surface0 : "transparent" })}
+    >
+      <Icon name="EllipsisVertical" size={14} color={c.foregroundMuted} />
+    </Pressable>
     </View>
   );
 }
@@ -201,7 +152,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   useLayoutEffect(() => (Platform.OS === "web" ? liftOutOfRail(anchor.current, body.current) : undefined), []);
 
   const c = theme.colors;
-  const avatarStyles = useStyles(theme, layout.compact);
   const touch = layout.compact;
   const viewportRows = chats.slice(0, VIEWPORT_ROWS);
   const viewportHeight = viewportRows.length && viewportRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? viewportRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, viewportRows.length - 1) * 2 : null;
@@ -252,7 +202,6 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                     now={now}
                     c={c}
                     touch={touch}
-                    avatarStyles={avatarStyles}
                     muteInactive={preferences.muteInactiveChats}
                     mutedOpacity={preferences.mutedChatOpacity}
                     onOpen={() => openChat(chat)}

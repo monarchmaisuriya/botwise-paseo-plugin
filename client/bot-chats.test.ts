@@ -10,6 +10,45 @@ import { sidebarSettings } from "../shared/bots";
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
+  it("uses an avatarless two-line row with one leading status and regular workspace typography", () => {
+    const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
+    const row = source.slice(source.indexOf("function ChatRow("), source.indexOf("export function BotChatsSection"));
+    expect(row).not.toContain("BotAvatar");
+    expect(row.match(/<StatusIndicator\b/g)).toHaveLength(1);
+    expect(row).toContain('width: 24');
+    expect(row).toContain('size={12}');
+    expect(row.match(/<Text\b/g)).toHaveLength(2);
+    expect(row.match(/numberOfLines=\{1\}/g)).toHaveLength(2);
+    expect(row).toContain('fontWeight: "400"');
+    expect(row).toContain('fontSize: touch ? 15 : 14');
+    expect(row).toContain('lineHeight: 20');
+    expect(row).toContain('current || focused || rowHovered || menuHovered ? c.foreground : c.foregroundMuted');
+    expect(row).toContain('place?.branch || place?.workspace');
+    expect(row).toContain('`${chat.botName} · ${location}` : state.text');
+    expect(row).toContain('paddingVertical: 8');
+    expect(row).toContain('paddingLeft: 16');
+    expect(row).toContain('paddingRight: 12');
+    expect(row).toContain('marginHorizontal: 8');
+    expect(row).toContain('borderRadius: 8');
+    expect(row).not.toMatch(/borderLeft|attentionColor|waitingRow|toneColor/);
+  });
+  it("keeps chat and menu buttons independent while preserving spoken details and bot actions", () => {
+    const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
+    const row = source.slice(source.indexOf("function ChatRow("), source.indexOf("export function BotChatsSection"));
+    const main = row.slice(row.indexOf("<Pressable"), row.indexOf("</Pressable>") + "</Pressable>".length);
+    expect(main.match(/<Pressable\b/g)).toHaveLength(1);
+    expect(row).toMatch(/<\/Pressable>\s*<Pressable/);
+    expect(row).toContain('name="EllipsisVertical"');
+    expect(main).toContain('onPress={onOpen}');
+    expect(main).toContain('onLongPress={onMenu}');
+    expect(main).toContain('name: "openBot"');
+    expect(main).toContain('onOpenBot()');
+    expect(main).toContain('tooltip.split("\\n").slice(1).join(". ")');
+    expect(row).toContain('chatTooltip(chat, place, preview, now)');
+    expect(row).toContain('opacity: dim ? mutedOpacity / 100 : 1');
+    expect(row).toContain('filter: "grayscale(1)"');
+    expect(row).toMatch(/<View style=\{\{ width: 24[^\n]+\}\}>\s*<StatusIndicator state=\{indicator\} colors=\{indicatorColors\}/);
+  });
   it("uses the host sidebar row for Bots instead of a custom heading", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
     const heading = source.slice(source.indexOf('testID="botwise-bot-chats"'), source.indexOf('{folded || chats.length === 0'));
