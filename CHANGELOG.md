@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.1
+
+- Keep a host-rendered Bot icon visible in the Bots sidebar heading on phone and desktop, including when the chat list is collapsed, without requiring Morphise.
+
 ## 2.16.0
 
 - Add owner-only automation subfolders with canonical containment checks at save and dispatch, no root fallback and explicit known pre-launch failures.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import type { BotChat } from "../shared/bots";
 import { chatMenuActions, chatState, chatTitle, chatTooltip, inactiveChat, modelName, providerName, shortAge } from "./bot-chats-model";
 import { lastAssistantText, plainLine } from "./chat-preview";
@@ -9,6 +10,12 @@ import { sidebarSettings } from "../shared/bots";
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
+  it("keeps a native host Bot icon in the section heading even when chats are collapsed", () => {
+    const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
+    const heading = source.slice(source.indexOf('testID="botwise-bot-chats"'), source.indexOf('{folded || chats.length === 0'));
+    expect(heading).toContain('testID="botwise-heading-icon"');
+    expect(heading).toContain('<Icon name="Bot"');
+  });
   it("migrates muted opacity to 75 percent and validates the configurable range", () => {
     expect(sidebarSettings.schema.parse({ muteInactiveChats: true, chatCount: 5 }).mutedChatOpacity).toBe(75);
     expect(sidebarSettings.schema.parse({ mutedChatOpacity: 25 }).mutedChatOpacity).toBe(25);
