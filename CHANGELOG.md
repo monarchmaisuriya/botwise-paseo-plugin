@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.13.0
+
+- Add This week's workspace automation mode: visible automation-named tabs share a bot workspace dated by Monday in the schedule timezone, without Home Chat delivery.
+- Serialize workspace selection per bot, validate saved ownership, retain twelve week mappings and document downgrade conversion for automation proposals as well as schedules.
+
 ## 2.12.0
 
 - Validate complete item snapshots before saving; keep permission cards restricted to exact tool identities and complete supported inputs.

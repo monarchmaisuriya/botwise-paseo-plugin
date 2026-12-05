@@ -83,6 +83,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           <Chip label="Home Chat" on={runIn === "home"} styles={styles} onPress={() => setRunIn("home")} />
           <Chip label="A new chat each time" on={runIn === "new"} styles={styles} onPress={() => setRunIn("new")} />
           <Chip label="In the background" on={runIn === "background"} styles={styles} onPress={() => setRunIn("background")} />
+          <Chip label="This week's workspace" on={runIn === "week"} styles={styles} onPress={() => setRunIn("week")} />
         </View>
       </Field>
       <Field label="Overlapping runs" styles={styles} help="Allow is the default. Skip refuses another attempt while this automation has active or unknown execution. Every bot has a hard limit of 20 active or unknown runs.">
@@ -92,6 +93,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
         </View>
       </Field>
       {runIn === "background" ? <Text style={styles.small}>A fresh agent each run, hidden from the workspace list. Its final report is posted to Home Chat and starts a reply there. Run permissions are available from the bot's Chats tab.</Text> : null}
+      {runIn === "week" ? <Text style={styles.small}>Opens this run as a tab in the workspace for this week's Monday, named after the bot and date. Automations in this mode share that workspace. Uses this schedule's timezone; no report is sent to Home Chat.</Text> : null}
       {runIn === "home" ? <Text style={styles.small}>Uses the Home Chat's existing model and permissions. Delivery is tracked, not task completion.</Text> : <View style={{ gap: 8 }}>
         <SettingsSelect label="Run model" value={runtime?.provider ?? ""} options={[{ value: "", label: "Use bot settings" }, ...(providers.data?.providers.filter((row) => row.supported).map((row) => ({ value: row.id, label: row.label })) ?? [])]} onValueChange={(value) => { const provider = providers.data?.providers.find((row) => row.id === value); setRuntime(provider?.defaultModel ? { provider: value, model: provider.defaultModel, modeId: null, thinkingOptionId: null, providerOptions: {} } : null); }} />
         {runtime && selectedProvider ? <>

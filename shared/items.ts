@@ -148,7 +148,7 @@ export const automationSchema = z.object({
   prompt: z.string().min(1).max(MAX_ITEM_TEXT_CHARS),
   schedule: scheduleSchema,
   // Background runs start fresh and post their report to Home Chat.
-  runIn: z.enum(["home", "new", "background"]),
+  runIn: z.enum(["home", "new", "background", "week"]),
   active: z.boolean(),
   overlapPolicy: z.enum(["allow", "skip"]).optional(),
   createdAt: z.string(),
