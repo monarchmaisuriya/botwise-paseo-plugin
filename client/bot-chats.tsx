@@ -1,5 +1,5 @@
 import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings, useComposers } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
@@ -17,9 +17,9 @@ import { chatStatus } from "../shared/chat-state";
 import { monochromeColor } from "./monochrome";
 
 // "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
-// count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
+// count, a priority status indicator, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
 // with its age, the bot with the bot's latest message, and where it works (branch, workspace, changed
-// lines). Chats that need the owner come first. Every control has a tooltip. Nothing is drawn while no bot chat is open.
+// lines). Chats that need the owner come first. The heading stays available even without open chats.
 
 // Survive the item remounting when the sidebar reorders; reset with the app.
 let foldedOnThisDevice = false;
@@ -224,48 +224,24 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
       <View ref={body} collapsable={false} testID="botwise-bot-chats">
         {(
           <View style={{ paddingBottom: 6 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 2, height: touch ? 44 : 32, flexShrink: 0, paddingHorizontal: 8, marginTop: 4 }}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityState={{ expanded: !folded }}
-                accessibilityLabel={`${folded ? "Show" : "Hide"} Bots. ${summary}`}
-                onPress={toggleFold}
-                style={(state) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: touch ? 44 : 32, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(state) ? c.surface2 : "transparent" })}
-              >
-                <View accessible={false}>
-                  <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
-                </View>
-                <View testID="botwise-heading-icon" accessible={false} style={{ width: 16, height: 16, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
-                  <Icon name="Bot" size={16} color={c.foregroundMuted} />
-                </View>
-                <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600", letterSpacing: 0.2, flexShrink: 0 }} numberOfLines={1}>
-                  Bots
-                </Text>
+            <SidebarRow
+              icon="Bot"
+              label="Bots"
+              onPress={toggleFold}
+              trailing={
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }} accessibilityLabel={summary}>
                 {total > 0 ? <View testID="botwise-chat-count" style={{ minWidth: 18, height: 16, paddingHorizontal: 5, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
                   <Text style={{ color: c.foregroundMuted, fontSize: 10, fontWeight: "600" }}>{total}</Text>
                 </View> : null}
-                {waiting ? (
-                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 1, minWidth: 0, backgroundColor: `${c.statusWarning}22` }}>
-                    <StatusIndicator state="needs_input" colors={c} size={10} />
-                    <Text style={{ color: c.statusWarning, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
-                      {waiting} waiting
-                    </Text>
-                  </View>
-                ) : null}
-                {failed ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="failed" colors={c} size={10} /><Text style={{ color: c.statusDanger, fontSize: 10 }}>{failed}</Text></View> : null}
-                {unread ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="attention" colors={c} size={10} /><Text style={{ color: c.statusSuccess, fontSize: 10 }}>{unread}</Text></View> : null}
-                {working ? (
-                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${c.accent}22` }}>
-                    <StatusIndicator state="running" colors={c} size={10} />
-                    <Text style={{ color: c.accent, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
-                      {working}
-                    </Text>
-                  </View>
-                ) : null}
+                {waiting || failed || unread || working ? <View accessible={false} style={{ width: 16, alignItems: "center" }}><StatusIndicator state={waiting ? "needs_input" : failed ? "failed" : unread ? "attention" : "running"} colors={c} size={10} /></View> : null}
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: !folded }} aria-expanded={!folded} accessibilityLabel={`${folded ? "Show" : "Hide"} Bots. ${summary}`} onPress={toggleFold} style={{ width: touch ? 32 : 24, height: touch ? 32 : 24, alignItems: "center", justifyContent: "center" }}>
+                <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={14} color={c.foregroundMuted} />
               </Pressable>
               <IconButton icon="Plus" label="New bot" onPress={() => openScreen({ screenId: "new-bot" })} c={c} touch={touch} />
               <IconButton icon="ArrowUpRight" label="Open Botwise" onPress={openBots} c={c} touch={touch} />
-            </View>
+              </View>
+              }
+            />
             {folded || chats.length === 0 ? null : (
               <ScrollView ref={scroll} testID="botwise-chat-scroll" accessibilityLabel="Bot chats" nestedScrollEnabled keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator style={{ flexGrow: 0, flexShrink: 1, maxHeight: windowHeight * 0.5, ...(viewportHeight !== null ? { height: viewportHeight } : {}) }} contentContainerStyle={{ gap: 2 }}>
                 {chats.map((chat) => (

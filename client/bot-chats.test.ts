@@ -10,11 +10,18 @@ import { sidebarSettings } from "../shared/bots";
 const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
 
 describe("Bot chats section", () => {
-  it("keeps a native host Bot icon in the section heading even when chats are collapsed", () => {
+  it("uses the host sidebar row for Bots instead of a custom heading", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
     const heading = source.slice(source.indexOf('testID="botwise-bot-chats"'), source.indexOf('{folded || chats.length === 0'));
-    expect(heading).toContain('testID="botwise-heading-icon"');
-    expect(heading).toContain('<Icon name="Bot"');
+    expect(heading).toContain('<SidebarRow');
+    expect(heading).toContain('icon="Bot"');
+    expect(heading).toContain('label="Bots"');
+    expect(heading).toContain('onPress={toggleFold}');
+    expect(heading).not.toContain('testID="botwise-heading-icon"');
+    expect(heading).toContain('accessibilityState={{ expanded: !folded }}');
+    expect(heading).toContain('aria-expanded={!folded}');
+    expect(heading).toContain('waiting ? "needs_input" : failed ? "failed" : unread ? "attention" : "running"');
+    expect(heading).not.toContain('fontSize: 12');
   });
   it("migrates muted opacity to 75 percent and validates the configurable range", () => {
     expect(sidebarSettings.schema.parse({ muteInactiveChats: true, chatCount: 5 }).mutedChatOpacity).toBe(75);

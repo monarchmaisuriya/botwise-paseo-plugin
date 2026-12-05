@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.2
+
+- Use Paseo's standard sidebar row for Bots, matching neighboring icons, typography, spacing, and interface-size settings. Move disclosure to the trailing controls and keep the status summary compact.
+
 ## 2.16.1
 
 - Keep a host-rendered Bot icon visible in the Bots sidebar heading on phone and desktop, including when the chat list is collapsed, without requiring Morphise.

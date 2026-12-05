@@ -37,7 +37,7 @@ Automation `status` retains its older four-value vocabulary. Optional `outcome` 
 
 ## Bots section (open bot chats)
 
-The Bots heading keeps a native host-rendered Bot icon visible even when collapsed. Collapsing hides chat rows and their avatars, not the section icon or New bot/Open Botwise shortcuts. This works in Paseo's normal sidebar without Morphise.
+The Bots heading uses Paseo's standard sidebar row, matching neighboring entries in icon size, typography, spacing, and interface-size settings. Its trailing controls show the total, highest-priority status, fold toggle, New bot, and Open Botwise. Collapsing hides chat rows and their avatars, not the heading or shortcuts. Detailed status counts remain in the fold control's spoken summary. This works without Morphise.
 
 `client/bot-chats.tsx` is a second sidebar header item, fed by `botwise.chats` using the attention feed's shared scan. A device setting selects attention or recency ordering. Sorting happens before the sidebar cap, independently for each subscriber. All returned chats scroll immediately inside a viewport measured from five rows, capped to 50% of the window. Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.
 
