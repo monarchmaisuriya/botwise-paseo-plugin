@@ -1,20 +1,20 @@
-import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings, useAgent, useComposers } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings, useComposers } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
 import { BotAvatar } from "./avatar";
-import { chatState, chatTitle, chatTooltip, inactiveChat, modelName, providerName, type RowPlace, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, chatTooltip, inactiveChat, type RowPlace, shortAge } from "./bot-chats-model";
 import { createChatMenu } from "./chat-menu";
 import { useChatPreview } from "./chat-preview";
-import { providerIcon } from "./provider-icons";
 import { liftOutOfRail } from "./rail-lift";
 import { TipPressable } from "./tip-pressable";
 import { type TooltipColors, useTooltip } from "./tooltip";
 import { useStyles } from "./ui";
 import { StatusIndicator } from "./status-indicator";
-import { conversationState, statusColor } from "./status-model";
-import { monochromeColor, monochromeSvg } from "./monochrome";
+import { statusColor } from "./status-model";
+import { chatStatus } from "../shared/chat-state";
+import { monochromeColor } from "./monochrome";
 
 // "Bots" above the workspaces: the bots' open chats, drawn like Paseo's and Morphise's chat rows. A heading with the open
 // count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
@@ -49,11 +49,10 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   const [rowHovered, setRowHovered] = useState(false);
   const [menuHovered, setMenuHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const attention = useAgent(chat.agentId, (agent) => agent.requiresAttention);
   const ownComposers = useComposers({ agentId: chat.agentId });
   const focusedComposers = useComposers({ focused: true });
   const current = ownComposers.some((composer) => focusedComposers.includes(composer));
-  const dim = muteInactive && inactiveChat(chat, attention === true) && !current && !focused && !rowHovered && !menuHovered;
+  const dim = muteInactive && inactiveChat(chat) && !current && !focused && !rowHovered && !menuHovered;
   const indicatorColors = c;
   const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
@@ -70,12 +69,10 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   const tooltip = chatTooltip(chat, place, preview, now);
   // The row's card opens beside the sidebar, never over the rows and toolbar below, after a longer pause.
   const tip = useTooltip(tooltip, tipColors(c), "outside", 700);
-  const indicator = conversationState(chat.status, chat.needsYou);
+  const indicator = chatStatus(chat);
   const toneColor = statusColor(c, indicator);
-  const runtime = [providerName(chat.provider), modelName(chat.model)].filter(Boolean).join(" · ");
-  const mark = providerIcon(chat.provider);
-  const providerTip = useTooltip(runtime || undefined, tipColors(c));
-  const waitingRow = chat.needsYou !== null;
+  const waitingRow = indicator === "needs_input" || indicator === "failed";
+  const attentionColor = indicator === "failed" ? c.statusDanger : c.statusWarning;
   const meta: ReactNode[] = [];
   if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} />);
   else if (place?.workspace) meta.push(<Meta key="workspace" icon="Folder" text={place.workspace} c={c} />);
@@ -114,20 +111,15 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
         paddingVertical: touch ? 9 : 7,
         borderRadius: 8,
         borderLeftWidth: 2,
-        borderLeftColor: waitingRow ? c.statusWarning : "transparent",
-        backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : waitingRow ? `${c.statusWarning}14` : "transparent",
+        borderLeftColor: waitingRow ? attentionColor : "transparent",
+        backgroundColor: hovered(pressState) || pressState.pressed ? c.surface2 : waitingRow ? `${attentionColor}14` : "transparent",
       })}
     >
-      {/* The leading column, as in a Paseo chat row: the bot's picture on the title line, the provider's mark under it. */}
+      {/* Provider identity is in the tooltip, not a static mark that resembles activity. */}
       <View style={[{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }, mutedStyle]}>
         <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
           <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} monochrome={dim && Platform.OS !== "web"} />
         </Pressable>
-        {mark ? (
-          <View ref={providerTip as never} accessible accessibilityLabel={runtime} style={{ width: 16, height: 16, alignItems: "center", justifyContent: "center" }}>
-            <Icon icon={{ svg: dim && Platform.OS !== "web" ? monochromeSvg(mark) : mark }} size={13} color={c.foregroundMuted} />
-          </View>
-        ) : null}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
@@ -159,7 +151,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
         </View>
         <Text style={[{ color: c.foregroundMuted, fontSize: 12 }, mutedStyle]} numberOfLines={1}>
           <Text style={{ color: state.tone === "muted" ? c.foregroundMuted : toneColor, fontWeight: state.tone === "muted" ? "400" : "500" }}>{state.text}</Text>
-          {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : !mark && runtime && state.tone === "muted" ? <Text style={{ opacity: 0.7 }}>{` · ${runtime}`}</Text> : null}
+           {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : null}
         </Text>
         {meta.length ? <View style={[{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }, mutedStyle]}>{meta}</View> : null}
       </View>
@@ -214,15 +206,17 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
   const viewportRows = chats.slice(0, VIEWPORT_ROWS);
   const viewportHeight = viewportRows.length && viewportRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? viewportRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, viewportRows.length - 1) * 2 : null;
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [preferences.chatSort]);
-  const waiting = chats.filter((chat) => chat.needsYou).length;
-  const working = chats.filter((chat) => chat.status === "running" || chat.status === "initializing").length;
+  const waiting = chats.filter((chat) => chatStatus(chat) === "needs_input").length;
+  const failed = chats.filter((chat) => chatStatus(chat) === "failed").length;
+  const unread = chats.filter((chat) => chatStatus(chat) === "attention").length;
+  const working = chats.filter((chat) => ["running", "loading"].includes(chatStatus(chat))).length;
   const toggleFold = () => {
     foldedOnThisDevice = !folded;
     setFolded(!folded);
   };
   const openChat = (chat: BotChat) => openScreen({ screenId: "open-chat", params: { agentId: chat.agentId, botId: chat.botId } });
   const openBots = () => openScreen({ screenId: "bots" });
-  const summary = [`${total} open ${total === 1 ? "chat" : "chats"}`, waiting ? `${waiting} waiting for you` : "", working ? `${working} working` : ""].filter(Boolean).join(", ");
+  const summary = [`${total} open ${total === 1 ? "chat" : "chats"}`, waiting ? `${waiting} waiting for you` : "", failed ? `${failed} failed` : "", unread ? `${unread} unread` : "", working ? `${working} working` : ""].filter(Boolean).join(", ");
 
   // The anchor always exists, so the web rail step has a fixed place to return the section to.
   return (
@@ -255,6 +249,8 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                     </Text>
                   </View>
                 ) : null}
+                {failed ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="failed" colors={c} size={10} /><Text style={{ color: c.statusDanger, fontSize: 10 }}>{failed}</Text></View> : null}
+                {unread ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="attention" colors={c} size={10} /><Text style={{ color: c.statusSuccess, fontSize: 10 }}>{unread}</Text></View> : null}
                 {working ? (
                   <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${c.accent}22` }}>
                     <StatusIndicator state="running" colors={c} size={10} />

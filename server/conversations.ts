@@ -64,13 +64,15 @@ export function summarizeRequest(request: Request): PermissionSummary {
 
 export function toConversation(agent: Agent): Conversation {
   const archived = Boolean(agent.archivedAt);
-  const needsYou = archived ? null : agent.pendingPermissions.length > 0 ? "permission" : agent.status === "error" ? "error" : null;
+  const needsYou = archived ? null : agent.pendingPermissions.length > 0 || agent.attentionReason === "permission" ? "permission" : agent.requiresAttention === undefined ? agent.status === "error" ? "error" : null : agent.requiresAttention && agent.attentionReason === "error" ? "error" : null;
   return {
     agentId: agent.id,
     workspaceId: agent.workspaceId ?? null,
     title: agent.title,
     status: agent.status,
     needsYou,
+    requiresAttention: agent.requiresAttention,
+    attentionReason: agent.attentionReason,
     archived,
     updatedAt: agent.updatedAt,
     source: binding(agent.metadata)?.source === "env" ? "env" : "app",

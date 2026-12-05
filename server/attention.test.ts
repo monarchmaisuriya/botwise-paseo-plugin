@@ -20,6 +20,11 @@ const conversation = (agentId: string, needsYou: "permission" | "error" | null, 
 });
 
 describe("attentionFromConversations", () => {
+  it("carries unread attention through the sidebar feed and retains it ahead of the cap", () => {
+    const result = recentChats(new Map([["scout-aaaaaa", [{ ...conversation("new", null, "2026-12-05T10:00:00Z") }, { ...conversation("unread", null), requiresAttention: true, attentionReason: "finished" as const }]]]), [{ id: "scout-aaaaaa", name: "Scout", enabled: true }], 1);
+    expect(result.chats).toHaveLength(1);
+    expect(result.chats[0]).toMatchObject({ agentId: "unread", requiresAttention: true, attentionReason: "finished" });
+  });
   const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true };
   const reviewer = { id: "reviewer-bbbbbb", name: "Reviewer", enabled: true };
   const quiet = { id: "quiet-cccccc", name: "Quiet", enabled: true };

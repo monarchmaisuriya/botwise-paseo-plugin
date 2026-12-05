@@ -169,6 +169,8 @@ export const conversationSchema = z.object({
   title: z.string().nullable(),
   status: z.enum(["initializing", "idle", "running", "error", "closed"]),
   needsYou: z.enum(["permission", "error"]).nullable(),
+  requiresAttention: z.boolean().optional(),
+  attentionReason: z.enum(["finished", "error", "permission"]).nullable().optional(),
   archived: z.boolean(),
   updatedAt: z.string(),
   source: z.enum(["app", "env"]),
@@ -421,6 +423,8 @@ export const botChatSchema = z.object({
   // Anything the daemon reports; the client words the ones it knows.
   status: z.string(),
   needsYou: z.enum(["permission", "error"]).nullable(),
+  requiresAttention: z.boolean().optional(),
+  attentionReason: z.enum(["finished", "error", "permission"]).nullable().optional(),
   updatedAt: z.string(),
   source: z.enum(["app", "env"]),
   // For the row's details line and its tooltip; defaults keep an older server's events readable.

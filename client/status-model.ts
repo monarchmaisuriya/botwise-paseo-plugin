@@ -1,19 +1,16 @@
-export type StatusState = "loading" | "running" | "needs_input" | "failed" | "attention" | "done";
+import { chatStatus, type AttentionReason, type ChatState } from "../shared/chat-state";
+export type StatusState = ChatState;
 export const STATUS_MOTION: Record<StatusState, { label: string; duration: number; ring: boolean }> = {
-  loading: { label: "Starting", duration: 900, ring: true },
-  running: { label: "Working", duration: 900, ring: true },
+  loading: { label: "Starting", duration: 800, ring: true },
+  running: { label: "Working", duration: 800, ring: true },
   needs_input: { label: "Needs input", duration: 3200, ring: true },
   failed: { label: "Failed", duration: 0, ring: true },
   attention: { label: "Unread result", duration: 3200, ring: true },
   done: { label: "Idle / done", duration: 0, ring: false },
 };
 
-export function conversationState(status: string, needsYou: "permission" | "error" | null): StatusState {
-  if (needsYou === "permission") return "needs_input";
-  if (needsYou === "error" || status === "error") return "failed";
-  if (status === "initializing") return "loading";
-  if (status === "running") return "running";
-  return "done";
+export function conversationState(status: string, needsYou: "permission" | "error" | null, requiresAttention?: boolean, attentionReason?: AttentionReason): StatusState {
+  return chatStatus({ status, needsYou, requiresAttention, attentionReason });
 }
 
 export function itemState(status: string): StatusState {
@@ -22,14 +19,14 @@ export function itemState(status: string): StatusState {
   return "done";
 }
 
-export function botState(enabled: boolean, conversations: readonly { status: string; needsYou: "permission" | "error" | null; archived: boolean }[], needsDecision: boolean, workingItem: boolean, unread: { failed: boolean } | null): StatusState {
+export function botState(enabled: boolean, conversations: readonly { status: string; needsYou: "permission" | "error" | null; archived: boolean; requiresAttention?: boolean; attentionReason?: AttentionReason }[], needsDecision: boolean, workingItem: boolean, unread: { failed: boolean } | null): StatusState {
   if (!enabled) return "done";
-  const states = conversations.filter((chat) => !chat.archived).map((chat) => conversationState(chat.status, chat.needsYou));
+  const states = conversations.filter((chat) => !chat.archived).map((chat) => conversationState(chat.status, chat.needsYou, chat.requiresAttention, chat.attentionReason));
   if (needsDecision || states.includes("needs_input")) return "needs_input";
   if (states.includes("failed")) return "failed";
   if (workingItem || states.includes("running")) return "running";
   if (states.includes("loading")) return "loading";
-  return unread ? unread.failed ? "failed" : "attention" : "done";
+  return unread ? unread.failed ? "failed" : "attention" : states.includes("attention") ? "attention" : "done";
 }
 
 export function outcomeState(outcome: string): StatusState {

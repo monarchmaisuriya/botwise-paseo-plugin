@@ -17,6 +17,10 @@ function agent(id: string, fields: Record<string, unknown> = {}) {
 }
 
 describe("toConversation", () => {
+  it("retains native unread state and stops treating an acknowledged error as waiting", () => {
+    expect(toConversation(agent("done", { requiresAttention: true, attentionReason: "finished" }) as never)).toMatchObject({ requiresAttention: true, attentionReason: "finished", needsYou: null });
+    expect(toConversation(agent("seen-error", { status: "error", requiresAttention: false, attentionReason: null }) as never).needsYou).toBeNull();
+  });
   it("marks pending permissions and errors as needing the owner", () => {
     expect(toConversation(agent("a", { pendingPermissions: [{ id: "p" }] }) as never).needsYou).toBe("permission");
     expect(toConversation(agent("a", { status: "error" }) as never).needsYou).toBe("error");
