@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.3
+
+- Match expanded bot chats to the workspace-list pattern: one status marker, regular-weight title, one bot/location metadata line, and an independent vertical action menu. Remove avatar tiles, duplicate status marks, third preview lines, and colored row cards; preserve details in tooltips, accessible labels, and menus.
+
 ## 2.16.2
 
 - Use Paseo's standard sidebar row for Bots, matching neighboring icons, typography, spacing, and interface-size settings. Move disclosure to the trailing controls and keep the status summary compact.
