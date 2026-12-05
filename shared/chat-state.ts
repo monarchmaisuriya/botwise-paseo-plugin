@@ -6,8 +6,7 @@ export type ChatStateFields = { status: string; needsYou: "permission" | "error"
 export function chatStatus(chat: ChatStateFields): ChatState {
   if ((chat.pending ?? 0) > 0 || chat.needsYou === "permission" || chat.attentionReason === "permission") return "needs_input";
   if (chat.requiresAttention === undefined ? chat.needsYou === "error" || chat.status === "error" : chat.requiresAttention && chat.attentionReason === "error") return "failed";
-  if (chat.status === "initializing") return "loading";
-  if (chat.status === "running") return "running";
+  if (chat.status === "initializing" || chat.status === "running") return "running";
   if (chat.requiresAttention) return "attention";
   return "done";
 }

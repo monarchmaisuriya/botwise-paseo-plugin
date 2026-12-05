@@ -25,10 +25,10 @@ async function setup() {
   const root = await mkdtemp(join(tmpdir(), "botwise-week-")); roots.push(root);
   const bots = new BotStore(root);
   const bot = await bots.save({ name: "Scout", purpose: "Synthetic", provider: "claude", model: "test", modeId: null, enabled: true });
-  const workspaces = new Map<string, { id: string; name: string; metadata: unknown; archivingAt: string | null }>();
+  const workspaces = new Map<string, { id: string; name: string; metadata: unknown; archivingAt: string | null; background: boolean }>();
   const tabs: Record<string, unknown>[] = [];
   const paseo = { workspaces: {
-    create: async (input: { title: string; metadata: unknown }) => { const id = `workspace-${workspaces.size + 1}`; workspaces.set(id, { id, name: input.title, metadata: input.metadata, archivingAt: null }); return { id }; },
+    create: async (input: { title: string; metadata: unknown; background: boolean }) => { const id = `workspace-${workspaces.size + 1}`; workspaces.set(id, { id, name: input.title, metadata: input.metadata, archivingAt: null, background: input.background }); return { id }; },
     ref: (id: string) => ({ refresh: async () => workspaces.get(id) ?? null, agents: { create: async (input: Record<string, unknown>) => { tabs.push({ ...input, workspaceId: id }); return { id: input.agentId }; } } }),
   } };
   return { bots, bot, workspaces, tabs, paseo };
@@ -41,6 +41,13 @@ it("serializes stale snapshots to one workspace and preserves another week", asy
   expect(f.workspaces.get("workspace-1")?.name).toBe("Scout · 2026-12-07");
   await ensureWeekWorkspace(f.paseo as never, f.bots, f.bot, "2026-12-14");
   expect((await f.bots.get(f.bot.id)).weekWorkspaces).toEqual({ "2026-12-07": "workspace-1", "2026-12-14": "workspace-2" });
+});
+
+it("hides the weekly workspace while leaving its report tab visible", async () => {
+  const f = await setup();
+  await startWeekRun(f.paseo as never, f.bots, f.bot, { id: "radar", name: "Tech radar", runtime: null, schedule: {} } as never, new Date("2026-12-07"), "at", "child", "Read");
+  expect(f.workspaces.get("workspace-1")?.background).toBe(true);
+  expect(f.tabs[0].background).toBe(false);
 });
 
 it("recreates an archived mapped workspace without reusing its identity", async () => {

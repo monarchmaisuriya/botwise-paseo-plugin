@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.14.0
+
+- Add configurable hourly, daily, weekdays, multi-day weekly, monthly, yearly and custom cron controls with validation, summaries and draft preservation, without new persisted schedule types.
+- Hide newly created weekly workspaces while keeping report agents foreground and reachable through Bots.
+- Display initializing and running chats identically as Working. Extend next-run preview for leap-day schedules and reject malformed cron fields.
+
 ## 2.13.1
 
 - Show all six chat states with Morphise-compatible default colors, geometry and motion, retaining unread attention through the sidebar feed.

@@ -6,6 +6,11 @@ it("shows unread completed turns separately from read idle chats", () => {
   expect(conversationState("idle", null, false, null)).toBe("done");
 });
 
+it("uses the same Working state for initializing and running chats", () => {
+  expect(conversationState("initializing", null)).toBe("running");
+  expect(conversationState("running", null)).toBe("running");
+});
+
 it("matches Morphise precedence across permission, failure, working, unread and seen errors", () => {
   expect(conversationState("running", null, true, "permission")).toBe("needs_input");
   expect(conversationState("error", null, true, "error")).toBe("failed");
@@ -27,14 +32,14 @@ it("uses the Morphise default motion language for all six states", () => {
 it("keeps permission and error precedence over running state", () => {
   expect(conversationState("running", "permission")).toBe("needs_input");
   expect(conversationState("running", "error")).toBe("failed");
-  expect(conversationState("initializing", null)).toBe("loading");
+  expect(conversationState("initializing", null)).toBe("running");
   expect(conversationState("running", null)).toBe("running");
   expect(conversationState("idle", null)).toBe("done");
   expect(conversationState("closed", null)).toBe("done");
 });
 
 it("uses the same conversation rules for bot aggregation and ignores archived states", () => {
-  expect(botState(true, [{ status: "initializing", needsYou: null, archived: false }], false, false, null)).toBe("loading");
+  expect(botState(true, [{ status: "initializing", needsYou: null, archived: false }], false, false, null)).toBe("running");
   expect(botState(true, [{ status: "error", needsYou: null, archived: false }], false, false, null)).toBe("failed");
   expect(botState(true, [{ status: "error", needsYou: null, archived: true }], false, false, null)).toBe("done");
   expect(botState(true, [{ status: "error", needsYou: null, archived: false }], true, false, null)).toBe("needs_input");

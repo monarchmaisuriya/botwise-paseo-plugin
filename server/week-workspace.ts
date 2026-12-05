@@ -30,7 +30,7 @@ export function ensureWeekWorkspace(paseo: Paseo, bots: BotStore, bot: Bot, mond
         return saved;
       }
     }
-    const workspace = await paseo.workspaces.create({ source: { kind: "directory", path: current.cwd }, title: `${current.name} · ${monday}`, background: false, metadata: { [BOT_METADATA_KEY]: { botId: current.id, week: monday } } });
+    const workspace = await paseo.workspaces.create({ source: { kind: "directory", path: current.cwd }, title: `${current.name} · ${monday}`, background: true, metadata: { [BOT_METADATA_KEY]: { botId: current.id, week: monday } } });
     const entries = Object.entries({ ...current.weekWorkspaces, [monday]: workspace.id }).sort(([a], [b]) => b.localeCompare(a)).slice(0, 12);
     await bots.mark(current.id, { weekWorkspaces: Object.fromEntries(entries) });
     return workspace.id;
