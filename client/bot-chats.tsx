@@ -235,6 +235,9 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                 <View accessible={false}>
                   <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
                 </View>
+                <View testID="botwise-heading-icon" accessible={false} style={{ width: 16, height: 16, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
+                  <Icon name="Bot" size={16} color={c.foregroundMuted} />
+                </View>
                 <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600", letterSpacing: 0.2, flexShrink: 0 }} numberOfLines={1}>
                   Bots
                 </Text>
