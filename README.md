@@ -37,6 +37,8 @@ Automation `status` retains its older four-value vocabulary. Optional `outcome` 
 
 ## Bots section (open bot chats)
 
+The standalone Botwise navigation entry uses Paseo's standard icon-and-label sidebar row in normal view. It opens the Bots screen without adding an inline attention list or subtitle. Morphise keeps its existing attention block, avatars, counts, and folding behavior; its chat section remains separate.
+
 The Bot chats section is shown only inside Morphise's desktop/web sidebar view. It stays hidden in Paseo's normal sidebar, other plugin sidebar views, and native clients. Its desktop heading, avatar rows, status badges, and shortcuts use the presentation from Botwise 2.16.0. Switching away from Morphise hides the section again. Botwise's own screens and other entry points remain available.
 
 `client/bot-chats.tsx` is a second sidebar header item, fed by `botwise.chats` using the attention feed's shared scan. A device setting selects attention or recency ordering. Sorting happens before the sidebar cap, independently for each subscriber. All returned chats scroll immediately inside a viewport measured from five rows, capped to 50% of the window. Sidebar items cannot open a chat, so a row opens the `open-chat` screen, which calls `navigation.openAgent`.

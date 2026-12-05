@@ -1,13 +1,14 @@
 import { type PluginSidebarItemProps, useRpc, useSubscription } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
-import { type ReactNode, useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Platform, Text, View } from "react-native";
 import { TipPressable } from "./tip-pressable";
 import { attentionSubscription, type BotAttention, schedulerPingRpc, needingYou, needs, sidebarState } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { useStyles } from "./ui";
 import { useSidebarMode } from "./sidebar-settings";
 import type { StatusState } from "./status-model";
+import { observeSidebarEnvironment } from "./sidebar-environment";
 
 const SHOWN = 5;
 
@@ -46,6 +47,12 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
   const { mode } = useSidebarMode();
   const [folded, setFolded] = useState(foldedOnThisDevice);
   const [showAll, setShowAll] = useState(false);
+  const anchor = useRef<View>(null);
+  const [morphise, setMorphise] = useState(false);
+  useLayoutEffect(() => {
+    if (Platform.OS !== "web") return;
+    return observeSidebarEnvironment(anchor.current, setMorphise);
+  }, []);
 
   const c = theme.colors;
   const tipColors = { background: c.surface1, foreground: c.foreground, border: c.border };
@@ -57,8 +64,8 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
 
   // Every state renders inside this one marked block, so Morphise always sees a single full-width slot.
   const block = (children: ReactNode) => (
-    <View {...BLOCK} testID="botwise-attention" style={{ paddingHorizontal: 8, paddingBottom: 4 }}>
-      {children}
+    <View {...BLOCK} ref={anchor} testID="botwise-attention" style={morphise ? { paddingHorizontal: 8, paddingBottom: 4 } : undefined}>
+      {morphise ? children : <SidebarRow icon="Bot" label="Botwise" onPress={openBots} />}
     </View>
   );
   const row = (key: string, title: string, detail: string | null, tone: "warning" | "muted", label: string, onPress: () => void, avatar?: BotAttention["avatar"], indicator?: StatusState) => (

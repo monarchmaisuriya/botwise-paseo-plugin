@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.16.5
+
+- Use Paseo's standard Botwise navigation row only in the normal sidebar. Preserve Morphise's existing attention block and Morphise-only chat section unchanged.
+
 ## 2.16.4
 
 - Restore the pre-phone-change Bot chats presentation from 2.16.0 and show it only inside Morphise's desktop/web sidebar view. Hide the section in normal Paseo, other sidebar views, and native clients; retain backend features and stored configuration.
