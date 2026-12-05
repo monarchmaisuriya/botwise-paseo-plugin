@@ -5,17 +5,18 @@ import { Text, TextInput, View } from "react-native";
 import { automationActionRpc, automationSaveRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
 import { SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import type { Schedule } from "../shared/items";
+import { compileRecurrence, defaultRecurrence, parseRecurrence, recurrenceError, RECURRENCE_DAYS, RECURRENCE_MONTHS, summarizeRecurrence, type Recurrence, type RecurrenceKind } from "../shared/automation-recurrence";
 import { Button, Chip, errorText, Field, type Styles } from "./ui";
 
-const KINDS: Array<{ id: Schedule["kind"]; label: string }> = [
+const KINDS: Array<{ id: RecurrenceKind; label: string }> = [
   { id: "hourly", label: "Hourly" },
   { id: "daily", label: "Daily" },
   { id: "weekdays", label: "Weekdays" },
   { id: "weekly", label: "Weekly" },
-  { id: "cron", label: "Cron" },
+  { id: "monthly", label: "Monthly" },
+  { id: "yearly", label: "Yearly" },
+  { id: "cron", label: "Custom cron" },
 ];
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function AutomationEditor({ botId, automation, styles, onDone }: { botId: string; automation: AutomationView | null; styles: Styles; onDone(): void }) {
   const save = useRpc(automationSaveRpc);
@@ -23,7 +24,13 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const queryClient = useQueryClient();
   const [name, setName] = useState(automation?.name ?? "");
   const [prompt, setPrompt] = useState(automation?.prompt ?? "");
-  const [schedule, setSchedule] = useState<Schedule>(automation?.schedule ?? { kind: "weekdays", time: "09:00", day: 1, cron: "0 9 * * 1-5" });
+  const [recurrence, setRecurrence] = useState<Recurrence>(() => automation ? parseRecurrence(automation.schedule) : defaultRecurrence());
+  const [recurrenceDrafts, setRecurrenceDrafts] = useState<Partial<Record<RecurrenceKind, Recurrence>>>(() => automation?.schedule.kind === "cron" ? { cron: { ...defaultRecurrence("cron"), cron: automation.schedule.cron } } : {});
+  const selectRecurrence = (kind: RecurrenceKind) => {
+    if (kind === recurrence.kind) return;
+    setRecurrenceDrafts({ ...recurrenceDrafts, [recurrence.kind]: recurrence });
+    setRecurrence(recurrenceDrafts[kind] ?? defaultRecurrence(kind));
+  };
   const [runIn, setRunIn] = useState(automation?.runIn ?? "home");
   const [overlapPolicy, setOverlapPolicy] = useState(automation?.overlapPolicy ?? "allow");
   const [timezone, setTimezone] = useState(automation?.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -39,10 +46,10 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...schedule, timezone }, runIn, overlapPolicy, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
-  const timeOk = /^\d{2}:\d{2}$/.test(schedule.time) && Number(schedule.time.slice(0, 2)) < 24 && Number(schedule.time.slice(3)) < 60;
-  const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : schedule.kind === "cron" ? (!schedule.cron.trim() ? "Add a cron schedule." : null) : !timeOk ? "Use a time like 09:00." : null;
+  const scheduleError = recurrenceError(recurrence);
+  const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : scheduleError;
 
   return (
     <View style={[styles.panel, { marginVertical: 8, gap: 14 }]}>
@@ -56,24 +63,34 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
       <Field label="When" styles={styles} help="Times follow the timezone saved below, including daylight-saving changes.">
         <View accessibilityRole="radiogroup" style={styles.row}>
           {KINDS.map((kind) => (
-            <Chip key={kind.id} label={kind.label} on={schedule.kind === kind.id} styles={styles} onPress={() => setSchedule({ ...schedule, kind: kind.id })} />
+            <Chip key={kind.id} label={kind.label} on={recurrence.kind === kind.id} styles={styles} onPress={() => selectRecurrence(kind.id)} />
           ))}
         </View>
-        {schedule.kind === "cron" ? (
-          <TextInput accessibilityLabel="Cron schedule" style={styles.input} value={schedule.cron} onChangeText={(cron) => setSchedule({ ...schedule, cron })} placeholder="0 9 * * 1-5" autoCapitalize="none" autoCorrect={false} />
-        ) : (
-          <View style={styles.row}>
-            <Text style={styles.muted}>{schedule.kind === "hourly" ? "At minute" : "At"}</Text>
-            <TextInput accessibilityLabel="Time" style={[styles.input, { width: 90 }]} value={schedule.time} onChangeText={(time) => setSchedule({ ...schedule, time })} placeholder="09:00" autoCapitalize="none" />
-            {schedule.kind === "weekly" ? (
-              <View accessibilityRole="radiogroup" style={styles.row}>
-                {DAYS.map((day, index) => (
-                  <Chip key={day} label={day} on={schedule.day === index} styles={styles} onPress={() => setSchedule({ ...schedule, day: index })} />
-                ))}
-              </View>
-            ) : null}
-          </View>
-        )}
+        <Text style={styles.small}>New presets start at 09:00; hourly starts every hour at minute 0. Switching back restores your edits, including custom cron.</Text>
+        {recurrence.kind === "cron" ? <Field label="Cron expression" styles={styles} help="Five fields: minute (0-59), hour (0-23), day of month (1-31), month (1-12), weekday (0-7; Sunday is 0 or 7). Use * for any value, commas for lists, hyphens for ranges, and / for steps. Example: 0 9 * * 1-5 runs weekdays at 09:00. Full validation happens when saved.">
+          <TextInput accessibilityLabel="Cron schedule" style={styles.input} value={recurrence.cron} onChangeText={(cron) => setRecurrence({ ...recurrence, cron })} placeholder="0 9 * * 1-5" autoCapitalize="none" autoCorrect={false} />
+        </Field> : recurrence.kind === "hourly" ? <>
+          <Field label="Every (hours)" styles={styles} help="1 to 23 hours. Clock hours start at midnight each day, not from the last run. With 5 hours, runs are at 00, 05, 10, 15, and 20; the overnight gap is 4 hours.">
+            <TextInput accessibilityLabel="Every how many hours" style={[styles.input, { width: 90 }]} value={recurrence.everyHours} onChangeText={(everyHours) => setRecurrence({ ...recurrence, everyHours })} keyboardType="number-pad" />
+          </Field>
+          <Field label="At minute" styles={styles} help="0 to 59 minutes past each selected hour.">
+            <TextInput accessibilityLabel="Minute past the hour" style={[styles.input, { width: 90 }]} value={recurrence.minute} onChangeText={(minute) => setRecurrence({ ...recurrence, minute })} keyboardType="number-pad" />
+          </Field>
+        </> : <>
+          {recurrence.kind === "weekly" ? <Field label="Days" styles={styles} help="Select one or more days.">
+            <View style={styles.row}>
+              {RECURRENCE_DAYS.map((day, index) => <Chip key={day} label={day} on={recurrence.weekdays.includes(index)} styles={styles} onPress={() => setRecurrence({ ...recurrence, weekdays: recurrence.weekdays.includes(index) ? recurrence.weekdays.filter((value) => value !== index) : [...recurrence.weekdays, index] })} />)}
+            </View>
+          </Field> : null}
+          {recurrence.kind === "yearly" ? <SettingsSelect label="Month" value={recurrence.month} options={RECURRENCE_MONTHS.map((month, index) => ({ value: String(index + 1), label: month }))} onValueChange={(month) => setRecurrence({ ...recurrence, month })} /> : null}
+          {recurrence.kind === "monthly" || recurrence.kind === "yearly" ? <Field label="Day of month" styles={styles} help={recurrence.kind === "monthly" ? "1 to 31. Months without this day are skipped, not moved to the last day." : "Choose a date in the selected month. February 29 skips non-leap years."}>
+            <TextInput accessibilityLabel="Day of month" style={[styles.input, { width: 90 }]} value={recurrence.monthDay} onChangeText={(monthDay) => setRecurrence({ ...recurrence, monthDay })} keyboardType="number-pad" />
+          </Field> : null}
+          <Field label="At time" styles={styles} help="24-hour time, from 00:00 to 23:59.">
+            <TextInput accessibilityLabel="Time" style={[styles.input, { width: 100 }]} value={recurrence.time} onChangeText={(time) => setRecurrence({ ...recurrence, time })} placeholder="09:00" autoCapitalize="none" />
+          </Field>
+        </>}
+        {scheduleError ? <Text accessibilityRole="alert" style={styles.danger}>{scheduleError}</Text> : <Text style={styles.body}>{summarizeRecurrence(recurrence)} Times use the timezone below.</Text>}
       </Field>
       <Field label="Timezone" styles={styles} help="IANA timezone, for example Asia/Kolkata or America/New_York.">
         <TextInput accessibilityLabel="Automation timezone" style={styles.input} value={timezone} onChangeText={setTimezone} autoCapitalize="none" placeholder="Asia/Kolkata" />

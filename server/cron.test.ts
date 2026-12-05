@@ -1,10 +1,35 @@
 import { describe, expect, it } from "vitest";
 import { TEMPLATES } from "../shared/templates";
 import { describeSchedule, dueSlot, nextRun, parseCron, scheduleFromCron } from "./cron";
+import { compileRecurrence, defaultRecurrence } from "../shared/automation-recurrence";
 
 const at = (text: string) => new Date(text);
 
 describe("cron", () => {
+  it.each([
+    ["Pacific/Chatham", "45 3 * * *", "2026-09-26T13:30:00Z", "2026-09-26T14:00:00.000Z"],
+    ["Australia/Lord_Howe", "35 1 * * *", "2026-04-04T14:40:00Z", "2026-04-04T15:05:00.000Z"],
+  ])("keeps next-run search safe across offset changes in %s", (timezone, cron, from, expected) => {
+    expect(nextRun({ ...scheduleFromCron(cron), timezone }, at(from))?.toISOString()).toBe(expected);
+  });
+  it("executes monthly controls by skipping months without the selected date", () => {
+    const schedule = { ...compileRecurrence({ ...defaultRecurrence("monthly"), time: "09:00", monthDay: "31" }), timezone: "UTC" };
+    expect(nextRun(schedule, at("2026-02-01T00:00:00Z"))?.toISOString()).toBe("2026-03-31T09:00:00.000Z");
+  });
+  it("previews the next leap-day yearly run beyond the following year", () => {
+    const schedule = { ...compileRecurrence({ ...defaultRecurrence("yearly"), time: "09:00", month: "2", monthDay: "29" }), timezone: "UTC" };
+    expect(nextRun(schedule, at("2028-03-01T00:00:00Z"))?.toISOString()).toBe("2032-02-29T09:00:00.000Z");
+  });
+  it("executes multi-day weekly and clock-anchored hourly controls", () => {
+    const weekly = { ...compileRecurrence({ ...defaultRecurrence("weekly"), time: "10:15", weekdays: [1, 3, 5] }), timezone: "UTC" };
+    expect(nextRun(weekly, at("2026-12-07T11:00:00Z"))?.toISOString()).toBe("2026-12-09T10:15:00.000Z");
+    const hourly = { ...compileRecurrence({ ...defaultRecurrence("hourly"), everyHours: "5", minute: "20" }), timezone: "UTC" };
+    expect(nextRun(hourly, at("2026-12-07T21:00:00Z"))?.toISOString()).toBe("2026-12-08T00:20:00.000Z");
+  });
+  it("rejects empty cron fields rather than treating them as zero", () => {
+    expect(() => parseCron(", 9 * * *")).toThrow();
+    expect(() => parseCron("0 9 * * 1,")).toThrow();
+  });
   it("keeps a saved timezone independent of the host and handles daylight-saving gaps", () => {
     const india = { ...scheduleFromCron("0 9 * * *"), timezone: "Asia/Kolkata" };
     expect(nextRun(india, at("2026-12-01T00:00:00Z"))?.toISOString()).toBe("2026-12-01T03:30:00.000Z");

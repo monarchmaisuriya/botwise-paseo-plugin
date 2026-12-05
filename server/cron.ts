@@ -1,4 +1,5 @@
 import type { Schedule } from "../shared/items";
+import { parseRecurrence, summarizeRecurrence } from "../shared/automation-recurrence";
 
 // A five-field cron subset (minute hour day-of-month month day-of-week) with numbers, "*", lists, ranges and
 // steps, in the daemon machine's local time. Enough for the presets and templates; nothing else is needed.
@@ -16,6 +17,7 @@ const BOUNDS: Array<[number, number]> = [
 function parseField(text: string, [min, max]: [number, number]): Field {
   const values = new Set<number>();
   for (const part of text.split(",")) {
+    if (!/^(?:\*|\d+(?:-\d+)?)(?:\/\d+)?$/.test(part)) throw new Error(`Bad cron field "${text}"`);
     const [range, stepText] = part.split("/");
     const step = stepText === undefined ? 1 : Number(stepText);
     if (!Number.isInteger(step) || step < 1) throw new Error(`Bad step in "${text}"`);
@@ -68,7 +70,9 @@ export function inZone(date: Date, timezone: string): Calendar & { year: number 
 }
 
 export function scheduleToCron(schedule: Schedule): string {
+  if (!/^\d{2}:\d{2}$/.test(schedule.time)) throw new Error("Schedule time must use HH:MM.");
   const [hour, minute] = schedule.time.split(":").map(Number);
+  if (schedule.kind !== "cron" && (minute > 59 || (schedule.kind !== "hourly" && hour > 23))) throw new Error("Schedule time must be between00:00 and23:59.");
   switch (schedule.kind) {
     case "hourly":
       return `${minute} * * * *`;
@@ -83,27 +87,38 @@ export function scheduleToCron(schedule: Schedule): string {
   }
 }
 
-// The first minute at or after `from` that the schedule fires, within 366 days. Skips whole days and hours that
+// The first minute at or after `from` that the schedule fires, within eight years (including leap days). Skips days and hours that
 // cannot match, so a schedule that never fires costs about 9,000 steps, not half a million.
 export function nextRun(schedule: Schedule, from: Date): Date | null {
   const cron = parseCron(scheduleToCron(schedule));
   if (schedule.timezone) {
     const at = new Date(Math.ceil(from.getTime() / 60_000) * 60_000);
-    const end = from.getTime() + 366 * 86_400_000;
+    const end = from.getTime() + 8 * 366 * 86_400_000;
+    const advance = (minutes: number, local: Calendar & { year: number }) => {
+      const next = new Date(at.getTime() + minutes * 60_000);
+      const then = inZone(next, schedule.timezone!);
+      const localElapsed = Date.UTC(then.year, then.month - 1, then.day, then.hour, then.minute) - Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute);
+      at.setTime(at.getTime() + (localElapsed === minutes * 60_000 ? minutes : 1) * 60_000);
+    };
     while (at.getTime() <= end) {
       const local = inZone(at, schedule.timezone);
       if (matches(cron, local)) return at;
+      const dayOk = cron.month.has(local.month) && (cron.anyDay && cron.anyWeekday ? true : cron.anyDay ? cron.weekday.has(local.weekday) : cron.anyWeekday ? cron.day.has(local.day) : cron.day.has(local.day) || cron.weekday.has(local.weekday));
+      if (!dayOk || !cron.hour.has(local.hour)) {
+        advance(60 - local.minute, local);
+        continue;
+      }
       // Minute fields repeat every hour in every zone. Skip to the next eligible minute.
       let jump = 1;
       while (jump < 60 && !cron.minute.has((local.minute + jump) % 60)) jump++;
-      at.setTime(at.getTime() + jump * 60_000);
+      advance(jump, local);
     }
     return null;
   }
   const at = new Date(from);
   at.setSeconds(0, 0);
   if (at.getTime() < from.getTime()) at.setMinutes(at.getMinutes() + 1);
-  const end = from.getTime() + 366 * 86_400_000;
+  const end = from.getTime() + 8 * 366 * 86_400_000;
   while (at.getTime() <= end) {
     const dayOk = cron.month.has(at.getMonth() + 1) && (cron.anyDay && cron.anyWeekday ? true : cron.anyDay ? cron.weekday.has(at.getDay()) : cron.anyWeekday ? cron.day.has(at.getDate()) : cron.day.has(at.getDate()) || cron.weekday.has(at.getDay()));
     if (!dayOk) {
@@ -155,7 +170,7 @@ export function describeSchedule(schedule: Schedule): string {
     case "weekly":
       return `${DAYS[schedule.day]}s at ${clock(schedule.time)}`;
     case "cron":
-      return `Cron ${schedule.cron}`;
+      return parseRecurrence(schedule).kind === "cron" ? `Cron ${schedule.cron}` : summarizeRecurrence(parseRecurrence(schedule));
   }
 }
 
