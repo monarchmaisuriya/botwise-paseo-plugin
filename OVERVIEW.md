@@ -57,7 +57,7 @@ Look around uses your agent plan and needs a Claude Code bot in read-only plan m
 
 State indicators follow one dot-and-ring language throughout Botwise: fast rotation for starting/working, slow rotation for needs-input/unread, a stationary ring for failure and a stationary dot for idle/done. They follow Morphise's default chat indicator style without requiring Morphise. Reduced motion stops rotation, and inactive apps pause it. Status text remains alongside indicators; custom Morphise speed/color preferences are separate.
 
-A **Bots** section sits right above your workspaces and their toolbar. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. Each chat row has three lines, like a chat row in Paseo or Morphise:
+A **Bots** section appears in Morphise's desktop/web sidebar view, in its ordered bottom slot when available. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. State changes follow Paseo's live agent updates rather than waiting for a polling interval. Each chat row has three lines, like a chat row in Paseo or Morphise:
 
 1. The bot's picture (with a dot while it works or waits) and, under it, the provider's mark (Claude, Codex and others; hover it for the model); then a status icon when it matters, the chat's name and how long ago it changed.
 2. The bot and its state ("Needs your approval", "Working", "Stopped with an error"), then the bot's latest message.
@@ -67,7 +67,7 @@ Chats waiting for you come first by default. In **Botwise plugin settings → Si
 
 All available eligible chats scroll immediately inside the fixed-height area, with no Show more or Show less step. The viewport shows five rows and adapts to the window height without pushing workspaces down. The sidebar normally lists up to 30 eligible chats; attention-first mode retains additional chats needing you. Select the bot's picture to open its page, or select a row to open its chat. Hover a row and select **…** (or right-click it, or long-press on a phone) for Open chat, Open the bot, All of its chats, Bot settings, Copy chat ID and Archive chat. Tooltips show the provider, model and project. You can move or hide the section in Paseo's sidebar settings.
 
-It stays above the workspaces in Paseo's own sidebar, in Morphise's sidebar, and with Morphise's app rail. The entry above it (the list of your bots that need you) is labelled **Botwise**.
+The chat section is hidden in Paseo's normal sidebar, other plugin sidebar views, and native clients. The separate **Botwise** navigation entry remains available outside Morphise; Morphise retains its bot-attention block.
 
 **Mute inactive chats** in Botwise's Sidebar settings makes settled chat content monochrome at your chosen **Muted chat opacity**: 25–100% in 5% steps, default 75%. State indicators always retain their theme colors and normal indicator opacity. At 100%, the remaining content stays monochrome without fading. Working, starting, approval, error and unread chats stay bright. Hover or keyboard focus restores color and opacity, as does the currently focused chat. Muting is off by default and both choices are saved per device. Appearance only: no notifications are muted and no chats are hidden. Fading reduces contrast; turn muting off to keep the normal appearance.
 
