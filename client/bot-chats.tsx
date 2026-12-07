@@ -60,7 +60,7 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
   const indicatorColors = c;
   const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
-  const showMenu = touch || rowHovered || menuHovered || menuOpen;
+  const showMenu = touch || rowHovered || menuHovered || menuOpen || focused;
   const botTip = useTooltip(`Open ${chat.botName}'s page`, tipColors(c));
   // No tooltip while the button is hidden, so an empty corner never says "More actions".
   const menuTip = useTooltip(showMenu ? "More actions" : undefined, tipColors(c));

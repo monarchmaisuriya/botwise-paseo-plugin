@@ -28,7 +28,10 @@ export function RowMenu({ anchor, close, children, background, border }: { ancho
     if (Platform.OS !== "web" || !surface.current || !anchor.current) return;
     const menu = surface.current as unknown as Element, row = anchor.current as unknown as Element;
     const parent = menu.parentElement!, next = menu.nextSibling, previous = document.activeElement;
-    document.body.appendChild(menu);
+    // Stay inside the owning React root: delegated Pressable events stop working outside it.
+    let root = row;
+    while (root.parentElement && root.parentElement !== document.body) root = root.parentElement;
+    root.appendChild(menu);
     const position = () => {
       if (!row.isConnected) { latest.current(); return; }
       const rect = row.getBoundingClientRect(), size = menu.getBoundingClientRect();
