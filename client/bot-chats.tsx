@@ -5,7 +5,8 @@ import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from
 import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { chatState, chatTitle, chatTooltip, inactiveChat, type RowPlace, shortAge } from "./bot-chats-model";
-import { createChatMenu } from "./chat-menu";
+import { ChatMenu } from "./chat-menu";
+import { RowMenu } from "./row-menu";
 import { useChatPreview } from "./chat-preview";
 import { liftOutOfRail } from "./rail-lift";
 import { TipPressable } from "./tip-pressable";
@@ -43,12 +44,15 @@ function IconButton({ icon, label, onPress, c, touch }: { icon: string; label: s
   );
 }
 
-function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity, onOpen, onOpenBot, onMenu }: { chat: BotChat; now: number; c: Colors; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; muteInactive: boolean; mutedOpacity: number; onOpen(): void; onOpenBot(): void; onMenu(): void }) {
+function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteInactive, mutedOpacity, onOpen, onOpenBot }: { chat: BotChat; now: number; c: Colors; theme: PluginSidebarItemProps["theme"]; openScreen: PluginSidebarItemProps["openScreen"]; touch: boolean; avatarStyles: ReturnType<typeof useStyles>; muteInactive: boolean; mutedOpacity: number; onOpen(): void; onOpenBot(): void }) {
   // The row and its "…" button track hover apart: on web, entering the button can end the row's hover, and the button
   // must stay while the pointer is on it.
   const [rowHovered, setRowHovered] = useState(false);
   const [menuHovered, setMenuHovered] = useState(false);
   const [focused, setFocused] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const row = useRef<View>(null);
+  const onMenu = () => setMenuOpen(true);
   const ownComposers = useComposers({ agentId: chat.agentId });
   const focusedComposers = useComposers({ focused: true });
   const current = ownComposers.some((composer) => focusedComposers.includes(composer));
@@ -56,7 +60,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   const indicatorColors = c;
   const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
-  const showMenu = touch || rowHovered || menuHovered;
+  const showMenu = touch || rowHovered || menuHovered || menuOpen;
   const botTip = useTooltip(`Open ${chat.botName}'s page`, tipColors(c));
   // No tooltip while the button is hidden, so an empty corner never says "More actions".
   const menuTip = useTooltip(showMenu ? "More actions" : undefined, tipColors(c));
@@ -88,8 +92,8 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
   if (chat.pending > 1) meta.push(<Meta key="pending" icon="Hand" text={`${chat.pending} requests`} c={c} color={c.statusWarning} />);
 
   return (
-    <Pressable
-      ref={tip as never}
+    <><Pressable
+      ref={(node) => { row.current = node; tip(node); }}
       accessibilityRole="button"
       accessibilityLabel={`Open ${title}, ${state.text}, ${age === "now" ? "just now" : `${age} ago`}${preview ? `. ${preview}` : ""}`}
       accessibilityActions={[{ name: "openBot", label: `Open ${chat.botName}` }, { name: "menu", label: "More actions" }]}
@@ -156,6 +160,7 @@ function ChatRow({ chat, now, c, touch, avatarStyles, muteInactive, mutedOpacity
         {meta.length ? <View style={[{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 16, overflow: "hidden" }, mutedStyle]}>{meta}</View> : null}
       </View>
     </Pressable>
+    {menuOpen ? <RowMenu anchor={row} close={() => setMenuOpen(false)} background={theme.colors.surface1} border={theme.colors.border}><ChatMenu chat={chat} openChat={onOpen} theme={theme} close={() => setMenuOpen(false)} openScreen={openScreen} /></RowMenu> : null}</>
   );
 }
 
@@ -173,7 +178,7 @@ function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors;
   );
 }
 
-export function BotChatsSection({ theme, layout, openScreen, openPopover }: PluginSidebarItemProps) {
+export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItemProps) {
   const settings = useSettings(sidebarSettings);
   const preferences = settings.status === "ready" ? settings.values : sidebarSettings.schema.parse({});
   const { height: windowHeight } = useWindowDimensions();
@@ -274,13 +279,14 @@ export function BotChatsSection({ theme, layout, openScreen, openPopover }: Plug
                     chat={chat}
                     now={now}
                     c={c}
+                    theme={theme}
+                    openScreen={openScreen}
                     touch={touch}
                     avatarStyles={avatarStyles}
                     muteInactive={preferences.muteInactiveChats}
                     mutedOpacity={preferences.mutedChatOpacity}
                     onOpen={() => openChat(chat)}
                     onOpenBot={() => openScreen({ screenId: "bot", params: { botId: chat.botId } })}
-                    onMenu={() => openPopover(createChatMenu(chat, () => openChat(chat)))}
                   />
                   </View>
                 ))}

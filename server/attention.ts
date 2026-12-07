@@ -83,12 +83,16 @@ export class AttentionFeed<T = BotAttention[]> {
   private queued: Promise<void> | null = null;
 
   constructor(
-    private readonly read: () => Promise<T>,
+    private readonly read: () => Promise<T | undefined>,
     private readonly log: (message: string) => void = (message) => console.error(message),
   ) {}
 
   get size(): number {
     return this.listeners.size;
+  }
+
+  invalidate(): void {
+    this.last = null;
   }
 
   async subscribe(listener: Listener<T>): Promise<() => void> {
@@ -119,13 +123,14 @@ export class AttentionFeed<T = BotAttention[]> {
   }
 
   private async run(): Promise<void> {
-    let bots: T;
+    let bots: T | undefined;
     try {
       bots = await this.read();
     } catch (error) {
       this.log(`botwise: could not refresh bots that need you: ${error instanceof Error ? error.message : String(error)}`);
       return;
     }
+    if (bots === undefined) return;
     const key = JSON.stringify(bots);
     if (this.last !== null && key === this.lastKey) return;
     this.last = bots;

@@ -15,6 +15,7 @@ import type { Stores } from "./tools";
 import { memoryContextRpc, acknowledgeResultRpc } from "../shared/bots";
 import { memoriseStatus } from "./memorise-status";
 import { deleteBot } from "./bot-cleanup";
+import { LiveConversations } from "./live-conversations";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -52,8 +53,8 @@ export async function validateBot(paseo: PaseoApi, input: BotInput): Promise<voi
 
 const ATTENTION_REFRESH_MS = 15_000;
 
-// Bots that need the owner, for the sidebar. Polls only while a client is subscribed; lifecycle hooks call
-// `refresh` so a new approval shows without waiting for the next poll.
+// File-backed bot/item state is refreshed only while a client is subscribed. Agent state comes from
+// the shared native observation, not this timer or lifecycle-hook timing.
 // Items that need the owner, per bot, for the sidebar and the Bots list.
 export async function itemNeeds(items: ItemStore, bots: readonly Bot[]) {
   const counts = new Map<string, { count: number; working: number; open: number; latest: string }>();
@@ -75,54 +76,82 @@ export async function itemNeeds(items: ItemStore, bots: readonly Bot[]) {
 export function createAttentionFeed(server: PluginServerContext, getStores: () => Promise<Stores>, connect: (paseo: PaseoApi) => void = () => undefined) {
   // The daemon connection from the latest subscription or hook; every one of them is the same daemon.
   let paseo: PaseoApi | null = null;
-  // One daemon scan feeds both feeds: the chats feed reads what the attention refresh just read.
-  let lastChats: { chats: BotChat[]; total: number } = { chats: [], total: 0 };
-  const feed = new AttentionFeed<BotAttention[]>(async () => {
-    if (!paseo) return [];
+  let live: LiveConversations | null = null;
+  let consumers = 0;
+  // Independent projections share native state, never each other's file-I/O lifetime.
+  const observe = () => new LiveConversations(paseo!, () => { if (!disposed && consumers > 0) refresh(); });
+  const read = async () => {
+    if (live?.failed && !disposed && consumers > 0) {
+      live.dispose();
+      live = observe();
+    }
+    const source = live;
+    if (!source) return undefined;
     const stores = await getStores();
-    const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
-    lastChats = recentChats(scan.byBot, bots, MAX_SCANNED_AGENTS);
-    const attention = attentionFromConversations(scan.byBot, bots, await itemNeeds(stores.items, bots));
-    void chatsFeed.refresh();
-    return attention;
+    const [bots, byBot] = await Promise.all([stores.bots.list(), source.read()]);
+    if (source !== live || disposed) return undefined;
+    return { source, stores, bots, byBot };
+  };
+  const feed = new AttentionFeed<BotAttention[]>(async () => {
+    const snapshot = await read();
+    if (!snapshot) return undefined;
+    const { source, stores, bots, byBot } = snapshot;
+    const attention = attentionFromConversations(byBot, bots, await itemNeeds(stores.items, bots));
+    return source === live && !disposed ? attention : undefined;
   });
-  const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => lastChats);
+  const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => {
+    const snapshot = await read();
+    return snapshot ? recentChats(snapshot.byBot, snapshot.bots, MAX_SCANNED_AGENTS) : undefined;
+  });
+  const refresh = () => {
+    if (feed.size > 0) void feed.refresh();
+    if (chatsFeed.size > 0) void chatsFeed.refresh();
+  };
   let timer: ReturnType<typeof setInterval> | null = null;
   let disposed = false;
   const stopPolling = () => {
     if (timer) clearInterval(timer);
     timer = null;
   };
+  const retain = (context: { paseo: PaseoApi; signal: AbortSignal }) => {
+    paseo = context.paseo;
+    connect(context.paseo);
+    consumers++;
+    live ??= observe();
+    timer ??= setInterval(refresh, ATTENTION_REFRESH_MS);
+    context.signal.addEventListener("abort", () => {
+      if (--consumers === 0) {
+        stopPolling();
+        feed.invalidate();
+        chatsFeed.invalidate();
+        live?.dispose();
+        live = null;
+      }
+    }, { once: true });
+  };
   // The handler must not return a promise: the SDK closes a subscription when its handler's promise settles.
   server.handle(attentionSubscription, (_input, context) => {
     if (disposed || context.signal.aborted) return;
-    paseo = context.paseo;
-    connect(context.paseo);
+    retain(context);
     const stop = feed.subscribe((bots) => { if (!disposed && !context.signal.aborted) void context.push({ bots }); });
-    timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
     context.signal.addEventListener("abort", () => {
       void stop.then((unsubscribe) => unsubscribe());
-      if (feed.size + chatsFeed.size <= 1) stopPolling();
     });
   });
   server.handle(chatsSubscription, (input, context) => {
     if (disposed || context.signal.aborted) return;
-    paseo = context.paseo;
-    connect(context.paseo);
-    // A fresh scan, so a client that subscribes to chats alone never gets a stale or empty list.
-    const stop = feed.refresh().then(() => disposed || context.signal.aborted ? () => {} : chatsFeed.subscribe((snapshot) => { if (!disposed && !context.signal.aborted) void context.push(selectChats(snapshot.chats, input)); }));
-    timer ??= setInterval(() => void feed.refresh(), ATTENTION_REFRESH_MS);
+    retain(context);
+    const stop = chatsFeed.subscribe((snapshot) => { if (!disposed && !context.signal.aborted) void context.push(selectChats(snapshot.chats, input)); });
     context.signal.addEventListener("abort", () => {
       void stop.then((unsubscribe) => unsubscribe());
-      if (feed.size + chatsFeed.size <= 1) stopPolling();
     });
   });
   return {
     refresh(connection: PaseoApi): Promise<void> {
       paseo = connection;
-      return feed.size + chatsFeed.size > 0 ? feed.refresh() : Promise.resolve();
+      return consumers > 0 && !disposed ? Promise.all([feed.size > 0 ? feed.refresh() : undefined, chatsFeed.size > 0 ? chatsFeed.refresh() : undefined]).then(() => {}) : Promise.resolve();
     },
-    dispose: () => { disposed = true; stopPolling(); },
+    dispose: () => { disposed = true; stopPolling(); live?.dispose(); live = null; },
   };
 }
 

@@ -32,9 +32,8 @@ function MenuItem({ action, theme, onDone, busy }: { action: Action; theme: Plug
   );
 }
 
-// The "…" menu of a chat row in the sidebar's Bots section, shown as the sidebar item's popover.
-export function createChatMenu(chat: BotChat, openChat: () => void) {
-  return function ChatMenu({ theme, close, openScreen }: PluginPopoverProps) {
+// Actions are independent of the floating surface so the row owns its anchor and lifetime.
+export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<PluginPopoverProps, "theme" | "close" | "openScreen"> & { chat: BotChat; openChat(): void }) {
     const archiveChat = useRpc(archiveChatRpc);
     const toast = useToast();
     const [busy, setBusy] = useState(false);
@@ -79,5 +78,4 @@ export function createChatMenu(chat: BotChat, openChat: () => void) {
         ))}
       </View>
     );
-  };
 }

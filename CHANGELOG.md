@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.16.6
+
+- Anchor bot-chat actions to the selected row, matching Quick Chats placement, with viewport-aware positioning, outside dismissal and keyboard navigation.
+- Drive bot-chat indicators, status text and counts from one shared native agent observation instead of 15-second agent scans and lifecycle-hook timing.
+- Preserve live updates through initial pagination and reconnects, and release observation when the last sidebar subscriber leaves.
+- Correct the overview's sidebar placement description to match the existing Morphise-only desktop/web chat section.
+
 ## 2.16.5
 
 - Use Paseo's standard Botwise navigation row only in the normal sidebar. Preserve Morphise's existing attention block and Morphise-only chat section unchanged.
