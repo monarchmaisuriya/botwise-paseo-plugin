@@ -221,7 +221,7 @@ export function Tabs<Id extends string>({ tabs, value, onChange, styles }: { tab
       {tabs.map((tab) => {
         const on = tab.id === value;
         return (
-          <TipPressable key={tab.id} tipColors={tipColors(styles)} tooltip={tab.count ? `${tab.label} · ${tab.count} need${tab.count === 1 ? "s" : ""} you` : tab.label} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onPress={() => onChange(tab.id)} style={(state) => [styles.tab, on && styles.tabOn, !on && hovered(state) ? { borderColor: styles.colors.border } : null]}>
+          <TipPressable key={tab.id} tipColors={tipColors(styles)} tooltip={tab.count ? `${tab.label} · ${tab.count} need${tab.count === 1 ? "s" : ""} you` : tab.label} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onPress={() => onChange(tab.id)} style={(state) => [styles.tab, on && styles.tabOn, !on && hovered(state) ? { borderColor: styles.colors.border } : null]}>
             <Text style={on ? styles.tabTextOn : styles.tabText}>{tab.label}</Text>
             {tab.count ? (
               <View style={styles.countBadge}>

@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { ScrollView, Text, View } from "react-native";
 import { type HomeData, homeChatRpc, homeRpc, acknowledgeResultRpc } from "../shared/bots";
 import { BotAvatar } from "./avatar";
+import { botNavigation, BOT_CONFIGURATION_TABS, BOT_TABS, type BotTab } from "./bot-navigation";
 import { ChatsTab } from "./chats-tab";
 import { ConnectorsTab } from "./connectors-tab";
 import { HomeTab } from "./home-tab";
@@ -14,12 +15,7 @@ import { SkillsTab } from "./skills-tab";
 import { ProposedChanges } from "./proposals";
 import { DelegatedTasks } from "./delegations";
 import { botState } from "./status-model";
-import { Button, errorText, Tabs, useStyles } from "./ui";
-
-
-const TABS = ["home", "chats", "skills", "connectors", "settings"] as const;
-type Tab = (typeof TABS)[number];
-const isTab = (value: string | undefined): value is Tab => (TABS as readonly string[]).includes(value ?? "");
+import { Button, Disclosure, errorText, Tabs, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 type Props = PluginScreenProps & { openScreen: OpenScreen };
@@ -32,12 +28,11 @@ export function headerLine(data: HomeData): string {
   return parts.length ? parts.join(" · ") : "Idle";
 }
 
-// A bot's page: picture, name and what needs you, then Home, Chats, Connectors
-// and Settings. An item opens in place of Home (param `item`).
+// Work keeps the legacy home route so existing item links still open in place.
 export function BotScreen({ theme, layout, params, navigation, openScreen }: Props) {
   const styles = useStyles(theme, layout.compact);
   const botId = params.botId ?? "";
-  const tab: Tab = isTab(params.tab) ? params.tab : "home";
+  const { tab, primaryTab, configuration, homeView } = botNavigation(params.tab);
   const itemNumber = params.item ? Number(params.item) : null;
   const home = useRpc(homeRpc);
   const homeChat = useRpc(homeChatRpc);
@@ -45,7 +40,7 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
   useLiveBots();
   const data = useQuery({ queryKey: ["bots", "home", botId], queryFn: () => home({ botId }), enabled: botId !== "", refetchInterval: 10_000 });
   const chat = useMutation({ mutationFn: () => homeChat({ botId }), onSuccess: ({ agentId }) => { navigation?.openAgent({ agentId }); const result = data.data?.bot.unreadResult; if (navigation && result?.agentId === agentId) void acknowledge({ botId, resultId: result.id, agentId }); } });
-  const go = (next: { tab?: Tab; item?: number | null }) =>
+  const go = (next: { tab?: BotTab; item?: number | null }) =>
     openScreen({ screenId: "bot", params: { botId, tab: next.tab ?? tab, ...(next.item ? { item: String(next.item) } : {}) } });
 
   if (botId === "" || (data.error && /No bot with id/.test(errorText(data.error)))) {
@@ -59,7 +54,7 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
     );
   }
   if (data.isPending) return <Loading />;
-  if (data.error) {
+  if (data.error && !data.data) {
     return (
       <View style={[styles.screen, styles.content]}>
         <Text style={styles.danger}>Couldn't load this bot: {errorText(data.error)}</Text>
@@ -72,9 +67,7 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
   const d = data.data;
   const { bot } = d;
   const needs = d.items.filter((item) => item.status === "needs_you").length + d.conversations.filter((c) => c.needsYou && !c.archived).length;
-  const working = d.items.some((item) => item.status === "working") || d.conversations.some((c) => c.status === "running" && !c.archived);
   const item = itemNumber ? d.items.find((candidate) => candidate.number === itemNumber) : null;
-  const folder = bot.cwd.split("/").filter(Boolean).slice(-2).join("/");
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={[styles.content, { gap: 18 }]}>
@@ -92,32 +85,39 @@ export function BotScreen({ theme, layout, params, navigation, openScreen }: Pro
       </View>
       {bot.purpose ? <Text style={styles.body}>{bot.purpose}</Text> : null}
       {bot.unreadResult ? <Text accessibilityLiveRegion="polite" style={bot.unreadResult.failed ? styles.danger : styles.link}>Unread {bot.unreadResult.failed ? "failure" : "result"}: open its chat to review.</Text> : null}
-      <Text style={styles.small} numberOfLines={1} selectable>
-        Runs on this computer · {bot.provider} · {bot.model} · {folder}
-      </Text>
+      <Disclosure title="Details" styles={styles}>
+        <Text style={styles.small} selectable>Runs on this computer · {bot.provider} · {bot.model}</Text>
+        <Text style={styles.small} selectable>{bot.cwd}</Text>
+      </Disclosure>
       {chat.error ? <Text style={styles.danger}>{errorText(chat.error)}</Text> : null}
+      {data.error ? <View style={{ gap: 8 }}>
+        <Text accessibilityRole="alert" style={styles.danger}>Couldn't refresh this bot: {errorText(data.error)}. Showing the last loaded state; open drafts are kept.</Text>
+        <Button kind="quiet" label="Try refresh again" styles={styles} onPress={() => void data.refetch()} />
+      </View> : null}
 
-      <Tabs
+      <Tabs<BotTab>
         styles={styles}
-        value={tab}
+        value={primaryTab}
         onChange={(next) => go({ tab: next, item: null })}
-        tabs={[
-          { id: "home", label: "Home", count: needs || undefined },
-          { id: "chats", label: "Chats" },
-          { id: "skills", label: "Skills" },
-          { id: "connectors", label: "Connectors" },
-          { id: "settings", label: "Settings" },
-        ]}
+        tabs={BOT_TABS.map((entry) => ({ ...entry, count: entry.id === "home" ? needs || undefined : undefined }))}
       />
+
+      {configuration ? <View style={{ gap: 6 }}>
+        <Text style={styles.groupTitle}>Configuration</Text>
+        <Tabs styles={styles} value={tab} onChange={(next) => go({ tab: next })} tabs={BOT_CONFIGURATION_TABS} />
+      </View> : null}
 
       {tab === "home" && item ? <ItemView botId={bot.id} botName={bot.name} item={item} styles={styles} navigation={navigation} onBack={() => go({ tab: "home", item: null })} /> : null}
       {tab === "home" && itemNumber && !item ? (
         <View style={{ gap: 8 }}>
           <Text style={styles.muted}>Item #{itemNumber} is no longer here.</Text>
-          <Button kind="secondary" icon="ChevronLeft" label="Home" styles={styles} onPress={() => go({ tab: "home", item: null })} />
+          <Button kind="secondary" icon="ChevronLeft" label="Work" styles={styles} onPress={() => go({ tab: "home", item: null })} />
         </View>
       ) : null}
-      {tab === "home" && !itemNumber ? <><ProposedChanges botId={bot.id} styles={styles} /><HomeTab data={d} styles={styles} navigation={navigation} openItem={(number) => go({ tab: "home", item: number })} openSettings={() => go({ tab: "settings" })} compact={layout.compact} /></> : null}
+      {tab === "home" && !itemNumber ? <ProposedChanges botId={bot.id} styles={styles} /> : null}
+      <View style={((tab === "home" && !itemNumber) || tab === "automations") ? undefined : { display: "none" }}>
+        <HomeTab key={bot.id} view={homeView} data={d} styles={styles} navigation={navigation} openItem={(number) => go({ tab: "home", item: number })} openSettings={() => go({ tab: "settings" })} openAutomations={() => go({ tab: "automations" })} compact={layout.compact} />
+      </View>
       {tab === "chats" ? <><DelegatedTasks botId={bot.id} styles={styles} navigation={navigation} /><ChatsTab data={d} styles={styles} navigation={navigation} /></> : null}
       {tab === "skills" ? <SkillsTab botId={bot.id} styles={styles} /> : null}
       {tab === "connectors" ? <ConnectorsTab bot={bot} conversations={d.conversations} styles={styles} navigation={navigation} /> : null}

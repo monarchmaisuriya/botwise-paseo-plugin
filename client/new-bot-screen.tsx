@@ -4,7 +4,8 @@ import { ScrollView, Text, TextInput, View } from "react-native";
 import { CATEGORY_LABELS, SKILL_LINES, TEMPLATE_CATEGORIES, TEMPLATES, type BotTemplate, type TemplateCategory } from "../shared/templates";
 import { BotAvatar, templateAvatar } from "./avatar";
 import { BotForm } from "./bot-form";
-import { Button, Chip, FixedIcon, type Styles, Tip, useStyles } from "./ui";
+import { templatePreviewSummary } from "./template-preview";
+import { Button, Chip, Disclosure, FixedIcon, type Styles, Tip, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
@@ -51,6 +52,13 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
         </View>
       </View>
       <Text style={styles.body}>{template.line}</Text>
+      <View style={{ gap: 6 }}>
+        {templatePreviewSummary(template).map((line) => <Text key={line} style={styles.small}>{line}</Text>)}
+      </View>
+      <View style={styles.row}>
+        <Button kind="primary" label="Use template" tooltip={`Make a bot from ${template.name}; you can change everything before it is created`} styles={styles} onPress={onUse} />
+      </View>
+      <Disclosure key={template.id} title="Template details" summary="First task, examples and included skills" styles={styles}>
       <View style={styles.fields}>
         {[
           ["Watches", template.watches],
@@ -108,9 +116,7 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
         {template.schedules.length + template.events.length + template.skills.length === 0 ? <Text style={styles.muted}>Nothing extra: tell it what to do and when in its first chat.</Text> : null}
         {template.connectors.length ? <Text style={styles.small}>Works best with: {template.connectors.join(", ")}.</Text> : null}
       </View>
-      <View style={styles.row}>
-        <Button kind="primary" label="Use template" tooltip={`Make a bot from ${template.name}; you can change everything before it is created`} styles={styles} onPress={onUse} />
-      </View>
+      </Disclosure>
     </View>
   );
 }

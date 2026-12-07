@@ -4,6 +4,25 @@ Requires Paseo 0.19.1 or later. An awaited follow-up to an existing Home Chat re
 
 Botwise is a Paseo plugin for named bots with plain-file instructions and memory, numbered items with questions and suggested replies, automations, look around, nightly memory upkeep, workers in git worktrees, and its own Slack, GitHub and Jira connectors. What it does for the user is in `OVERVIEW.md`.
 
+## Workflow operations
+
+Botwise opens with Inbox, Runs, Workflows and Bots. Inbox gathers bot questions, native approval requests, proposed changes, workflow decisions and uncertain execution. Bot pages separate Work, Chats, Automations and Settings; Skills and Connectors remain under Configuration, with existing links supported.
+
+Workflows are owner-authored guided definitions, separate from legacy automations. Add bot tasks, explicitly authorized executable/argument steps, or owner decisions; connect prerequisites with success-only or ended policies. List inputs can map a step over up to 20 ordered items. Joins wait for every current instance. A run freezes its definition, effective inputs, bot instructions, enabled Skill text and launch settings. Existing automation dependencies keep their original ended-prerequisite meaning.
+
+The owner can pause new admission, request cancellation, retry a confirmed failed attempt using the next configured fallback bot, or rework a whole step and its descendants within the configured cycle limit. Rework retains history and invalidates old gate choices. Unknown execution never replays automatically. Acknowledgement records an inspection note, not success or termination proof; it does not unlock replay or dependent work while termination remains unconfirmed.
+
+### Execution limits
+
+- Admission quotas reserve configured token/cost estimates before starting an attempt; they are not actual usage measurement or hard billing caps. Concurrency and attempt counts are enforced separately. Reservations are not automatically refunded. The host-wide protected-attempt limit is eight.
+- Non-worktree bot steps support Claude plan mode only, excluding permission-relaxing saved options. Other supported providers require a fresh worktree from the frozen Git commit. Worktrees and plan-mode rules are not operating-system sandboxes. Other plugins and native tools have independent authority.
+- Native workflow execution currently permits initial interactive creation only. Interactive resume, refresh and import fail closed because the host open hook cannot verify every saved runtime setting. Interrupted attempts remain unknown; no seamless restart claim is made. History opens remain available.
+- Trusted script steps require macOS or Linux process-group support, an absolute executable, at most 32 literal arguments, explicit authorization, a 1-3600-second timeout, bounded JSON stdin and 64 KB combined output. No shell interpolation or runtime software download occurs. They run with the host user's authority and can access that user's resources. Remaining descendants are terminated before completion; unavailable cleanup proof yields unknown, never success. A script that deliberately escapes its process group is outside this lifecycle guarantee.
+- Scheduled starts use saved input defaults. Failed preparation is recorded per occurrence and not automatically retried; Inbox and Runs show the failure. Manual replacement starts require explicit owner action.
+- Records live under `pipelines/` in Botwise's data root. Definitions and runs are versioned, revision-checked private files. Limits are 100 definitions, 1000 runs and 1000 start-failure records; no unresolved history is silently deleted. At capacity, creation fails visibly.
+
+Workflow code is in `shared/pipelines.ts`, `shared/pipeline-rpc.ts`, `server/pipeline-engine.ts`, `server/pipeline-store.ts`, `server/pipeline-runtime.ts`, `server/pipeline-rpc.ts` and `server/pipeline-script.ts`. No workflow launch, approval or management tool is exposed to agents by Botwise. This is an application boundary, not protection from same-user programs with filesystem or daemon access.
+
 With Morphise 0.114.0 or later selected on desktop/web, Bots uses its ordered bottom slot. Set the position in Morphise settings under Sidebar > Bottom sections. Without that slot, Botwise retains its normal placement. Native placement is unchanged.
 
 ## Credits and licenses

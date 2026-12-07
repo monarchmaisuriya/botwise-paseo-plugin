@@ -16,6 +16,12 @@ These are single-process local file protocols, not transactions spanning arbitra
 
 ## Inspecting uncertainty
 
+Workflow runs preserve separate definition snapshots, instances, attempts and owner decisions. Admission persists native identity and quota reservations before dispatch. Exact initial-message/turn correlation is required for native completion; unrelated turns do not finish the attempt. Interrupted tracking becomes unknown without replay. Acknowledged unknown execution retains an unconfirmed-termination marker that blocks retry, affected rework and ended-policy descendants.
+
+Whole-step rework resets every mapped instance and transitive descendant, increments generations, retains previous attempts and invalidates prior gate decisions. A stale run revision cannot approve a gate or reset work. Provider fallback is an explicit owner retry after confirmed failure, not automatic recovery of an unknown dispatch. Failed scheduled preparation consumes its saved occurrence in a visible start-failure ledger, allowing unrelated runs to continue.
+
+Script completion includes owned process-group cleanup. Remaining descendants are terminated; unconfirmed group inspection or termination remains unknown. Scripts are trusted code, not sandboxed, and deliberate process-group escape is outside the lifecycle boundary. Native interactive reopen is refused rather than silently losing frozen runtime settings; history-only opens remain available. Count and estimate-reservation quotas are not provider billing limits or measured usage.
+
 Use Runs for the recorded attempt, occurrence, native agent, turn, timing and full uncertainty notes. Use the connector journal or an item's worker attempts for their corresponding records. Inspect the exact native agent before deciding whether to release tracking. Acknowledgement requires the inspected identity/revision and a reason. It preserves uncertainty and releases capacity only: no repeat, success claim or termination occurs.
 
 An uncertain initial Home Chat handoff blocks further Home prompts until explicit acknowledgement. Recovering the Home agent identity alone does not prove the original prompt was absent.

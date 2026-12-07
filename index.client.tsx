@@ -2,7 +2,7 @@ import type { PluginClientContext, PluginScreenProps } from "@getpaseo/plugin/cl
 import { BotsAttention } from "./client/attention-block";
 import { BotChatsSection, OpenChatScreen } from "./client/bot-chats";
 import { BotScreen } from "./client/bot-screen";
-import { BotsScreen } from "./client/bots-screen";
+import { OperationsScreen } from "./client/operations-screen";
 import { ComposerBotPicker } from "./client/composer-picker";
 import { NewBotScreen, TemplatesScreen } from "./client/new-bot-screen";
 import { SidebarSettingsScreen } from "./client/sidebar-settings";
@@ -11,7 +11,7 @@ import { WorkspaceBotBadge } from "./client/workspace-badge";
 export default function contribute(client: PluginClientContext) {
   const openScreen = (input: { screenId: string; params?: Record<string, string> }) => client.openScreen(input);
   const removers = [
-    client.addScreen({ id: "bots", title: "Bots", Component: (props: PluginScreenProps) => <BotsScreen {...props} openScreen={openScreen} /> }),
+    client.addScreen({ id: "bots", title: "Botwise", Component: (props: PluginScreenProps) => <OperationsScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "bot", title: "Bot", Component: (props: PluginScreenProps) => <BotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "new-bot", title: "New bot", Component: (props: PluginScreenProps) => <NewBotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "templates", title: "Bot templates", Component: (props: PluginScreenProps) => <TemplatesScreen {...props} openScreen={openScreen} /> }),
