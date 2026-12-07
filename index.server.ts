@@ -27,6 +27,9 @@ import { deliverRunResult } from "./server/automation-runs";
 import { WorkerStore } from "./server/workers";
 import { startWeekRun } from "./server/week-workspace";
 import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
+import { PipelineStore } from "./server/pipeline-store";
+import { PipelineRuntime, isPipelineAgent } from "./server/pipeline-runtime";
+import { registerPipelineRpcs, startPipeline } from "./server/pipeline-rpc";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -57,6 +60,15 @@ export default function contribute(server: PluginServerContext) {
     return stores;
   };
   const getStore = async () => (await getStores()).bots;
+  let pipelineRuntime: Promise<PipelineRuntime> | null = null;
+  const getPipelineRuntime = () => {
+    pipelineRuntime ??= getStore().then(async (bots) => {
+      const runtime = new PipelineRuntime(new PipelineStore(bots), { log, startScheduled: async (paseo, definition, key) => { await startPipeline(runtime, paseo, definition.id, {}, key, definition.revision); } });
+      await runtime.initialize();
+      return runtime;
+    });
+    return pipelineRuntime;
+  };
   const sweepDeletedBots = startupCleanup(getStore, async (message) => {
     log(`botwise: ${message}`);
     await server.notifications.send({ title: "Botwise: deleted-bot cleanup", body: message, key: "deleted-bot-cleanup", open: { type: "screen", screenId: "bots" } });
@@ -185,6 +197,7 @@ export default function contribute(server: PluginServerContext) {
     connect: (paseo) => {
       void sweepDeletedBots(paseo).catch((error: unknown) => log(`botwise: cleanup notification failed: ${error instanceof Error ? error.message : String(error)}`));
       scheduler.connect(paseo);
+      void getPipelineRuntime().then((runtime) => { runtime.connect(paseo); runtime.wake(); }).catch((error: unknown) => log(`botwise: workflows not started: ${error instanceof Error ? error.message : String(error)}`));
       getStores().then(({ connectors }) => connectors.connect(paseo)).catch((error: unknown) => log(`botwise: connectors not started: ${error instanceof Error ? error.message : String(error)}`));
     },
     afterAnswer: (paseo) => attention.refresh(paseo),
@@ -195,6 +208,7 @@ export default function contribute(server: PluginServerContext) {
   registerRpcs(server, services);
   registerHomeRpcs(server, services);
   registerWorkflowRpcs(server, services);
+  registerPipelineRpcs(server, services, getPipelineRuntime);
   registerConnectorRpcs(server, services, async () => (await getStores()).connectors);
 
   // A bot conversation changed in a way the sidebar shows: refresh the list now instead of at the next poll.
@@ -220,6 +234,7 @@ export default function contribute(server: PluginServerContext) {
     }),
     server.addHook("agent.open.before", async ({ request }, { paseo }) => {
       services.connect(paseo);
+      if (isPipelineAgent(request.metadata)) return (await getPipelineRuntime()).open(request);
       if (request.purpose !== "interactive" || !boundBotId(request.metadata)) return undefined;
       const source = binding(request.metadata)?.source ?? "app";
       const tools = await toolsFor(source, connectorThread(request.metadata) !== null);
@@ -227,6 +242,7 @@ export default function contribute(server: PluginServerContext) {
     }),
     server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
       refreshFor(agent, paseo);
+      if (isPipelineAgent(agent.metadata)) { await (await getPipelineRuntime()).permission(agent, request); return; }
       const bound = binding(agent.metadata);
       const runMetadata = agent.metadata[BOT_METADATA_KEY];
       if (bound && runMetadata && typeof runMetadata === "object" && !Array.isArray(runMetadata)) {
@@ -248,6 +264,7 @@ export default function contribute(server: PluginServerContext) {
     server.addHook("agent.permission.after", async ({ agent }, { paseo }) => refreshFor(agent, paseo)),
     server.addHook("agent.turn.before", async ({ agent, turnId }, { paseo }) => {
       refreshFor(agent, paseo);
+      if (isPipelineAgent(agent.metadata)) { await (await getPipelineRuntime()).beginTurn(agent, turnId); return; }
       const bound = binding(agent.metadata);
       const metadata = agent.metadata[BOT_METADATA_KEY];
       if (bound && metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
@@ -258,6 +275,7 @@ export default function contribute(server: PluginServerContext) {
     }),
     server.addHook("agent.turn.after", async ({ agent, outcome, turnId }, { paseo }) => {
       refreshFor(agent, paseo);
+      if (isPipelineAgent(agent.metadata)) { await (await getPipelineRuntime()).completeTurn(agent, turnId, outcome); return; }
       const bound = binding(agent.metadata);
       if (!bound || bound.source === "look" || bound.source === "tidy") return;
       const bots = await getStore();
@@ -296,6 +314,7 @@ export default function contribute(server: PluginServerContext) {
   ];
   return () => {
     scheduler.stop();
+    void pipelineRuntime?.then((runtime) => runtime.stop()).catch((error: unknown) => log(`botwise: workflow cleanup failed: ${error instanceof Error ? error.message : String(error)}`));
     void stores?.then(({ connectors }) => connectors.stop());
     attention.dispose();
     for (const remove of removers) remove();

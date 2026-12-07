@@ -1,5 +1,15 @@
 Botwise brings personal bots to Paseo. A bot has a name, a picture, a purpose, its own instructions (`SOUL.md`) and memory (`MEMORY.md`), and works on this computer with your own Claude Code or Codex. It keeps track of everything it does for you as numbered items, asks you when it needs a decision, runs automations on a schedule, looks around for next steps, and tidies its memory overnight.
 
+## Repeatable workflows
+
+Open Inbox for decisions, Runs for execution history, Workflows for reusable definitions, or Bots for your specialists. The guided workflow editor supports bot tasks, trusted scripts, owner decisions, parallel dependencies, list fan-out, scheduled starts, ordered fallback bots and bounded whole-step rework. Each run keeps a frozen definition and separate attempt history. Reports are not independent proof of completed deliverables.
+
+Pause stops new admission, not existing execution. Cancellation requests termination and records uncertainty if it cannot confirm it. Unknown work is never automatically replayed. Fallback requires an explicit retry after confirmed failure. Acknowledgement does not prove termination or permit replay.
+
+Quota controls reserve token/cost estimates and enforce admission counts, not actual provider billing caps. Non-worktree steps use Claude plan mode; other providers require a worktree. Neither is a sandbox. Native interactive resume/refresh/import are currently refused to protect frozen launch settings, so interrupted execution requires inspection rather than seamless continuation.
+
+Trusted scripts require a macOS or Linux host, explicit authorization and an absolute executable with literal arguments. They run with your host user's access, receive bounded JSON input, and have timeout/output/process-group limits. They can access your files and network. Native task prompts, frozen bot instructions and reports are sent to the selected agent providers. Workflow records stay in private files under Botwise's local data root; local storage does not mean prompts stay on the machine.
+
 ## Create a bot
 
 Open **Bots** in the sidebar and select **New bot**: give it a name and a picture (20 robot faces, 11 colors), optionally say who it is and what it does, and check where it runs (**Change** picks another agent, model, permissions or folder). Nothing is created until you select **Create**. Or select **Templates** and pick one of 24 jobs (Pull request review, CI failures, Daily standup notes, Release notes and more): it comes with its purpose, its skills, and its schedules turned off.
@@ -8,13 +18,13 @@ A new bot greets you in its Home Chat and asks what to work on first. It does on
 
 ## Its Home
 
-Each bot's page has **Home**, **Chats**, **Skills**, **Connectors** and **Settings**. Home shows, in order:
+Each bot's page has **Work**, **Chats**, **Automations** and **Settings**. Settings includes labelled General, Skills and Connectors configuration destinations. Work shows:
 
 - **Needs you**: items waiting on your decision, and chats waiting for your approval. Open an item to see its question with suggested replies (the bot marks one **Recommended**), or answer in your own words. Your answer goes to the bot's chat and the item moves to In progress. Approvals whose command, URL or note is fully shown can be allowed or denied right there.
 - **In progress**, **Waiting** (with what it waits on), **Planned** and **Closed** items, numbered per bot. An item shows what "done" means, its chat and workers, and an activity log.
-- **Suggestions** from looking around, each with **Start** and **Dismiss**, and **Look now**.
-- **Automations** with when they run next, **Pause** / **Turn on** and **Run now**. Ask the bot in chat ("every weekday at 9") or add one here.
-- **Up next**: when it next looks around and tidies its memory.
+- **Suggestions**, collapsed until requested, from looking around, each with **Start** and **Dismiss**, and **Look now**.
+
+The **Automations** tab contains schedules, **Pause** / **Turn on**, **Run now**, saved run details and a secondary **Up next** disclosure for looking around and memory upkeep. Existing unresolved uncertainty remains visibly linked from Work.
 
 ## Memory and reusable workflows
 

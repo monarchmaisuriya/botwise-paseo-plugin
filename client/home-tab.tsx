@@ -9,10 +9,11 @@ import { isOpen, type Item, type ItemStatus, STATUS_NAMES, type Suggestion } fro
 import { StatusIcon } from "./avatar";
 import { AutomationEditor } from "./automation-editor";
 import { AutomationRuns, runLabel } from "./automation-runs";
+import { uncertainAutomationCount } from "./bot-navigation";
 import { NeedsYouCard } from "./needs-you";
 import { StatusIndicator } from "./status-indicator";
 import { outcomeState } from "./status-model";
-import { Button, errorText, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
+import { Button, Disclosure, errorText, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
 
 const NEEDS_YOU_CAP = 5;
 const CLOSED_SHOWN = 3;
@@ -106,7 +107,7 @@ function SuggestionRow({ suggestion, botId, styles, navigation, compact }: { sug
   );
 }
 
-function AutomationRow({ automation, botId, styles, onEdit, compact, navigation }: { automation: AutomationView; botId: string; styles: Styles; onEdit(): void; compact: boolean; navigation: PluginScreenProps["navigation"] }) {
+function AutomationRow({ automation, botId, styles, onEdit, editDisabled, compact, navigation }: { automation: AutomationView; botId: string; styles: Styles; onEdit(): void; editDisabled: boolean; compact: boolean; navigation: PluginScreenProps["navigation"] }) {
   const act = useRpc(automationActionRpc);
   const queryClient = useQueryClient();
   const run = useMutation({ mutationFn: (action: "pause" | "resume" | "run") => act({ botId, id: automation.id, action }), onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }) });
@@ -124,7 +125,7 @@ function AutomationRow({ automation, botId, styles, onEdit, compact, navigation 
         {last?.outcome ? <StatusIndicator state={outcomeState(last.outcome)} colors={c} size={14} label={last.outcome.replace(/_/g, " ")} /> : <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-      <Tip styles={styles} tooltip={`Edit ${automation.name}: schedule, prompt and where it runs`} accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} onPress={onEdit} style={{ gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
+      <Tip styles={styles} tooltip={editDisabled ? "Save or cancel the open draft before editing another automation" : `Edit ${automation.name}: schedule, prompt and where it runs`} accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} accessibilityState={{ disabled: editDisabled }} disabled={editDisabled} onPress={onEdit} style={{ gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
         <Text style={[styles.title, !automation.active && { color: c.foregroundMuted }]} numberOfLines={1}>
           {automation.name}
         </Text>
@@ -134,8 +135,9 @@ function AutomationRow({ automation, botId, styles, onEdit, compact, navigation 
           {automation.active ? (automation.next ? ` · next ${when(automation.next)}` : "") : " · Paused"}
            {last ? ` · last ${runLabel(last)} ${relativeTime(last.at)}` : ""}
         </Text>
-      </Tip>
-        {last?.note && (last.status === "failed" || last.delivery === "failed" || last.delivery === "uncertain") ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
+       </Tip>
+        {uncertainAutomationCount([automation]) ? <Text style={styles.warning}>Unresolved uncertainty in saved runs. Open Runs to inspect.</Text> : null}
+         {last?.note && (last.status === "failed" || last.delivery === "failed" || last.delivery === "uncertain") ? <Text style={styles.danger} numberOfLines={2}>{last.note}</Text> : null}
          {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
          <AutomationRuns botId={botId} automation={automation} styles={styles} navigation={navigation} />
         {compact ? <View style={{ marginTop: 4 }}>{actions}</View> : null}
@@ -145,7 +147,7 @@ function AutomationRow({ automation, botId, styles, onEdit, compact, navigation 
   );
 }
 
-export function HomeTab({ data, styles, navigation, openItem, openSettings, compact }: { data: HomeData; styles: Styles; navigation: PluginScreenProps["navigation"]; openItem(number: number): void; openSettings(): void; compact: boolean }) {
+export function HomeTab({ data, view = "work", styles, navigation, openItem, openSettings, openAutomations, compact }: { data: HomeData; view?: "work" | "automations"; styles: Styles; navigation: PluginScreenProps["navigation"]; openItem(number: number): void; openSettings(): void; openAutomations(): void; compact: boolean }) {
   const { bot, items, conversations } = data;
   const acknowledgeHome = useRpc(homeHandoffAcknowledgeRpc);
   const homeCache = useQueryClient();
@@ -173,6 +175,7 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
   const open = (number: number) => () => openItem(number);
   const row = (item: Item) => <ItemRow key={item.number} item={item} styles={styles} onOpen={open(item.number)} stale={stale.has(item.number)} />;
   const empty = items.length === 0 && approvals.length === 0;
+  const uncertain = uncertainAutomationCount(data.automations);
 
   return (
     <View style={{ gap: 20 }}>
@@ -196,7 +199,12 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
           <Button kind="primary" size="small" label={resume.isPending ? "Resuming…" : "Resume"} tooltip="Turn the bot back on: automations, look around and new chats run again" disabled={resume.isPending} styles={styles} onPress={() => resume.mutate()} />
         </View>
       ) : null}
+      {uncertain ? <View style={styles.banner}>
+        <Text accessibilityRole="alert" style={styles.warning}>{uncertain} automation{uncertain === 1 ? " has" : "s have"} unresolved execution or delivery uncertainty. Nothing is automatically replayed.</Text>
+        {view === "work" ? <Button kind="quiet" label="Review automation runs" styles={styles} onPress={openAutomations} /> : <Text style={styles.small}>Open Runs under the affected automation to inspect its recorded attempts.</Text>}
+      </View> : null}
 
+      <View style={view === "work" ? { gap: 20 } : { display: "none" }}>
       {empty ? (
         <View style={styles.emptyState}>
           <Text style={styles.section}>No items yet</Text>
@@ -255,6 +263,7 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
           title="Suggestions"
           count={data.suggestions.length}
           styles={styles}
+          open={false}
           trailing={
             data.upNext.lookAround.supported ? (
               <Button kind="quiet" size="small" icon="Telescope" tooltip="Look around now for next steps; suggestions show here" label={data.upNext.lookAround.running || look.isPending ? "Looking around…" : "Look now"} disabled={data.upNext.lookAround.running || look.isPending || !bot.enabled} styles={styles} onPress={() => look.mutate()} />
@@ -268,14 +277,21 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
           {look.error ? <Text style={[styles.danger, { paddingLeft: 24 }]}>{errorText(look.error)}</Text> : null}
         </Group>
       ) : null}
+      </View>
 
-      <Group title="Automations" count={data.automations.length} styles={styles} trailing={<Button kind="quiet" size="small" icon="Plus" label="New automation" tooltip="Run a prompt on a schedule" styles={styles} onPress={() => setEditing("new")} />}>
-        {editing ? <AutomationEditor botId={bot.id} automation={editing === "new" ? null : editing} styles={styles} onDone={() => setEditing(null)} /> : null}
+      <View style={view === "automations" ? { gap: 20 } : { display: "none" }}>
+      <View style={{ gap: 8 }}>
+        <View style={[styles.spread, { flexWrap: "wrap" }]}>
+          <Text accessibilityRole="header" style={styles.section}>Automations ({data.automations.length})</Text>
+          <Button kind="secondary" size="small" icon="Plus" label="New automation" tooltip={editing ? "Finish or cancel the open draft before starting another" : "Run a prompt on a schedule"} disabled={editing !== null} styles={styles} onPress={() => setEditing("new")} />
+        </View>
+        {editing ? <AutomationEditor key={editing === "new" ? "new" : editing.id} botId={bot.id} automation={editing === "new" ? null : editing} styles={styles} onDone={() => setEditing(null)} /> : null}
         {data.automations.length === 0 && !editing ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Ask {bot.name} in chat to do something on a schedule ("every weekday at 9"), or add one here.</Text> : null}
-         {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} compact={compact} navigation={navigation} />))}
-      </Group>
+         {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} editDisabled={editing !== null} compact={compact} navigation={navigation} />))}
+        {editing ? <Text style={styles.small}>Your draft stays open while you switch tabs. Save or Cancel before editing another automation.</Text> : null}
+      </View>
 
-      <Group title="Up next" count={[data.upNext.lookAround.next, data.upNext.tidyUp.next].filter(Boolean).length} styles={styles}>
+      <Disclosure title="Up next: look around and memory upkeep" styles={styles}>
         <View style={styles.itemRow}>
           <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
             <Icon name="Telescope" size={14} color={styles.colors.foregroundMuted} />
@@ -300,7 +316,8 @@ export function HomeTab({ data, styles, navigation, openItem, openSettings, comp
             </Text>
           </Tip>
         </View>
-      </Group>
+      </Disclosure>
+      </View>
     </View>
   );
 }

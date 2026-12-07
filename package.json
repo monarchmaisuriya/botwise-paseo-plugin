@@ -1,8 +1,8 @@
 {
   "name": "botwise",
   "private": true,
-  "version": "2.16.6",
-  "description": "Personal bots for Paseo: instructions and memory in plain files, tracked items, automations, native chats, and Slack, GitHub and Jira connectors.",
+  "version": "2.17.0",
+  "description": "Personal bots and guided multi-step workflows for Paseo, with a decision inbox, tracked runs, owner approvals, scripts and bounded execution controls.",
   "files": [
     "paseo-plugin.json",
     "OVERVIEW.md",

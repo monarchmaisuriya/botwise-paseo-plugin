@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.17.0
+
+- Add a task-focused Inbox, Runs, Workflows and Bots interface. Separate bot Work, Automations and Configuration while retaining existing routes and actions.
+- Add guided workflow definitions with immutable run snapshots, serial/parallel dependencies, mapped list steps, owner decisions, ordered fallback bots, bounded whole-step rework and scheduled starts.
+- Add explicit script authorization, literal executable/argument dispatch, bounded input/output, timeout and owned process-group cleanup on macOS/Linux.
+- Persist admission reservations, exact native task identities, unknown execution and scheduled preparation failures. Never automatically replay uncertain work.
+- Bind starts and confirmations to reviewed revisions; keep unresolved start identity on the device across reloads.
+- Preserve existing automation dependency semantics. Quotas are admission estimates, not billing caps; native interactive reopen fails closed rather than using unverified changed settings.
+
 ## 2.16.6
 
 - Anchor bot-chat actions to the selected row, matching Quick Chats placement, with viewport-aware positioning, outside dismissal and keyboard navigation.

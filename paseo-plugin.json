@@ -1,10 +1,11 @@
 {
   "id": "botwise",
   "name": "Botwise",
-  "description": "Personal bots for Paseo: named bots with instructions and memory that track their work as items, ask you with suggested replies, run automations, look around for next steps and tidy their memory.",
+  "description": "Personal bots and guided multi-step workflows for Paseo, with a decision inbox, tracked runs, owner approvals, scripts and bounded execution controls.",
   "icon": "assets/icon.png",
   "media": [
-    "assets/screenshot-bot.jpg",
+    "assets/screenshot-workflows.png",
+    "assets/screenshot-workflows-compact.png",
     "assets/screenshot-item.jpg",
     "assets/screenshot-bots.jpg"
   ],
