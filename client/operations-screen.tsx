@@ -54,8 +54,7 @@ export function OperationsScreen(props: Props) {
   }, [confirmedStart?.id, pendingKey, startSettings.status === "ready" ? startSettings.revision : null]);
   const labels = { inbox: "Inbox", runs: "Runs", workflows: "Workflows", bots: "Bots" };
   return <View style={styles.screen}>
-    <View style={{ paddingHorizontal: layout.compact ? 16 : 32, paddingTop: layout.compact ? 16 : 24, gap: 12, width: "100%", maxWidth: 1080, alignSelf: "center" }}>
-      <Text accessibilityRole="header" style={styles.heading}>Botwise</Text>
+    <View style={styles.navigation}>
       <Tabs<OperationDestination> styles={styles} value={section} tabs={orderedOperationTabs().map((id) => ({ id, label: labels[id] }))} onChange={go} />
       {destination ? <View style={styles.banner}><Text style={styles.warning}>Leave this workflow draft? Unsaved changes will be discarded.</Text><View style={styles.row}><Button label="Discard draft and leave" kind="danger" styles={styles} onPress={() => { setDirty(false); setEditorGeneration((value) => value + 1); const next = destination; setDestination(null); openScreen({ screenId: "bots", params: { section: next } }); }} /><Button label="Keep editing" styles={styles} onPress={() => setDestination(null)} /></View></View> : null}
     </View>

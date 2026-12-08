@@ -1,6 +1,6 @@
-import { SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsSelect, SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import type { PipelineDefinition, PipelineInputs, PipelineRun, PipelineStep } from "../shared/pipelines";
 import { Button, Chip, Disclosure, errorText, Field, type Styles } from "./ui";
 import { compileInputRows, compileStartInputs, compileStartRequest, inputRows, newPipelineDefinition, newPipelineStep, parseLines, removePipelineStep, reorderSteps, switchStepKind, validateEditorDefinition, type InputRow } from "./pipeline-editor-model";

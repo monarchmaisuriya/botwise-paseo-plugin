@@ -1,7 +1,8 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useMemo, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
+import { controlGeometry } from "./control-policy";
 import { TipPressable } from "./tip-pressable";
 import type { TooltipColors } from "./tooltip";
 import type { Conversation } from "../shared/bots";
@@ -13,14 +14,18 @@ type Theme = PluginScreenProps["theme"];
 export function useStyles(theme: Theme, compact: boolean) {
   return useMemo(() => {
     const c = theme.colors;
+    const touch = compact || Platform.OS !== "web";
+    const { minHeight, paddingHorizontal, borderRadius } = controlGeometry(touch);
+    const geometry = { minHeight, paddingHorizontal, borderRadius };
     return {
       colors: c,
       screen: { flex: 1, backgroundColor: c.surface0 },
-      content: { paddingHorizontal: compact ? 16 : 32, paddingTop: compact ? 16 : 28, paddingBottom: 48, gap: 28, maxWidth: 920, width: "100%" as const, alignSelf: "center" as const },
+      content: { paddingHorizontal: compact ? 16 : 24, paddingTop: compact ? 16 : 24, paddingBottom: 48, gap: 24, maxWidth: 768, width: "100%" as const, alignSelf: "center" as const },
+      navigation: { paddingHorizontal: compact ? 16 : 24, paddingTop: 16, width: "100%" as const, maxWidth: 768, alignSelf: "center" as const, gap: 12 },
       stack: { gap: 12 },
-      heading: { color: c.foreground, fontSize: compact ? 22 : 24, lineHeight: compact ? 28 : 30, fontWeight: "600" as const },
+      heading: { color: c.foreground, fontSize: 18, lineHeight: 24, fontWeight: "500" as const },
       section: { color: c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" as const },
-      title: { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "500" as const },
+      title: { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "400" as const },
       body: { color: c.foreground, fontSize: 14, lineHeight: 20 },
       muted: { color: c.foregroundMuted, fontSize: 13, lineHeight: 18 },
       small: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16 },
@@ -32,23 +37,23 @@ export function useStyles(theme: Theme, compact: boolean) {
       listRow: { borderBottomWidth: 1, borderColor: c.border, paddingVertical: 12, paddingHorizontal: 4, gap: 4 },
       row: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8, alignItems: "center" as const },
       spread: { flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "center" as const, gap: 12 },
-      input: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10, color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20 },
+      input: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: (geometry.minHeight - 22) / 2, minHeight: geometry.minHeight, color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20 },
       editor: { borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, color: c.foreground, backgroundColor: c.surface0, fontSize: 13, lineHeight: 20, fontFamily: "monospace", minHeight: 260, textAlignVertical: "top" as const },
       code: { borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface2, fontSize: 12, lineHeight: 18, fontFamily: "monospace" },
-      chip: { borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 12, minHeight: compact ? 40 : 32, justifyContent: "center" as const },
-      chipOn: { borderColor: c.accent, backgroundColor: c.accent },
+      chip: { borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 12, minHeight: geometry.minHeight, justifyContent: "center" as const },
+      chipOn: { borderColor: c.border, backgroundColor: c.surface2 },
       chipText: { color: c.foreground, fontSize: 13 },
-      chipTextOn: { color: c.accentForeground, fontSize: 13, fontWeight: "500" as const },
-      primary: { borderRadius: 8, paddingHorizontal: 14, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const, backgroundColor: c.accent },
-      primaryText: { color: c.accentForeground, fontSize: 14, fontWeight: "600" as const },
-      secondary: { borderRadius: 8, paddingHorizontal: 14, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2 },
-      secondaryText: { color: c.foreground, fontSize: 14 },
-      dangerButton: { borderRadius: 8, paddingHorizontal: 14, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.statusDanger },
-      dangerText: { color: c.statusDanger, fontSize: 14, fontWeight: "600" as const },
-      quiet: { borderRadius: 8, paddingHorizontal: 8, minHeight: compact ? 44 : 36, justifyContent: "center" as const, alignItems: "center" as const },
-      quietText: { color: c.foregroundMuted, fontSize: 14 },
+      chipTextOn: { color: c.foreground, fontSize: 13, fontWeight: "500" as const },
+      primary: { ...geometry, borderWidth: 1, borderColor: c.accent, alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const, backgroundColor: c.accent },
+      primaryText: { color: c.accentForeground, fontSize: 14, fontWeight: "500" as const },
+      secondary: { ...geometry, alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.surface2, backgroundColor: c.surface2 },
+      secondaryText: { color: c.foreground, fontSize: 14, fontWeight: "500" as const },
+      dangerButton: { ...geometry, alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.statusDanger },
+      dangerText: { color: c.statusDanger, fontSize: 14, fontWeight: "500" as const },
+      quiet: { ...geometry, borderWidth: 1, borderColor: "transparent", alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const },
+      quietText: { color: c.foregroundMuted, fontSize: 14, fontWeight: "500" as const },
       disabled: { opacity: 0.5 },
-      badge: { borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, borderWidth: 1, borderColor: c.border },
+      badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, alignSelf: "flex-start" as const },
       badgeText: { color: c.foregroundMuted, fontSize: 12 },
       label: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" as const },
       groupTitle: { color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" as const },
@@ -69,9 +74,9 @@ export function useStyles(theme: Theme, compact: boolean) {
       markdown: { borderRadius: 8 },
       activityRow: { flexDirection: "row" as const, gap: 10, paddingVertical: 6 },
       activityDot: { width: 6, height: 6, borderRadius: 999, backgroundColor: c.border, marginTop: 7 },
-      tabBar: { flexDirection: "row" as const, gap: 4, borderBottomWidth: 1, borderColor: c.border },
-      tab: { paddingHorizontal: 12, minHeight: compact ? 44 : 38, justifyContent: "center" as const, borderBottomWidth: 2, borderColor: "transparent", flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
-      tabOn: { borderColor: c.accent },
+      tabBar: { flexDirection: "row" as const, gap: 2, padding: 2, borderRadius: 999, backgroundColor: c.surface1, alignSelf: "flex-start" as const },
+      tab: { paddingHorizontal: 12, minHeight: geometry.minHeight - 4, borderRadius: 999, justifyContent: "center" as const, flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
+      tabOn: { backgroundColor: c.surface2 },
       tabText: { color: c.foregroundMuted, fontSize: 14 },
       tabTextOn: { color: c.foreground, fontSize: 14, fontWeight: "600" as const },
       countBadge: { minWidth: 18, height: 18, borderRadius: 999, paddingHorizontal: 5, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: c.statusWarning },
@@ -79,6 +84,8 @@ export function useStyles(theme: Theme, compact: boolean) {
       card: { borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 14, gap: 8, backgroundColor: c.surface1 },
       // The hover fill every pressable row and link on a screen uses.
       hover: { backgroundColor: c.surface2 },
+      focus: { borderColor: c.accent, outlineColor: c.accent, outlineWidth: 2, outlineOffset: 1, outlineStyle: "solid" as const },
+      touch,
       compact,
     };
   }, [theme, compact]);
@@ -88,9 +95,9 @@ export type Styles = ReturnType<typeof useStyles>;
 export function Disclosure({ title, summary, children, styles, initiallyOpen = false }: { title: string; summary?: string; children: ReactNode; styles: Styles; initiallyOpen?: boolean }) {
   const [open, setOpen] = useState(initiallyOpen);
   return <View style={{ borderTopWidth: 1, borderColor: styles.colors.border }}>
-    <Tip styles={styles} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} tooltip={`${open ? "Collapse" : "Expand"} ${title.toLowerCase()}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 60, paddingVertical: 14, paddingHorizontal: 4, borderRadius: 6 }}>
+    <Tip styles={styles} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} tooltip={`${open ? "Collapse" : "Expand"} ${title.toLowerCase()}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: styles.touch ? 56 : 48, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 6 }}>
       <View style={{ flex: 1, gap: 3 }}><Text style={styles.section}>{title}</Text>{summary ? <Text style={styles.small} numberOfLines={2}>{summary}</Text> : null}</View>
-      <FixedIcon name={open ? "ChevronUp" : "ChevronDown"} size={15} color={styles.colors.foregroundMuted} />
+      <FixedIcon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={styles.colors.foregroundMuted} />
     </Tip>
     <View style={open ? { paddingTop: 4, paddingBottom: 20, gap: 16 } : { display: "none" }}>{children}</View>
   </View>;
@@ -135,8 +142,11 @@ export function Tip({ styles, tooltip, style, hoverFill = true, ...props }: Omit
 
 // `hint` is spoken and shown as the tooltip (say why a button is disabled there); `tooltip` overrides what hovering shows.
 export function Button({ label, onPress, styles, kind = "secondary", disabled = false, hint, tooltip, icon, size = "normal" }: { label: string; onPress(): void; styles: Styles; kind?: ButtonKind; disabled?: boolean; hint?: string; tooltip?: string; icon?: string; size?: "normal" | "small" }) {
+  const [focused, setFocused] = useState(false);
+  const [hover, setHover] = useState(false);
   const look = BUTTON[kind];
   const textStyle = styles[look.text];
+  const geometry = controlGeometry(styles.touch, size === "small");
   return (
     <TipPressable
       tooltip={tooltip ?? hint ?? label}
@@ -146,12 +156,16 @@ export function Button({ label, onPress, styles, kind = "secondary", disabled = 
       accessibilityHint={hint}
       accessibilityState={{ disabled }}
       disabled={disabled}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+      onHoverIn={() => setHover(true)}
+      onHoverOut={() => setHover(false)}
       onPress={onPress}
-      style={(state) => [styles[look.box], size === "small" ? { minHeight: styles.compact ? 40 : 30, paddingHorizontal: kind === "quiet" ? 6 : 10 } : null, hovered(state) && !disabled ? (kind === "quiet" ? styles.hover : { opacity: 0.85 }) : null, state.pressed ? { opacity: 0.7 } : null, disabled && styles.disabled]}
+      style={(state) => [styles[look.box], { minHeight: geometry.minHeight, paddingHorizontal: geometry.paddingHorizontal }, hover && !disabled && kind === "quiet" ? styles.hover : null, focused && !disabled ? styles.focus : null, state.pressed ? { opacity: 0.85 } : null, disabled && styles.disabled]}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
-        {icon ? <FixedIcon name={icon} size={size === "small" ? 13 : 14} color={textStyle.color} /> : null}
-        <Text style={[textStyle, size === "small" ? { fontSize: 13 } : null, { flexShrink: 1 }]} numberOfLines={1}>
+        {icon ? <FixedIcon name={icon} size={geometry.iconSize} color={kind === "quiet" && hover ? styles.colors.foreground : textStyle.color} /> : null}
+        <Text style={[textStyle, { fontSize: geometry.fontSize, flexShrink: 1 }, kind === "quiet" && hover ? { color: styles.colors.foreground } : null]} numberOfLines={2}>
           {label}
         </Text>
       </View>
@@ -160,6 +174,7 @@ export function Button({ label, onPress, styles, kind = "secondary", disabled = 
 }
 
 export function Chip({ label, on, onPress, styles, disabled = false, role = "radio", tooltip }: { label: string; on: boolean; onPress(): void; styles: Styles; disabled?: boolean; role?: "radio" | "tab"; tooltip?: string }) {
+  const [focused, setFocused] = useState(false);
   return (
     <TipPressable
       tooltip={tooltip ?? label}
@@ -168,8 +183,10 @@ export function Chip({ label, on, onPress, styles, disabled = false, role = "rad
       accessibilityLabel={label}
       accessibilityState={role === "tab" ? { selected: on, disabled } : { checked: on, disabled }}
       disabled={disabled}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
       onPress={onPress}
-      style={(state) => [styles.chip, on ? styles.chipOn : hovered(state) && !disabled ? styles.hover : null, disabled && styles.disabled]}
+      style={(state) => [styles.chip, on ? styles.chipOn : hovered(state) && !disabled ? styles.hover : null, focused && !disabled ? styles.focus : null, disabled && styles.disabled]}
     >
       <Text style={on ? styles.chipTextOn : styles.chipText}>{label}</Text>
     </TipPressable>
@@ -216,12 +233,13 @@ export function Section({ title, count, action, styles, children, live }: { titl
 // Underlined tabs in a scrolling row (Home / Chats / Connectors / Settings). The selected tab lives in the
 // screen URL.
 export function Tabs<Id extends string>({ tabs, value, onChange, styles }: { tabs: ReadonlyArray<{ id: Id; label: string; count?: number }>; value: Id; onChange(id: Id): void; styles: Styles }) {
+  const [focused, setFocused] = useState<Id | null>(null);
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0 }} contentContainerStyle={styles.tabBar}>
       {tabs.map((tab) => {
         const on = tab.id === value;
         return (
-          <TipPressable key={tab.id} tipColors={tipColors(styles)} tooltip={tab.count ? `${tab.label} · ${tab.count} need${tab.count === 1 ? "s" : ""} you` : tab.label} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onPress={() => onChange(tab.id)} style={(state) => [styles.tab, on && styles.tabOn, !on && hovered(state) ? { borderColor: styles.colors.border } : null]}>
+          <TipPressable key={tab.id} tipColors={tipColors(styles)} tooltip={tab.count ? `${tab.label} · ${tab.count} need${tab.count === 1 ? "s" : ""} you` : tab.label} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onFocus={() => setFocused(tab.id)} onBlur={() => setFocused(null)} onPress={() => onChange(tab.id)} style={(state) => [styles.tab, on && styles.tabOn, !on && hovered(state) ? styles.hover : null, focused === tab.id ? styles.focus : null]}>
             <Text style={on ? styles.tabTextOn : styles.tabText}>{tab.label}</Text>
             {tab.count ? (
               <View style={styles.countBadge}>

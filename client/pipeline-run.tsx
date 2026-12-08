@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
+import { TextInput } from "@getpaseo/plugin/client/ui";
 import type { PipelineInstance, PipelineRun, PipelineStep } from "../shared/pipelines";
 import { captureRunConfirmation, confirmationIsStale, confirmedRunAction, type ReviewedRunAction, type RunConfirmation } from "./pipeline-editor-model";
 import { Badge, Button, Disclosure, errorText, Field, type Styles } from "./ui";

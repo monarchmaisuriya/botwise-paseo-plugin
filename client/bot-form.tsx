@@ -1,10 +1,10 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { SettingsSwitch, SettingsSelect } from "@getpaseo/plugin/client/ui";
+import { SettingsSwitch, SettingsSelect, TextInput } from "@getpaseo/plugin/client/ui";
 import { providerControlsRpc } from "../shared/bots";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { type Bot, type BotAvatar, createFromTemplateRpc, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listProvidersRpc, MAX_NAME_CHARS, MAX_PURPOSE_CHARS, saveBotRpc } from "../shared/bots";
 import type { BotTemplate } from "../shared/templates";
 import { BotAvatar as Avatar, PicturePicker, templateAvatar } from "./avatar";

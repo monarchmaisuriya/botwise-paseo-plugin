@@ -1,8 +1,8 @@
 import { useRpc } from "@getpaseo/plugin/client";
-import { SettingsSwitch } from "@getpaseo/plugin/client/ui";
+import { SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useRef } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { type BotSkill, skillsRpc, skillChangeRpc, skillPreviewRpc, type SkillChange } from "../shared/workflows";
 import { Button, errorText, Field, type Styles } from "./ui";
 import { skillDescription } from "../shared/skill-catalog";

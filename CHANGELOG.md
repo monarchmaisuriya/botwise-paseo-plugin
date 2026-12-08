@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.17.1
+
+- Align shared buttons with Paseo's pill shape, pointer/touch geometry, label weight and hover/pressed/disabled states.
+- Use neutral segmented navigation and selection controls, visible keyboard focus, quieter typography and a shared content rail.
+- Use public host TextInput and ScrollView wrappers without changing form state or action handlers.
+- Remove the duplicate Botwise heading and retain all workflow, approval, recovery and draft behavior.
+
 ## 2.17.0
 
 - Add a task-focused Inbox, Runs, Workflows and Bots interface. Separate bot Work, Automations and Configuration while retaining existing routes and actions.
