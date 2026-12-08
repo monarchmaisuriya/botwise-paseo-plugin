@@ -1,7 +1,8 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
+import { TextInput } from "@getpaseo/plugin/client/ui";
 import { automationRunAcknowledgeRpc, type AutomationView } from "../shared/bots";
 import type { AutomationRun } from "../shared/items";
 import { Button, errorText, Tip, type Styles } from "./ui";

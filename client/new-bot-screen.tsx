@@ -1,6 +1,7 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { useState } from "react";
-import { ScrollView, Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
+import { ScrollView, TextInput } from "@getpaseo/plugin/client/ui";
 import { CATEGORY_LABELS, SKILL_LINES, TEMPLATE_CATEGORIES, TEMPLATES, type BotTemplate, type TemplateCategory } from "../shared/templates";
 import { BotAvatar, templateAvatar } from "./avatar";
 import { BotForm } from "./bot-form";

@@ -1,8 +1,8 @@
 import { openExternalUrl, type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { copyText, Icon, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { type Bot, type BotPatch, type Conversation, patchBotRpc } from "../shared/bots";
 import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";

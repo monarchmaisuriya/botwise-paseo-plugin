@@ -1,7 +1,7 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { Icon, Loading } from "@getpaseo/plugin/client/ui";
+import { Icon, Loading, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { type BotSummary, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, listBotsRpc, MAX_SCANNED_AGENTS } from "../shared/bots";
 import { TEMPLATES } from "../shared/templates";
 import { BotAvatar, templateAvatar } from "./avatar";

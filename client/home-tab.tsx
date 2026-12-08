@@ -1,8 +1,8 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { automationActionRpc, type AutomationView, type Conversation, homeChatRpc, homeHandoffAcknowledgeRpc, LOOK_AROUND_LABELS, lookNowRpc, patchBotRpc, suggestionActionRpc, TIDY_UP_LABELS } from "../shared/bots";
 import type { HomeData } from "../shared/bots";
 import { isOpen, type Item, type ItemStatus, STATUS_NAMES, type Suggestion } from "../shared/items";

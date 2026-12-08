@@ -1,8 +1,8 @@
 import { useRpc } from "@getpaseo/plugin/client";
-import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, useToast } from "@getpaseo/plugin/client/ui";
+import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";

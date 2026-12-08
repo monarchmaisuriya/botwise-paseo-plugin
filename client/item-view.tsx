@@ -1,8 +1,8 @@
 import { openExternalUrl, type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { Markdown } from "@getpaseo/plugin/client/ui";
+import { Markdown, TextInput } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Text, View } from "react-native";
 import { itemAnswerRpc, itemStatusRpc, workerInspectRpc, workerAcknowledgeRpc } from "../shared/bots";
 import { ITEM_STATUSES, type Item, type ItemEvent, type ItemQuestion, type ItemStatus, STATUS_NAMES } from "../shared/items";
 import { StatusIcon } from "./avatar";

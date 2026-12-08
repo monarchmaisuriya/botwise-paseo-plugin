@@ -6,6 +6,8 @@ Botwise is a Paseo plugin for named bots with plain-file instructions and memory
 
 ## Workflow operations
 
+Botwise's shared controls follow Paseo 0.19.1 geometry and public theme colors. Forms use the host's exported native input/scroll wrappers. That SDK does not export general buttons, segmented controls or status badges, so those remain one shared compatibility layer rather than private host imports. Exact host interface-size preferences and wide-web touch detection are not available through the public plugin theme/layout contract. Destructive actions retain a danger-outline treatment because the host's destructive foreground/background tokens are not public.
+
 Botwise opens with Inbox, Runs, Workflows and Bots. Inbox gathers bot questions, native approval requests, proposed changes, workflow decisions and uncertain execution. Bot pages separate Work, Chats, Automations and Settings; Skills and Connectors remain under Configuration, with existing links supported.
 
 Workflows are owner-authored guided definitions, separate from legacy automations. Add bot tasks, explicitly authorized executable/argument steps, or owner decisions; connect prerequisites with success-only or ended policies. List inputs can map a step over up to 20 ordered items. Joins wait for every current instance. A run freezes its definition, effective inputs, bot instructions, enabled Skill text and launch settings. Existing automation dependencies keep their original ended-prerequisite meaning.

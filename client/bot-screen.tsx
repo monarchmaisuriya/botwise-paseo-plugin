@@ -1,7 +1,7 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
-import { Loading } from "@getpaseo/plugin/client/ui";
+import { Loading, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ScrollView, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { type HomeData, homeChatRpc, homeRpc, acknowledgeResultRpc } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { botNavigation, BOT_CONFIGURATION_TABS, BOT_TABS, type BotTab } from "./bot-navigation";
