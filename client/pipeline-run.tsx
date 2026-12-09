@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { TextInput } from "@getpaseo/plugin/client/ui";
 import type { PipelineInstance, PipelineRun, PipelineStep } from "../shared/pipelines";
 import { captureRunConfirmation, confirmationIsStale, confirmedRunAction, type ReviewedRunAction, type RunConfirmation } from "./pipeline-editor-model";
+import { pipelineRecoverySummary } from "./pipeline-recovery";
 import { Badge, Button, Disclosure, errorText, Field, type Styles } from "./ui";
 
 export type PipelineRunAction = ReviewedRunAction;
@@ -26,6 +27,7 @@ export function PipelineRunView({ run, onAction, onOpenAgent, onBack, styles, er
   const [failure, setFailure] = useState<string | null>(null);
   const [cancel, setCancel] = useState<RunConfirmation | null>(null);
   const ended = ["succeeded", "failed", "canceled"].includes(run.state);
+  const recovery = pipelineRecoverySummary(run);
   const act = async (action: PipelineRunAction) => {
     setPending(true); setFailure(null);
     try { await onAction(action); } catch (cause) { setFailure(errorText(cause)); } finally { setPending(false); }
@@ -40,14 +42,32 @@ export function PipelineRunView({ run, onAction, onOpenAgent, onBack, styles, er
     {error || failure ? <View style={styles.banner}><Text accessibilityRole="alert" style={styles.danger}>{failure ?? error}</Text>{onRefresh ? <Button label="Refresh run state" styles={styles} onPress={onRefresh} /> : null}</View> : null}
     {run.state === "succeeded" ? <Text style={styles.muted}>Execution succeeded. Reports are not independent verification of deliverables or external effects.</Text> : null}
     {run.state === "unknown" ? <Text style={styles.warning}>Execution is uncertain. Inspect exact attempt identities before acknowledging. Unknown work is never automatically retried.</Text> : null}
+    {recovery.needed ? <View style={styles.panel}>
+      <Text accessibilityRole="header" style={styles.section}>Recovery overview</Text>
+      <Text selectable style={styles.small}>Run: {run.id}{"\n"}Recorded revision: {run.revision} · {recovery.attempts.length} uncertain attempts</Text>
+      <Text style={styles.warning}>Outcome and termination remain uncertain. Acknowledgement records failure, not success or proof that execution stopped. Unknown work is never automatically retried.</Text>
+      {!recovery.attempts.length ? <Text style={styles.warning}>No uncertain attempt identity is recorded. Inspect run notes and attempt history; do not infer that no work started.</Text> : null}
+      {recovery.attempts.map((attempt) => <View key={attempt.id} style={styles.listRow}>
+        <Text style={styles.title}>{attempt.instanceId} · generation {attempt.generation} · recorded {attempt.state}</Text>
+        <Text selectable style={styles.small}>Attempt: {attempt.id}{"\n"}Agent/process identity: {attempt.agentId}{"\n"}Initial message: {attempt.messageId}{"\n"}Exact turn: {attempt.turnId ?? "unknown / not recorded"}{"\n"}Recorded end time: {attempt.endedAt ?? "not recorded"}</Text>
+        <Text style={styles.warning}>Termination: {attempt.termination}</Text>
+        <Text selectable style={styles.body}>Recorded evidence: {attempt.note ?? "No termination note recorded."}</Text>
+        {attempt.canOpenAgent ? <Button label={`Inspect exact agent ${attempt.agentId}`} kind="quiet" styles={styles} onPress={() => onOpenAgent(attempt.agentId)} /> : <Text style={styles.small}>Script process identity is recorded above; no native chat is available.</Text>}
+      </View>)}
+      <Text style={styles.body}>Inspect: compare the exact identities, recorded evidence and external effects before deciding. Reading history does not resume execution.</Text>
+      <Text style={styles.body}>{run.cancelRequested ? "Reconcile cancellation below" : "Review Cancel run below"} to request termination through the existing owned-attempt checks. This can archive native agents; it is not read-only inspection and cannot undo external effects. Missing proof remains uncertain.</Text>
+      <Text style={styles.body}>Record inspection: for an unknown instance, add an inspection note under Steps and mapped instances before acknowledging as failed. Retry and rework remain blocked while termination is unconfirmed; confirmed termination alone does not verify external effects or make replay safe.</Text>
+      {onRefresh ? <Button label="Refresh recorded run" styles={styles} disabled={pending || refreshing} onPress={onRefresh} /> : null}
+    </View> : null}
     {run.definition.steps.some((step) => step.kind === "agent") ? <Disclosure title="Native execution and recovery limits" styles={styles}><Text style={styles.small}>Native attempts use frozen launch settings. Interactive resume, refresh and import are refused because this host cannot verify all saved settings on reopen; interrupted work remains unknown. Read history without resuming execution.</Text></Disclosure> : null}
-    {!ended && !run.cancelRequested ? <View style={styles.row}>
-      <Button label={pending ? "Updating…" : run.paused ? "Resume run" : "Pause new attempts"} kind="primary" styles={styles} disabled={pending} onPress={() => void act({ action: run.paused ? "resume" : "pause", expectedRevision: run.revision })} />
+    {(!ended || recovery.attempts.length > 0) && !run.cancelRequested ? <View style={styles.row}>
+      {!ended ? <Button label={pending ? "Updating…" : run.paused ? "Resume run" : "Pause new attempts"} kind="primary" styles={styles} disabled={pending} onPress={() => void act({ action: run.paused ? "resume" : "pause", expectedRevision: run.revision })} /> : null}
       <Button label="Cancel run…" kind="quiet" styles={styles} disabled={pending} onPress={() => setCancel(captureRunConfirmation(run, { action: "cancel" }))} />
     </View> : null}
     {run.paused ? <Text style={styles.muted}>New admission is paused. Existing execution can continue; pausing does not change its outcome.</Text> : null}
     {run.cancelRequested ? <Text style={styles.warning}>Cancellation requested. An uncertain execution is not proof that the process stopped.</Text> : null}
-    {cancel ? <View style={styles.banner}><Text style={styles.warning}>Cancel waiting work and request termination of owned running attempts? External effects cannot be undone.</Text><ConfirmationStatus confirmation={cancel} run={run} styles={styles} /><View style={styles.row}><Button label="Confirm cancellation" kind="danger" styles={styles} disabled={pending || confirmationIsStale(cancel, run)} onPress={() => { const action = confirmedRunAction(cancel, run); setCancel(null); void act(action); }} /><Button label="Keep run / review again" styles={styles} onPress={() => setCancel(null)} /></View></View> : null}
+    {recovery.attempts.length > 0 && run.cancelRequested ? <View style={styles.row}><Button label="Reconcile cancellation…" styles={styles} disabled={pending} hint="Review another termination request for exact owned attempts; this can archive native agents" onPress={() => setCancel(captureRunConfirmation(run, { action: "cancel" }))} /></View> : null}
+    {cancel ? <View style={styles.banner}><Text style={styles.warning}>Cancel waiting work and request termination of owned running or uncertain attempts? Native agents may be archived after exact ownership checks. Only verified termination clears uncertainty. External effects cannot be undone.</Text><ConfirmationStatus confirmation={cancel} run={run} styles={styles} /><View style={styles.row}><Button label="Confirm cancellation" kind="danger" styles={styles} disabled={pending || confirmationIsStale(cancel, run)} onPress={() => { const action = confirmedRunAction(cancel, run); setCancel(null); void act(action); }} /><Button label="Keep run / review again" styles={styles} onPress={() => setCancel(null)} /></View></View> : null}
     <Text accessibilityRole="header" style={styles.section}>Steps and mapped instances</Text>
     {run.definition.steps.map((step) => <RunStep key={step.id} step={step} run={run} styles={styles} pending={pending} onAction={act} onOpenAgent={onOpenAgent} />)}
     <Disclosure title="Reservations and frozen configuration" summary={`${run.attempts.length}/${run.definition.budget.maxAttempts} attempts · ${run.reservedTokens} tokens · ${run.reservedCostCents} cents reserved`} styles={styles}>

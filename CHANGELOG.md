@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.0
+
+- Add a visible recovery overview for unknown and failed-but-termination-unconfirmed attempts, with exact identities, recorded evidence and safe next-step guidance.
+- Offer explicit cancellation reconciliation after a previous cancellation request through the existing revision-bound confirmation. Inspection does not archive, acknowledge or retry work.
+
 ## 2.17.3
 
 - Require Paseo 0.20.2 or later on the daemon and app, and pin the development SDK to 0.20.2. Workflow state, connector behavior and permissions are unchanged.
