@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.17.2
+
+- Allow cancellation to reconcile unknown or termination-unconfirmed workflow attempts through the existing exact-agent ownership checks. Acknowledgement still never authorizes replay.
+- Return the plugin's asynchronous cleanup work and stop delayed reconnection during teardown.
+- Give tracked workflow work a 1-second settlement window before durable recovery. Late native dispatch remains explicitly uncertain instead of returning to a running state after shutdown.
+- Prevent connector startup from reopening sockets or polling after cleanup, including when credential loading or inbox recovery was still pending.
+
 ## 2.17.1
 
 - Align shared buttons with Paseo's pill shape, pointer/touch geometry, label weight and hover/pressed/disabled states.

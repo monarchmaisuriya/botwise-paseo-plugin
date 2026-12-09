@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import type { PluginSessionOpenRequest } from "@getpaseo/plugin/server";
-import { createRun, reserveAttempt } from "./pipeline-engine";
+import { acknowledgeUnknown, createRun, markAttemptUnknown, reserveAttempt } from "./pipeline-engine";
 import { pipelineDefinitionSchema } from "../shared/pipelines";
 import { openPipelineAgent, PIPELINE_METADATA_KEY, PipelineNativeAdapter, pipelineAgentConfig } from "./pipeline-runtime";
 import { PipelineRuntime } from "./pipeline-runtime";
@@ -10,6 +10,7 @@ import { BotStore } from "./store";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { stopPluginServices } from "./shutdown";
 
 const runId = "10000000-0000-4000-8000-000000000001";
 const attemptId = "20000000-0000-4000-8000-000000000001";
@@ -95,6 +96,128 @@ describe("workflow native host boundary", () => {
 });
 
 describe("workflow runtime reservation", () => {
+  it("reconciles an uncertain canceled attempt on a later tick without replay", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipeline-cancel-tick-"));
+    const store = new PipelineStore(new BotStore(root));
+    const fixture = reserved();
+    await store.saveDefinition({ ...fixture.definition, revision: 0 }, null);
+    const { run } = await store.start(runId, {}, "cancel-tick", fixture.bots);
+    const runtime = new PipelineRuntime(store, { log: () => undefined });
+    await runtime.initialize();
+    const admitted = await store.mutateRun(run.id, null, (current) => reserveAttempt(current, "review", attemptId));
+    const native = { id: attemptId, metadata: { [PIPELINE_METADATA_KEY]: { runId: run.id, attemptId } }, activeTurn: null, archivedAt: null as string | null };
+    const create = vi.fn();
+    const refresh = vi.fn().mockResolvedValueOnce(null).mockImplementation(async () => ({ agent: native }));
+    runtime.connect({ agents: { create, ref: () => ({ refresh, archive: async () => { native.archivedAt = "2026-12-07T00:00:00.000Z"; } }) } } as unknown as PluginHandlerContext["paseo"]);
+    try {
+      expect((await runtime.cancel(run.id, admitted.revision)).attempts[0].state).toBe("unknown");
+      await runtime.tick();
+      expect((await store.getRun(run.id)).attempts[0]).toMatchObject({ state: "canceled", terminationUnconfirmed: false });
+      expect(create).not.toHaveBeenCalled();
+    } finally { await runtime.stop(); }
+  });
+  it("waits for connector cleanup even when workflow cleanup rejects", async () => {
+    let release!: () => void;
+    const connectorStop = new Promise<void>((resolve) => { release = resolve; });
+    let settled = false;
+    const stopping = stopPluginServices(Promise.resolve({ stop: async () => { throw new Error("Workflow persistence unavailable"); } }), Promise.resolve({ connectors: { stop: () => connectorStop } })).then(() => { settled = true; return null; }, (error: unknown) => { settled = true; return error; });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    release();
+    const failure = await stopping;
+    expect(failure).toBeInstanceOf(AggregateError);
+    expect((failure as AggregateError).errors[0].message).toBe("Workflow persistence unavailable");
+  });
+  it("bounds stalled native shutdown and persists uncertainty before late creation settles", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipeline-stop-stalled-"));
+    const store = new PipelineStore(new BotStore(root));
+    const fixture = reserved();
+    await store.saveDefinition({ ...fixture.definition, revision: 0 }, null);
+    const { run } = await store.start(runId, {}, "stalled", fixture.bots);
+    let release!: (agent: { id: string }) => void;
+    let entered!: () => void;
+    const creating = new Promise<void>((resolve) => { entered = resolve; });
+    const pending = new Promise<{ id: string }>((resolve) => { release = resolve; });
+    const create = vi.fn(() => { entered(); return pending; });
+    const log = vi.fn();
+    const runtime = new PipelineRuntime(store, { log });
+    await runtime.initialize();
+    runtime.connect({ agents: { create } } as unknown as PluginHandlerContext["paseo"]);
+    await runtime.tick();
+    await creating;
+    const admitted = await store.getRun(run.id);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let stopped = false;
+    const stopping = runtime.stop().then(() => { stopped = true; });
+    try {
+      await vi.advanceTimersByTimeAsync(999);
+      expect(stopped).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await store.mutateRun(run.id, null, (current) => current);
+      await store.mutateRun(run.id, null, (current) => current);
+      expect(stopped).toBe(true);
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("shutdown settlement exceeded 1000 ms"));
+      expect((await store.getRun(run.id)).attempts[0]).toMatchObject({ state: "unknown", terminationUnconfirmed: true });
+    } finally {
+      release({ id: admitted.attempts[0].agentId });
+      await stopping;
+      await runtime.settle();
+      vi.useRealTimers();
+    }
+    expect((await store.getRun(run.id)).attempts[0]).toMatchObject({ state: "unknown", terminationUnconfirmed: true });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+  it("waits for tracked native dispatch before finishing shutdown recovery", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipeline-stop-dispatch-"));
+    const store = new PipelineStore(new BotStore(root));
+    const fixture = reserved();
+    await store.saveDefinition({ ...fixture.definition, revision: 0 }, null);
+    const { run } = await store.start(runId, {}, "stop", fixture.bots);
+    let release!: () => void;
+    let entered!: () => void;
+    const creating = new Promise<void>((resolve) => { entered = resolve; });
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const runtime = new PipelineRuntime(store, { log: () => undefined });
+    await runtime.initialize();
+    const create = vi.fn(async (input: { agentId: string }) => { entered(); await pending; return { id: input.agentId }; });
+    runtime.connect({ agents: { create, ref: () => ({ refresh: async () => null }) } } as unknown as PluginHandlerContext["paseo"]);
+    await runtime.tick();
+    await creating;
+    let stopped = false;
+    const stopping = runtime.stop().then(() => { stopped = true; });
+    await store.mutateRun(run.id, null, (current) => current);
+    await store.mutateRun(run.id, null, (current) => current);
+    try { expect(stopped).toBe(false); }
+    finally { release(); await stopping; await runtime.settle(); }
+    const saved = await store.getRun(run.id);
+    expect(saved.attempts[0].state).toBe("unknown");
+    expect(saved.attempts[0].terminationUnconfirmed).toBe(true);
+  });
+  it.each([false, true])("reconciles uncertain native cancellation after acknowledgement=%s without replay", async (acknowledged) => {
+    const root = await mkdtemp(join(tmpdir(), "pipeline-cancel-reconcile-"));
+    const store = new PipelineStore(new BotStore(root));
+    const fixture = reserved();
+    await store.saveDefinition({ ...fixture.definition, revision: 0 }, null);
+    const { run } = await store.start(runId, {}, "cancel", fixture.bots);
+    const runtime = new PipelineRuntime(store, { log: () => undefined });
+    await runtime.initialize();
+    const uncertain = await store.mutateRun(run.id, null, (current) => {
+      const unknown = markAttemptUnknown(reserveAttempt(current, "review", attemptId), attemptId, "Connection lost");
+      return acknowledged ? acknowledgeUnknown(unknown, "review", "Inspected") : unknown;
+    });
+    const native = { id: attemptId, metadata: { [PIPELINE_METADATA_KEY]: { runId: run.id, attemptId } }, activeTurn: null, archivedAt: null as string | null };
+    const create = vi.fn();
+    runtime.connect({ agents: { create, ref: () => ({ refresh: async () => ({ agent: native }), archive: async () => { native.archivedAt = "2026-12-07T00:00:00.000Z"; } }) } } as unknown as PluginHandlerContext["paseo"]);
+    try {
+      const canceled = await runtime.cancel(run.id, uncertain.revision);
+      expect(canceled.attempts[0].terminationUnconfirmed).toBe(false);
+      expect(canceled.attempts[0].state).toBe("canceled");
+      await runtime.tick();
+      expect(create).not.toHaveBeenCalled();
+    } finally { await runtime.stop(); }
+  });
   it("blocks scheduled preflight at full failure capacity but admits manual work across ticks", async () => {
     const root = await mkdtemp(join(tmpdir(), "pipeline-full-failure-ledger-"));
     const store = new PipelineStore(new BotStore(root));

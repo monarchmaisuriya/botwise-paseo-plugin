@@ -30,11 +30,13 @@ import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, chec
 import { PipelineStore } from "./server/pipeline-store";
 import { PipelineRuntime, isPipelineAgent } from "./server/pipeline-runtime";
 import { registerPipelineRpcs, startPipeline } from "./server/pipeline-rpc";
+import { stopPluginServices } from "./server/shutdown";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
 export default function contribute(server: PluginServerContext) {
   const log = (line: string) => console.log(line);
+  let stopping = false;
   let stores: Promise<Stores & { connectors: Connectors }> | null = null;
   const getStores = () => {
     stores ??= resolveDataRoot().then(async (root) => {
@@ -195,10 +197,11 @@ export default function contribute(server: PluginServerContext) {
     getStores,
     scheduler,
     connect: (paseo) => {
+      if (stopping) return;
       void sweepDeletedBots(paseo).catch((error: unknown) => log(`botwise: cleanup notification failed: ${error instanceof Error ? error.message : String(error)}`));
       scheduler.connect(paseo);
-      void getPipelineRuntime().then((runtime) => { runtime.connect(paseo); runtime.wake(); }).catch((error: unknown) => log(`botwise: workflows not started: ${error instanceof Error ? error.message : String(error)}`));
-      getStores().then(({ connectors }) => connectors.connect(paseo)).catch((error: unknown) => log(`botwise: connectors not started: ${error instanceof Error ? error.message : String(error)}`));
+      void getPipelineRuntime().then((runtime) => { if (!stopping) { runtime.connect(paseo); runtime.wake(); } }).catch((error: unknown) => log(`botwise: workflows not started: ${error instanceof Error ? error.message : String(error)}`));
+      getStores().then(({ connectors }) => { if (!stopping) connectors.connect(paseo); }).catch((error: unknown) => log(`botwise: connectors not started: ${error instanceof Error ? error.message : String(error)}`));
     },
     afterAnswer: (paseo) => attention.refresh(paseo),
     deliver,
@@ -313,10 +316,10 @@ export default function contribute(server: PluginServerContext) {
     }),
   ];
   return () => {
+    stopping = true;
     scheduler.stop();
-    void pipelineRuntime?.then((runtime) => runtime.stop()).catch((error: unknown) => log(`botwise: workflow cleanup failed: ${error instanceof Error ? error.message : String(error)}`));
-    void stores?.then(({ connectors }) => connectors.stop());
     attention.dispose();
     for (const remove of removers) remove();
+    return stopPluginServices(pipelineRuntime, stores);
   };
 }

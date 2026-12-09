@@ -28,6 +28,68 @@ const slackEvent = (fields: Record<string, unknown>) => ({ team_id: "T1", event_
 const ctx = { botUserId: "UBOT", ownerId: "UOWNER", userName: () => "Maya", knownThread: () => false };
 
 describe("Slack", () => {
+  it("does not install a polling timer when stopped while startup drains its inbox", async () => {
+    await vault.setCredentials("slack", undefined);
+    const state = await vault.state();
+    let release!: (value: typeof state) => void;
+    let entered!: () => void;
+    const draining = new Promise<void>((resolve) => { entered = resolve; });
+    const pending = new Promise<typeof state>((resolve) => { release = resolve; });
+    const read = vi.spyOn(vault, "state");
+    const credentials = vi.spyOn(vault, "credentials").mockImplementation(async () => {
+      read.mockImplementationOnce(() => { entered(); return pending; });
+      return {};
+    });
+    const fetcher = vi.fn();
+    const manager = new Connectors({ vault, bots, fetcher, notify: () => undefined, log: () => undefined });
+    const start = vi.spyOn(manager, "start");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    manager.connect({} as never);
+    try {
+      await draining;
+      manager.stop();
+      release(state);
+      await start.mock.results[0].value;
+      expect(vi.getTimerCount()).toBe(0);
+      expect(fetcher).not.toHaveBeenCalled();
+    } finally {
+      manager.stop();
+      read.mockRestore();
+      credentials.mockRestore();
+      start.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+  it("does not create connector resources when stopped during credential loading", async () => {
+    const credentials = await vault.credentials();
+    let release!: (value: typeof credentials) => void;
+    let entered!: () => void;
+    const loading = new Promise<void>((resolve) => { entered = resolve; });
+    const pending = new Promise<typeof credentials>((resolve) => { release = resolve; });
+    const read = vi.spyOn(vault, "credentials").mockImplementation(() => { entered(); return pending; });
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ ok: true, url: "wss://dummy.invalid" })));
+    const openSocket = vi.fn(() => ({ send: () => undefined, close: () => undefined, addEventListener: () => undefined }));
+    const manager = new Connectors({ vault, bots, fetcher, openSocket, notify: () => undefined, log: () => undefined });
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    const starting = manager.start();
+    try {
+      await loading;
+      manager.stop();
+      release(credentials);
+      await starting;
+      expect(fetcher).not.toHaveBeenCalled();
+      expect(openSocket).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
+      manager.connect({} as never);
+      await manager.start();
+      expect(read).toHaveBeenCalledTimes(1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      manager.stop();
+      read.mockRestore();
+      vi.useRealTimers();
+    }
+  });
   it("writes a Socket Mode manifest with the scopes and events Botwise needs", () => {
     const yaml = slackManifest();
     expect(yaml).toContain("socket_mode_enabled: true");

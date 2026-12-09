@@ -44,6 +44,7 @@ export class Connectors {
   }
 
   private started = false;
+  private stopped = false;
 
   // Background work never throws into the process: a failure is logged and shown on the connector.
   private background(task: () => Promise<unknown>, kind?: ConnectorKind): void {
@@ -55,6 +56,7 @@ export class Connectors {
   }
 
   connect(paseo: PaseoApi): void {
+    if (this.stopped) return;
     this.paseoApi = paseo;
     if (this.started) return;
     this.started = true;
@@ -70,16 +72,21 @@ export class Connectors {
   }
 
   async start(): Promise<void> {
+    if (this.stopped) return;
     await this.deps.vault.recoverInbox();
+    if (this.stopped) return;
     const credentials = await this.deps.vault.credentials();
+    if (this.stopped) return;
     if (credentials.slack && !this.slack) this.startSlack(credentials.slack);
     if (credentials.github) this.live.github.state = "live";
     if (credentials.jira) this.live.jira.state = "live";
     await drainInbox(this.routeDeps());
+    if (this.stopped) return;
     this.timer ??= setInterval(() => this.background(() => this.poll()), POLL_MS);
   }
 
   stop(): void {
+    this.stopped = true;
     this.slack?.stop();
     this.slack = null;
     if (this.timer) clearInterval(this.timer);
@@ -98,6 +105,7 @@ export class Connectors {
   // --- Slack ------------------------------------------------------------------------------------------------------
 
   private startSlack(config: NonNullable<Credentials["slack"]>): void {
+    if (this.stopped) return;
     const open = this.deps.openSocket ?? ((url: string) => new WebSocket(url) as never);
     this.slack = new SlackSocket({
       appToken: config.appToken,
