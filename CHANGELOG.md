@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.17.3
+
+- Require Paseo 0.20.2 or later on the daemon and app, and pin the development SDK to 0.20.2. Workflow state, connector behavior and permissions are unchanged.
+
 ## 2.17.2
 
 - Allow cancellation to reconcile unknown or termination-unconfirmed workflow attempts through the existing exact-agent ownership checks. Acknowledgement still never authorizes replay.

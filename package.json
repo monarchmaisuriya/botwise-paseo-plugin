@@ -1,7 +1,7 @@
 {
   "name": "botwise",
   "private": true,
-  "version": "2.17.2",
+  "version": "2.17.3",
   "description": "Personal bots and guided multi-step workflows for Paseo, with a decision inbox, tracked runs, owner approvals, scripts and bounded execution controls.",
   "files": [
     "paseo-plugin.json",
@@ -20,7 +20,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.19.1",
+    "@getpaseo/plugin": "0.20.2",
     "@tanstack/react-query": "^5.90.11",
     "@types/node": "^22.20.5",
     "@types/react": "~19.2.0",
