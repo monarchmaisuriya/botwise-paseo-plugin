@@ -1,6 +1,6 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { View } from "react-native";
-import { AVATAR_COLORS, type BotAvatar, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MASCOTS } from "../shared/bots";
+import { AVATAR_COLORS, type BotAvatar as BotAvatarValue, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MASCOTS } from "../shared/bots";
 import type { ItemStatus } from "../shared/items";
 import { type BotTemplate, TEMPLATES } from "../shared/templates";
 import { AVATAR_SVGS } from "./avatars";
@@ -10,7 +10,7 @@ import { itemState, type StatusState } from "./status-model";
 import { monochromeColor, monochromeSvg } from "./monochrome";
 
 // A bot's picture: one of Botwise's robot faces on a tile of the bot's color, with an optional status dot.
-export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false }: { avatar: BotAvatar | null | undefined; size: number; dot?: "needs" | "working" | null; state?: StatusState; styles: Styles; monochrome?: boolean }) {
+export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false }: { avatar: BotAvatarValue | null | undefined; size: number; dot?: "needs" | "working" | null; state?: StatusState; styles: Styles; monochrome?: boolean }) {
   const mascot = avatar?.mascot ?? DEFAULT_MASCOT;
   const c = styles.colors;
   const color = avatar?.color ?? DEFAULT_AVATAR_COLOR;
@@ -28,8 +28,8 @@ export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false
 // The light colors (skipping white) cycle through the templates, so each has a tile of its own.
 const TEMPLATE_COLORS = AVATAR_COLORS.filter((color) => color !== "#ffffff").slice(0, 8);
 
-export function templateAvatar(template: BotTemplate): BotAvatar {
-  return { mascot: template.mascot as BotAvatar["mascot"], color: TEMPLATE_COLORS[Math.max(0, TEMPLATES.indexOf(template)) % TEMPLATE_COLORS.length] };
+export function templateAvatar(template: BotTemplate): BotAvatarValue {
+  return { mascot: template.mascot as BotAvatarValue["mascot"], color: TEMPLATE_COLORS[Math.max(0, TEMPLATES.indexOf(template)) % TEMPLATE_COLORS.length] };
 }
 
 // Spoken and hovered names for the colours, in the order of AVATAR_COLORS.
@@ -37,7 +37,7 @@ export const COLOR_NAMES = ["Sky", "White", "Lavender", "Pink", "Peach", "Butter
 const colorName = (color: string) => COLOR_NAMES[(AVATAR_COLORS as readonly string[]).indexOf(color)] ?? color;
 const mascotName = (mascot: string) => `${mascot[0].toUpperCase()}${mascot.slice(1)}`;
 
-export function PicturePicker({ value, onChange, styles }: { value: BotAvatar; onChange(avatar: BotAvatar): void; styles: Styles }) {
+export function PicturePicker({ value, onChange, styles }: { value: BotAvatarValue; onChange(avatar: BotAvatarValue): void; styles: Styles }) {
   const c = styles.colors;
   return (
     <View style={{ gap: 12 }}>
