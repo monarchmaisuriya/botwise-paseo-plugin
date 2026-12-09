@@ -6,6 +6,8 @@ Open Inbox for decisions, Runs for execution history, Workflows for reusable def
 
 Pause stops new admission, not existing execution. Cancellation requests termination and records uncertainty if it cannot confirm it. Unknown work is never automatically replayed. Fallback requires an explicit retry after confirmed failure. Acknowledgement does not prove termination or permit replay.
 
+Uncertain runs show a recovery overview with exact attempt and agent identities, recorded notes and explicit limits on termination evidence. Open an exact agent to inspect it, or review a run-wide cancellation reconciliation when termination is still unconfirmed. Reconciliation uses the existing confirmation and never automatically retries work.
+
 Quota controls reserve token/cost estimates and enforce admission counts, not actual provider billing caps. Non-worktree steps use Claude plan mode; other providers require a worktree. Neither is a sandbox. Native interactive resume/refresh/import are currently refused to protect frozen launch settings, so interrupted execution requires inspection rather than seamless continuation.
 
 Trusted scripts require a macOS or Linux host, explicit authorization and an absolute executable with literal arguments. They run with your host user's access, receive bounded JSON input, and have timeout/output/process-group limits. They can access your files and network. Native task prompts, frozen bot instructions and reports are sent to the selected agent providers. Workflow records stay in private files under Botwise's local data root; local storage does not mean prompts stay on the machine.
