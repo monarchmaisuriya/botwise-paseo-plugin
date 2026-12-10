@@ -23,14 +23,16 @@ function BoundBotFooter({ botId, theme, layout, openScreen }: PluginChatFooterIt
   const c = theme.colors;
   const tone = statusColor(c, bot.state);
   return (
-    <View testID="botwise-chat-footer" style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 6, borderTopWidth: 1, borderColor: c.border }}>
-      <BotAvatar avatar={bot.avatar} size={24} state={bot.state} styles={styles} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: c.foreground, fontSize: 13, lineHeight: 18 }} numberOfLines={1}>{bot.name}</Text>
-        <Text style={{ color: tone, fontSize: 12, lineHeight: 16 }} numberOfLines={1}>{bot.summary}</Text>
-      </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${bot.name}`} onPress={() => openScreen({ screenId: "bot", params: { botId: bot.botId } })} style={({ pressed }) => ({ minHeight: layout.compact ? 40 : 28, justifyContent: "center", paddingHorizontal: 10, borderRadius: 6, borderWidth: 1, borderColor: c.border, backgroundColor: pressed ? c.surface2 : c.surface1 })}>
-        <Text style={{ color: c.foreground, fontSize: 12 }}>Open bot</Text>
+    // Drawn like Paseo's own step rows (the same left inset, one line, space above, no rule or card), so it never runs
+    // into the row before it.
+    <View testID="botwise-chat-footer" style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12, paddingLeft: 12, paddingRight: 4, minHeight: 32 }}>
+      <BotAvatar avatar={bot.avatar} size={18} state={bot.state} styles={styles} />
+      <Text style={{ flex: 1, minWidth: 0, fontSize: 14 }} numberOfLines={1}>
+        <Text style={{ color: c.foreground }}>{bot.name}</Text>
+        <Text style={{ color: tone }}>{` · ${bot.summary}`}</Text>
+      </Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${bot.name}`} onPress={() => openScreen({ screenId: "bot", params: { botId: bot.botId } })} hitSlop={6} style={({ pressed }) => ({ minHeight: layout.compact ? 40 : 28, justifyContent: "center", paddingHorizontal: 8, borderRadius: 6, backgroundColor: pressed ? c.surface2 : "transparent" })}>
+        <Text style={{ color: c.foreground, fontSize: 14 }}>Open bot</Text>
       </Pressable>
     </View>
   );
