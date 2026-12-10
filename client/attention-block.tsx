@@ -7,7 +7,7 @@ import { attentionSubscription, type BotAttention, schedulerPingRpc, needingYou,
 import { BotAvatar } from "./avatar";
 import { useStyles } from "./ui";
 import { useSidebarMode } from "./sidebar-settings";
-import type { StatusState } from "./status-model";
+import { attentionState, attentionSummary, type StatusState } from "./status-model";
 import { observeSidebarEnvironment } from "./sidebar-environment";
 
 const SHOWN = 5;
@@ -18,13 +18,6 @@ let foldedOnThisDevice = false;
 // Marks the block for Morphise's navigation layout, which keeps it out of its tile grid. On native the attribute
 // does nothing; React Native Web turns `dataSet` into data- attributes.
 const BLOCK = { dataSet: { morphiseNavBlock: "" } } as object;
-
-export function attentionSummary(bot: BotAttention): string {
-  const count = needs(bot);
-  if (count === 0) return bot.open === 0 ? "Idle" : `${bot.open} chat${bot.open === 1 ? "" : "s"}`;
-  const reasons = [bot.items ? (bot.items === 1 ? "A decision" : `${bot.items} decisions`) : null, bot.permission ? "Waiting for approval" : null, bot.error ? "Stopped with an error" : null].filter(Boolean).join(" · ");
-  return `${count} needs you · ${reasons}`;
-}
 
 // The owner's bots in the sidebar, drawn the way Morphise draws due reminders: a heading with a count and fold
 // chevron, then two-line rows. Shows only bots that need the owner, or every bot, by the device setting. The list
@@ -155,7 +148,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         ? null
         : shown.map((bot) => {
             const waiting = needs(bot) > 0;
-            return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar, bot.permission || bot.items ? "needs_input" : bot.error ? "failed" : "done");
+            return row(bot.botId, bot.name, attentionSummary(bot), waiting ? "warning" : "muted", `Open ${bot.name}: ${attentionSummary(bot)}`, () => openScreen({ screenId: "bot", params: { botId: bot.botId } }), bot.avatar, attentionState(bot));
           })}
       {!folded && listed.length > SHOWN ? (
         <TipPressable tipColors={tipColors} accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={(pressState) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: layout.compact ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}>

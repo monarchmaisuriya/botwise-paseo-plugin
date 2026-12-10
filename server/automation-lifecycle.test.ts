@@ -36,8 +36,9 @@ it("records a missing folder as a known failed run without starting an agent", a
 
 const data = vi.hoisted(() => ({ root: "" }));
 vi.mock("./paseo-home", () => ({ resolveDataRoot: async () => data.root }));
-let cleanup: (() => void) | undefined;
-afterEach(async () => { cleanup?.(); if (data.root) await rm(data.root, { recursive: true, force: true }); });
+let cleanup: (() => void | Promise<void>) | undefined;
+// Cleanup is awaited before the data folder goes: stopping services still reads it.
+afterEach(async () => { await cleanup?.(); if (data.root) await rm(data.root, { recursive: true, force: true }); });
 
 it("routes weekly Run now through a visible workspace tab and completes without Home delivery", async () => {
   data.root = await mkdtemp(join(tmpdir(), "botwise-week-lifecycle-"));

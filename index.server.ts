@@ -255,7 +255,7 @@ export default function contribute(server: PluginServerContext) {
       }
       // A bot's own bookkeeping (its items, reading its automations, suggestions) never waits on the owner:
       // it touches nothing outside the bot. Memory, instructions, automations and workers still ask.
-      if (bound && isOwnBookkeeping(request.name)) {
+      if (bound && isOwnBookkeeping(request)) {
         await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } }).catch((error: unknown) => log(`botwise: could not approve ${request.name}: ${error instanceof Error ? error.message : String(error)}`));
         return;
       }

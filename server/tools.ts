@@ -22,18 +22,34 @@ type Result = { text?: string; isError?: boolean };
 // Paseo serves plugin tools on its own MCP server, which Claude names "mcp__paseo__<tool>"; other providers use
 // the bare name. A tool of the same name on any other server is not Botwise's and is never matched.
 export const PASEO_TOOL_PREFIX = "mcp__paseo__";
+const PASEO_SERVER = "paseo";
 
-function botwiseToolName(toolName: string): string | null {
-  if (toolName.startsWith(PASEO_TOOL_PREFIX)) return toolName.slice(PASEO_TOOL_PREFIX.length);
-  return toolName.includes("__") ? null : toolName;
+export type ToolRequest = { name?: string | null; mcp?: { server: string; tool: string } | null };
+
+// The server and tool a request is for. Paseo 0.20.3 sends them as request.mcp; older daemons only send the
+// provider's name, read here as "mcp__<server>__<tool>", or as a bare name on Paseo's own server.
+export function toolIdentity(request: ToolRequest): { server: string; tool: string } | null {
+  if (request.mcp) return request.mcp;
+  const name = request.name ?? "";
+  if (name.startsWith("mcp__")) {
+    const [server, ...tool] = name.slice("mcp__".length).split("__");
+    return server && tool.length ? { server, tool: tool.join("__") } : null;
+  }
+  return name && !name.includes("__") ? { server: PASEO_SERVER, tool: name } : null;
+}
+
+// The tool's name on Paseo's own server, or null for any other server.
+export function paseoToolName(request: ToolRequest): string | null {
+  const identity = toolIdentity(request);
+  return identity?.server === PASEO_SERVER ? identity.tool : null;
 }
 
 // Tools a provider may ask permission for that only touch the calling bot's own items, listings and suggestions.
 // bot_reply is not: a post outside Paseo waits for the owner, since a reply could carry what the bot read.
 const BOOKKEEPING = new Set(["bot_item_add", "bot_item_set", "bot_item_comment", "bot_item_done", "bot_item_cancel", "bot_item_list", "bot_item_show", "bot_automation_list", "bot_suggest"]);
 
-export function isOwnBookkeeping(toolName: string): boolean {
-  const name = botwiseToolName(toolName);
+export function isOwnBookkeeping(request: ToolRequest): boolean {
+  const name = paseoToolName(request);
   return name !== null && BOOKKEEPING.has(name);
 }
 

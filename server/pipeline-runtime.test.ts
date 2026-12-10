@@ -327,6 +327,23 @@ describe("workflow runtime reservation", () => {
     expect(respondToPermission).toHaveBeenCalledWith({ requestId: "write-request", response: { behavior: "deny", interrupt: true, message: "Non-worktree workflow attempts are read-only. Enable a worktree for write-capable work." } });
     await runtime.stop();
   });
+  it("allows inspect_workspace for a non-worktree attempt, by structured identity or provider name", async () => {
+    const root = await mkdtemp(join(tmpdir(), "pipeline-readonly-"));
+    const store = new PipelineStore(new BotStore(root));
+    const fixture = reserved();
+    await store.saveDefinition({ ...fixture.definition, revision: 0 }, null);
+    const { run } = await store.start(runId, {}, "permission", fixture.bots);
+    await store.mutateRun(run.id, null, (current) => reserveAttempt(current, "review", attemptId));
+    const respondToPermission = vi.fn().mockResolvedValue(undefined);
+    const runtime = new PipelineRuntime(store, { log: () => undefined });
+    runtime.connect({ agents: { ref: () => ({ respondToPermission }) } } as unknown as PluginHandlerContext["paseo"]);
+    const agent = { id: attemptId, metadata: { [PIPELINE_METADATA_KEY]: { runId: run.id, attemptId } } } as unknown as import("@getpaseo/plugin/server").PluginHookAgent;
+    await runtime.permission(agent, { id: "inspect-structured", name: "inspect_workspace", mcp: { server: "paseo", tool: "inspect_workspace" } });
+    await runtime.permission(agent, { id: "inspect-named", name: "mcp__paseo__inspect_workspace" });
+    expect(respondToPermission).toHaveBeenCalledWith({ requestId: "inspect-structured", response: { behavior: "allow" } });
+    expect(respondToPermission).toHaveBeenCalledWith({ requestId: "inspect-named", response: { behavior: "allow" } });
+    await runtime.stop();
+  });
   it("persists native identity before create and preserves an early completion", async () => {
     const root = await mkdtemp(join(tmpdir(), "pipeline-runtime-"));
     const store = new PipelineStore(new BotStore(root));

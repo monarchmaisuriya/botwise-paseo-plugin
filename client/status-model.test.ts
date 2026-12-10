@@ -56,10 +56,10 @@ it("maps work and lifecycle states without making terminal states spin", () => {
   expect(outcomeState("succeeded")).toBe("done");
 });
 
-it("uses reference working blue and theme semantic colors", () => {
-  const colors = { surface0: "#111111", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" };
-  expect(statusColor(colors, "running")).toBe("#5caaf6");
-  expect(statusColor({ ...colors, surface0: "#ffffff" }, "running")).toBe("#268ae0");
+it("uses the theme's accent for working and theme semantic colors for the rest", () => {
+  const colors = { accent: "blue", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" };
+  expect(statusColor(colors, "running")).toBe("blue");
+  expect(statusColor(colors, "loading")).toBe("blue");
   expect(statusColor(colors, "needs_input")).toBe("amber");
   expect(statusColor(colors, "failed")).toBe("red");
 });

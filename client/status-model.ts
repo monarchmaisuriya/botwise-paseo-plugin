@@ -1,3 +1,4 @@
+import { type BotAttention, needs } from "../shared/bots";
 import { chatStatus, type AttentionReason, type ChatState } from "../shared/chat-state";
 export type StatusState = ChatState;
 export const STATUS_MOTION: Record<StatusState, { label: string; duration: number; ring: boolean }> = {
@@ -29,6 +30,18 @@ export function botState(enabled: boolean, conversations: readonly { status: str
   return unread ? unread.failed ? "failed" : "attention" : states.includes("attention") ? "attention" : "done";
 }
 
+// A bot's state from the daemon's attention feed: approvals and decisions wait on the owner, then errors.
+export function attentionState(bot: BotAttention): StatusState {
+  return bot.permission || bot.items ? "needs_input" : bot.error ? "failed" : "done";
+}
+
+export function attentionSummary(bot: BotAttention): string {
+  const count = needs(bot);
+  if (count === 0) return bot.open === 0 ? "Idle" : `${bot.open} chat${bot.open === 1 ? "" : "s"}`;
+  const reasons = [bot.items ? (bot.items === 1 ? "A decision" : `${bot.items} decisions`) : null, bot.permission ? "Waiting for approval" : null, bot.error ? "Stopped with an error" : null].filter(Boolean).join(" · ");
+  return `${count} needs you · ${reasons}`;
+}
+
 export function outcomeState(outcome: string): StatusState {
   if (["failed", "error"].includes(outcome)) return "failed";
   if (["waiting_permission", "pending", "uncertain", "unknown", "launched"].includes(outcome)) return "needs_input";
@@ -37,12 +50,10 @@ export function outcomeState(outcome: string): StatusState {
   return "done";
 }
 
-export function statusColor(colors: { surface0: string; statusWarning: string; statusDanger: string; statusSuccess: string; foregroundMuted: string }, state: StatusState): string {
+export function statusColor(colors: { accent: string; statusWarning: string; statusDanger: string; statusSuccess: string; foregroundMuted: string }, state: StatusState): string {
   if (state === "needs_input") return colors.statusWarning;
   if (state === "failed") return colors.statusDanger;
   if (state === "attention") return colors.statusSuccess;
   if (state === "done") return colors.foregroundMuted;
-  const hex = /^#([0-9a-f]{6})$/i.exec(colors.surface0)?.[1];
-  const brightness = hex ? 0.299 * parseInt(hex.slice(0, 2), 16) + 0.587 * parseInt(hex.slice(2, 4), 16) + 0.114 * parseInt(hex.slice(4, 6), 16) : 0;
-  return brightness < 128 ? "#5caaf6" : "#268ae0";
+  return colors.accent;
 }

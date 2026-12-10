@@ -121,11 +121,34 @@ describe("background runs", () => {
     expect(archive).toHaveBeenCalled();
   });
 
+  it("report a run whose deny Paseo did not accept as failed, not refused, and log it", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const respondToPermission = vi.fn(async () => { throw new Error("socket closed"); });
+    const archive = vi.fn(async () => { throw new Error("gone"); });
+    const create = vi.fn(async () => ({ id: "run-3", pendingPermissions: [{ id: "p1", name: "Bash" }], waitForFinish: async () => ({ status: "permission", lastMessage: null, error: null }), respondToPermission, archive }));
+    const outcome = await runBackground({ agents: { create } } as never, bot(), "look", "Look");
+    await Promise.resolve();
+    expect(outcome).toEqual({ status: "failed", text: "It asked to Bash; Botwise denied it but could not confirm the deny: socket closed", agentId: "run-3" });
+    expect(log).toHaveBeenCalledWith("botwise: look run run-3 could not deny Bash: socket closed");
+    expect(log).toHaveBeenCalledWith("botwise: could not archive look run run-3: gone");
+    log.mockRestore();
+  });
+
+  it("report a run whose read-only allow Paseo did not accept as failed instead of waiting it out", async () => {
+    const respondToPermission = vi.fn(async () => { throw new Error("socket closed"); });
+    const results = [{ status: "permission" }, { status: "idle" }];
+    const waitForFinish = vi.fn(async () => ({ ...results.shift()!, lastMessage: "done", error: null }));
+    const create = vi.fn(async () => ({ id: "run-4", pendingPermissions: [{ id: "p1", name: "mcp__paseo__list_agents" }], waitForFinish, respondToPermission, archive: async () => ({ archivedAt: "" }) }));
+    const outcome = await runBackground({ agents: { create } } as never, bot(), "look", "Look");
+    expect(outcome).toEqual({ status: "failed", text: "socket closed", agentId: "run-4" });
+    expect(waitForFinish).toHaveBeenCalledTimes(1);
+  });
+
   it("allow Paseo's read-only listing tools and stop at the first write", async () => {
-    expect(isReadOnlyTool("mcp__paseo__list_workspaces")).toBe(true);
-    expect(isReadOnlyTool("mcp__paseo__bot_suggest")).toBe(true);
-    expect(isReadOnlyTool("bot_item_list")).toBe(true);
-    for (const name of ["mcp__paseo__create_agent", "Bash", "mcp__paseo__send_agent_prompt", "mcp__paseo__bot_remember", "Write", "mcp__x__get_or_create_issue", "mcp__other__list_workspaces", "list_and_delete"]) expect(isReadOnlyTool(name)).toBe(false);
+    expect(isReadOnlyTool({ name: "mcp__paseo__list_workspaces" })).toBe(true);
+    expect(isReadOnlyTool({ name: "mcp__paseo__bot_suggest" })).toBe(true);
+    expect(isReadOnlyTool({ name: "bot_item_list" })).toBe(true);
+    for (const name of ["mcp__paseo__create_agent", "Bash", "mcp__paseo__send_agent_prompt", "mcp__paseo__bot_remember", "Write", "mcp__x__get_or_create_issue", "mcp__other__list_workspaces", "list_and_delete"]) expect(isReadOnlyTool({ name })).toBe(false);
     const respondToPermission = vi.fn(async () => undefined);
     const results = [{ status: "permission" }, { status: "permission" }];
     let pending = [{ id: "p1", name: "mcp__paseo__list_agents" }];
@@ -147,6 +170,21 @@ describe("background runs", () => {
     expect(outcome).toMatchObject({ status: "refused", text: "It asked to Write, so Botwise stopped it." });
     expect(respondToPermission).toHaveBeenNthCalledWith(1, { requestId: "p1", response: { behavior: "allow" } });
     expect(respondToPermission).toHaveBeenNthCalledWith(2, expect.objectContaining({ requestId: "p2", response: expect.objectContaining({ behavior: "deny" }) }));
+  });
+
+  it("allow Paseo's read-only workspace, host and provider tools, including inspect_workspace", () => {
+    for (const tool of ["inspect_workspace", "list_hosts", "list_workspace_scripts", "list_providers", "list_models", "list_profiles", "inspect_provider"]) {
+      expect(isReadOnlyTool({ name: `mcp__paseo__${tool}` })).toBe(true);
+      expect(isReadOnlyTool({ name: tool })).toBe(true);
+    }
+    for (const tool of ["list_projects", "archive_workspace", "update_workspace", "start_workspace_script", "create_terminal"]) expect(isReadOnlyTool({ name: `mcp__paseo__${tool}` })).toBe(false);
+  });
+
+  it("read the structured MCP identity before the provider's tool name", () => {
+    expect(isReadOnlyTool({ name: "inspect_workspace", mcp: { server: "paseo", tool: "inspect_workspace" } })).toBe(true);
+    expect(isReadOnlyTool({ name: "mcp__paseo__list_agents", mcp: { server: "other", tool: "list_agents" } })).toBe(false);
+    expect(isReadOnlyTool({ name: "paseo.list_agents", mcp: { server: "paseo", tool: "list_agents" } })).toBe(true);
+    expect(isReadOnlyTool({ name: "list_agents", mcp: { server: "paseo", tool: "create_agent" } })).toBe(false);
   });
 
   it("reject semantic drops and rewrites even when fact counts look plausible", () => {

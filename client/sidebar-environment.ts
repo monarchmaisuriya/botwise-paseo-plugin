@@ -1,4 +1,5 @@
-// DOM access stays here because the same client also runs without browser APIs on native.
+import { observePage } from "./web";
+
 type Element = {
   parentElement: Element | null;
   nextElementSibling: Element | null;
@@ -6,9 +7,6 @@ type Element = {
   matches(selector: string): boolean;
   querySelector(selector: string): Element | null;
 };
-type Observer = { observe(target: unknown, options: { childList: boolean; subtree: boolean; attributes: boolean; attributeFilter: string[] }): void; disconnect(): void };
-declare const document: { body: unknown } | undefined;
-declare const MutationObserver: (new (callback: () => void) => Observer) | undefined;
 
 const NAV = '[data-testid="sidebar-nav-scroll"]';
 const VIEW = '[data-testid="plugin-sidebar-view"]';
@@ -32,12 +30,12 @@ export function isMorphiseSidebar(anchor: Element): boolean {
 }
 
 export function observeSidebarEnvironment(anchorRef: unknown, onChange: (morphise: boolean) => void): (() => void) | undefined {
-  if (!anchorRef || typeof document === "undefined" || typeof MutationObserver === "undefined") return undefined;
+  if (!anchorRef) return undefined;
   const anchor = anchorRef as Element;
   const update = () => onChange(isMorphiseSidebar(anchor));
-  const observer = new MutationObserver(update);
   // Keep observing across sidebar replacement, but resolve the mode only within this anchor's sidebar.
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-testid", "data-morphise-rail", "data-morphise-nav-group", "data-morphise-nav-layout"] });
+  const stop = observePage(update, ["data-testid", "data-morphise-rail", "data-morphise-nav-group", "data-morphise-nav-layout"]);
+  if (!stop) return undefined;
   update();
-  return () => observer.disconnect();
+  return stop;
 }

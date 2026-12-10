@@ -47,6 +47,15 @@ describe("toConversation", () => {
     expect(toConversation(agent("a", { pendingPermissions: [request] }) as never).requests[0]).toMatchObject({ title: "Save to memory", detail: "main is the default branch", answerable: true });
   });
 
+  it("reads the memory tool from the structured MCP identity, and never from another server", () => {
+    const own = { id: "m", kind: "tool", name: "paseo.bot_remember", mcp: { server: "paseo", tool: "bot_remember" }, input: { note: "main is the default branch" }, detail: { type: "unknown" } };
+    const other = { ...own, id: "o", name: "bot_remember", mcp: { server: "other", tool: "bot_remember" } };
+    const [mine, theirs] = toConversation(agent("a", { pendingPermissions: [own, other] }) as never).requests;
+    expect(mine).toMatchObject({ title: "Save to memory", detail: "main is the default branch", answerable: true });
+    expect(theirs).toMatchObject({ answerable: false });
+    expect(theirs.title).not.toBe("Save to memory");
+  });
+
   it("clips long details and keeps the last error only for errored agents", () => {
     const long = toConversation(agent("a", { pendingPermissions: [{ id: "p", kind: "tool", name: "Bash", detail: { type: "shell", command: "x".repeat(900) } }] }) as never);
     expect(long.requests[0].detail).toHaveLength(500);

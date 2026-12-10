@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
 import { Platform } from "react-native";
+import { webDocument, webWindow } from "./web";
 
 // Hover tooltips for Botwise's own buttons and rows. A multi-line label shows its first line in bold as a title., on web (the desktop app). One floating label at a time, placed
 // above the target (below when there is no room) and kept inside the window. Touch screens and native get none: a tap
@@ -14,8 +15,6 @@ type Target = {
   removeEventListener(type: string, listener: () => void): void;
 };
 type Tip = { textContent: string; style: Record<string, string>; remove(): void; getBoundingClientRect(): Rect; appendChild(node: Tip): void };
-declare const document: { querySelector(selector: string): unknown; createElement(tag: "div"): Tip; body: { appendChild(node: Tip): void }; addEventListener(type: string, listener: (event: { target: unknown }) => void, capture: boolean): void; removeEventListener(type: string, listener: (event: { target: unknown }) => void, capture: boolean): void } | undefined;
-declare const window: { innerWidth: number; matchMedia?(query: string): { matches: boolean } } | undefined;
 declare function setTimeout(callback: () => void, ms: number): number;
 declare function clearTimeout(handle: number): void;
 
@@ -27,7 +26,10 @@ let tip: Tip | null = null;
 let owner: Target | null = null;
 let pending: number | null = null;
 
-const canHover = () => typeof window !== "undefined" && !(window.matchMedia?.("(hover: none)").matches ?? false);
+const canHover = () => {
+  const page = webWindow();
+  return page !== null && !(page.matchMedia?.("(hover: none)").matches ?? false);
+};
 
 function moved(event: { target: unknown }) {
   if (!owner || owner.isConnected === false || !owner.contains?.(event.target)) hide();
@@ -36,9 +38,10 @@ function moved(event: { target: unknown }) {
 export function hide() {
   if (pending !== null) clearTimeout(pending);
   pending = null;
-  if (tip && typeof document !== "undefined") {
-    document.removeEventListener("pointermove", moved, true);
-    document.removeEventListener("scroll", hide as never, true);
+  const doc = webDocument();
+  if (tip && doc) {
+    doc.removeEventListener("pointermove", moved, true);
+    doc.removeEventListener("scroll", hide as never, true);
   }
   tip?.remove();
   tip = null;
@@ -49,15 +52,17 @@ export function hide() {
 export type TooltipSide = "above" | "right" | "outside";
 
 function show(target: Target, label: string, colors: TooltipColors, side: TooltipSide) {
-  if (typeof document === "undefined" || typeof window === "undefined") return;
+  const doc = webDocument();
+  const page = webWindow();
+  if (!doc || !page) return;
   hide();
-  const element = document.createElement("div");
+  const element = doc.createElement("div") as Tip;
   const [first, ...rest] = label.split("\n");
   if (rest.length) {
-    const head = document.createElement("div");
+    const head = doc.createElement("div") as Tip;
     head.textContent = first;
     Object.assign(head.style, { fontWeight: "600", marginBottom: "3px" });
-    const body = document.createElement("div");
+    const body = doc.createElement("div") as Tip;
     body.textContent = rest.join("\n");
     Object.assign(body.style, { opacity: "0.8" });
     element.appendChild(head);
@@ -78,29 +83,29 @@ function show(target: Target, label: string, colors: TooltipColors, side: Toolti
     whiteSpace: "pre-line",
     overflowWrap: "anywhere",
   });
-  document.body.appendChild(element);
+  (doc.body as { appendChild(node: Tip): void }).appendChild(element);
   const anchor = target.getBoundingClientRect();
   const size = element.getBoundingClientRect();
   let top: number;
   let left: number;
   // The sidebar column: the header rows' parent. Looked up from the page, because Botwise moves its section out of them.
-  const column = side === "outside" ? (document.querySelector('[data-testid="sidebar-nav-scroll"]') as { parentElement?: { getBoundingClientRect(): Rect } } | null)?.parentElement ?? null : null;
+  const column = side === "outside" ? (doc.querySelector('[data-testid="sidebar-nav-scroll"]') as { parentElement?: { getBoundingClientRect(): Rect } } | null)?.parentElement ?? null : null;
   const edge = column ? column.getBoundingClientRect().left + column.getBoundingClientRect().width : anchor.left + anchor.width;
   // Beside the target (menu items) or beside the sidebar (row cards); above when there is no room.
-  if ((side === "right" || side === "outside") && edge + GAP + size.width <= window.innerWidth - 4) {
+  if ((side === "right" || side === "outside") && edge + GAP + size.width <= page.innerWidth - 4) {
     top = anchor.top + anchor.height / 2 - size.height / 2;
     left = edge + GAP;
-    top = Math.min(Math.max(4, top), (window as unknown as { innerHeight: number }).innerHeight - size.height - 4);
+    top = Math.min(Math.max(4, top), page.innerHeight - size.height - 4);
   } else {
     top = anchor.top - size.height - GAP >= 0 ? anchor.top - size.height - GAP : anchor.bottom + GAP;
-    left = Math.min(Math.max(4, anchor.left + anchor.width / 2 - size.width / 2), window.innerWidth - size.width - 4);
+    left = Math.min(Math.max(4, anchor.left + anchor.width / 2 - size.width / 2), page.innerWidth - size.width - 4);
   }
   element.style.top = `${Math.round(top)}px`;
   element.style.left = `${Math.round(left)}px`;
   tip = element;
   owner = target;
-  document.addEventListener("pointermove", moved, true);
-  document.addEventListener("scroll", hide as never, true);
+  doc.addEventListener("pointermove", moved, true);
+  doc.addEventListener("scroll", hide as never, true);
 }
 
 // The ref to pass to a Pressable or View: stable across renders; the label and colours are read when the pointer

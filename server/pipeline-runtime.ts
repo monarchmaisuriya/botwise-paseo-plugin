@@ -11,6 +11,7 @@ import { runPipelineScript } from "./pipeline-script";
 import { dueSlot } from "./cron";
 import type { PipelineBotSnapshot, PipelineDefinition } from "../shared/pipelines";
 import { isReadOnlyTool } from "./background";
+import type { ToolRequest } from "./tools";
 
 type Paseo = PluginHandlerContext["paseo"];
 export const PIPELINE_METADATA_KEY = "botwise.pipeline";
@@ -260,7 +261,7 @@ export class PipelineRuntime {
     });
   }
 
-  async permission(agent: PluginHookAgent, request: { id: string; name?: string | null }): Promise<void> {
+  async permission(agent: PluginHookAgent, request: { id: string } & ToolRequest): Promise<void> {
     const identity = marker(agent.metadata);
     const run = await this.store.getRun(identity.runId);
     const attempt = ownedAttempt(run, identity.attemptId, agent.id);
@@ -268,7 +269,7 @@ export class PipelineRuntime {
     const step = run.definition.steps.find((row) => row.id === instance.stepId)!;
     if (step.worktree) return;
     if (!this.paseo) throw new Error("Native connection unavailable for read-only permission enforcement");
-    const allowed = isReadOnlyTool(request.name ?? "");
+    const allowed = isReadOnlyTool(request);
     await this.paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: allowed ? { behavior: "allow" } : { behavior: "deny", message: "Non-worktree workflow attempts are read-only. Enable a worktree for write-capable work.", interrupt: true } });
   }
 

@@ -1,3 +1,5 @@
+import { canAnimate, canObservePage, cancelFrame, nextFrame, observePage } from "./web";
+
 // Web only. Bot chats belong only in Morphise's sidebar view, preferably its ordered Bots slot.
 // Without that view the section stays hidden under its zero-footprint React-owned anchor.
 //
@@ -17,11 +19,6 @@ type Element = {
   contains(node: Element): boolean;
   style: { display: string };
 };
-type Observer = { observe(target: unknown, options: { childList: boolean; subtree: boolean; attributes: boolean; attributeFilter: string[] }): void; disconnect(): void };
-declare const document: { body: unknown } | undefined;
-declare const MutationObserver: (new (callback: () => void) => Observer) | undefined;
-declare function requestAnimationFrame(callback: () => void): number;
-declare function cancelAnimationFrame(handle: number): void;
 
 export const RAIL_NAV = '[data-morphise-rail="nav"]';
 export const RAIL_BOX = '[data-morphise-rail="box"]';
@@ -63,17 +60,11 @@ export function placeFor(anchor: Element, body?: Element): Place {
 // the connected page so a replaced sidebar can be found; updates are coalesced into one animation frame. Cleanup
 // restores React's original parent before the anchor is removed.
 export function liftOutOfRail(anchorRef: unknown, bodyRef: unknown): (() => void) | undefined {
-  if (typeof document === "undefined" || typeof MutationObserver === "undefined" || typeof requestAnimationFrame === "undefined" || !anchorRef || !bodyRef) return undefined;
+  if (!canObservePage() || !canAnimate() || !anchorRef || !bodyRef) return undefined;
   const anchor = anchorRef as Element;
   const body = bodyRef as Element;
   const originalDisplay = body.style.display;
   let frame: number | null = null;
-  const observer = new MutationObserver(() => {
-    frame ??= requestAnimationFrame(() => {
-      frame = null;
-      run();
-    });
-  });
   const run = () => {
     const place = placeFor(anchor, body);
     if (place) {
@@ -89,11 +80,16 @@ export function liftOutOfRail(anchorRef: unknown, bodyRef: unknown): (() => void
     }
   };
   // Keep the observation root connected when Paseo replaces the entire sidebar.
-  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-morphise-rail", "data-testid"] });
+  const stop = observePage(() => {
+    frame ??= nextFrame(() => {
+      frame = null;
+      run();
+    });
+  }, ["data-morphise-rail", "data-testid"])!;
   run();
   return () => {
-    observer.disconnect();
-    if (frame !== null) cancelAnimationFrame(frame);
+    stop();
+    if (frame !== null) cancelFrame(frame);
     if (body.parentElement !== anchor) anchor.appendChild(body);
     body.removeAttribute(LIFTED);
     body.style.display = originalDisplay;
