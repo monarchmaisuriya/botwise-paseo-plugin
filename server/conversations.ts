@@ -3,7 +3,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 type PaseoApi = PluginHandlerContext["paseo"];
 import { type Conversation, MAX_DETAIL_CHARS, MAX_REQUESTS_SHOWN, type PermissionSummary } from "../shared/bots";
 import { binding, boundBotId } from "./hooks";
-import { isOwnBookkeeping } from "./tools";
+import { isOwnBookkeeping, paseoToolName, toolIdentity } from "./tools";
 
 type AgentList = PaseoApi["agents"]["list"];
 type ListResult = Awaited<ReturnType<AgentList>>;
@@ -20,8 +20,7 @@ function clip(text: string | undefined | null): string | null {
 
 // Botwise's own memory tool, as providers name it (claude: "mcp__paseo__bot_remember").
 function rememberedNote(request: Request): string | null {
-  const name = request.name ?? "";
-  if (name !== "bot_remember" && name !== "mcp__paseo__bot_remember") return null;
+  if (paseoToolName(request) !== "bot_remember") return null;
   if (!request.input || Object.keys(request.input).some((key) => key !== "note")) return null;
   const note = request.input?.note;
   return typeof note === "string" ? note : null;
@@ -37,13 +36,12 @@ function shownText(request: Request): string | null {
 // mode switches need the chat. The respond RPC applies the same rule, so a client cannot widen it.
 export function isAnswerable(request: Request): boolean {
   if (request.kind !== "tool") return false;
-  const name = request.name ?? "";
-  if (name === "bot_remember" || name.endsWith("__bot_remember")) {
+  if (toolIdentity(request)?.tool === "bot_remember") {
     const note = rememberedNote(request)?.trim();
     return Boolean(note && note.length <= MAX_DETAIL_CHARS && (!request.detail || request.detail.type === "unknown"));
   }
   // The bot's own bookkeeping touches only its items and listings; nothing outside the bot to show.
-  if (isOwnBookkeeping(request.name ?? "")) return true;
+  if (isOwnBookkeeping(request)) return true;
   const what = shownText(request)?.trim();
   return what != null && what.length > 0 && what.length <= MAX_DETAIL_CHARS;
 }

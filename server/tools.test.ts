@@ -6,7 +6,7 @@ import { AutomationStore } from "./automations";
 import { ItemStore } from "./items";
 import { BotStore } from "./store";
 import { ProposalStore } from "./proposals";
-import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, suggestTool, workerTool } from "./tools";
+import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, suggestTool, toolIdentity, workerTool } from "./tools";
 
 const input = { name: "Scout", purpose: "Triage bugs", provider: "codex", model: "gpt-6-luna", modeId: null, cwd: "/tmp", enabled: true };
 let root: string;
@@ -118,8 +118,23 @@ describe("memory, instructions and automation tools", () => {
 
 describe("isOwnBookkeeping", () => {
   it("lets Botwise's own item and listing tools through and keeps everything else asking", () => {
-    expect(isOwnBookkeeping("mcp__paseo__bot_item_add")).toBe(true);
-    expect(isOwnBookkeeping("bot_item_list")).toBe(true);
-    for (const name of ["mcp__paseo__bot_remember", "bot_forget", "bot_automation_create", "bot_worker_start", "bot_set_instructions", "Bash", "mcp__paseo__bot_item_add_evil", "mcp__other__bot_item_add", "x__bot_item_add"]) expect(isOwnBookkeeping(name)).toBe(false);
+    expect(isOwnBookkeeping({ name: "mcp__paseo__bot_item_add" })).toBe(true);
+    expect(isOwnBookkeeping({ name: "bot_item_list" })).toBe(true);
+    for (const name of ["mcp__paseo__bot_remember", "bot_forget", "bot_automation_create", "bot_worker_start", "bot_set_instructions", "Bash", "mcp__paseo__bot_item_add_evil", "mcp__other__bot_item_add", "x__bot_item_add"]) expect(isOwnBookkeeping({ name })).toBe(false);
+  });
+
+  it("matches on the structured MCP identity when the request carries one", () => {
+    expect(isOwnBookkeeping({ name: "paseo.bot_item_add", mcp: { server: "paseo", tool: "bot_item_add" } })).toBe(true);
+    expect(isOwnBookkeeping({ name: "bot_item_add", mcp: { server: "other", tool: "bot_item_add" } })).toBe(false);
+  });
+});
+
+describe("toolIdentity", () => {
+  it("prefers request.mcp, else reads the Claude form, else a bare name on Paseo's server", () => {
+    expect(toolIdentity({ name: "mcp__paseo__x", mcp: { server: "linear", tool: "list_issues" } })).toEqual({ server: "linear", tool: "list_issues" });
+    expect(toolIdentity({ name: "mcp__paseo__bot_item_add" })).toEqual({ server: "paseo", tool: "bot_item_add" });
+    expect(toolIdentity({ name: "mcp__github__get__or_create" })).toEqual({ server: "github", tool: "get__or_create" });
+    expect(toolIdentity({ name: "bot_item_add" })).toEqual({ server: "paseo", tool: "bot_item_add" });
+    for (const name of ["x__bot_item_add", "mcp__paseo", "", null]) expect(toolIdentity({ name })).toBeNull();
   });
 });

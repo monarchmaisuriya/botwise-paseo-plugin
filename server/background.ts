@@ -1,6 +1,6 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 import { BOT_METADATA_KEY, type Bot } from "../shared/bots";
-import { PASEO_TOOL_PREFIX } from "./tools";
+import { paseoToolName, type ToolRequest } from "./tools";
 import { type Item, STATUS_NAMES } from "../shared/items";
 import type { AutomationStore } from "./automations";
 import { describeSchedule } from "./cron";
@@ -29,11 +29,11 @@ export type RunOutcome = { status: "succeeded" | "failed" | "refused" | "skipped
 
 // The tools a look-around may use without asking: Paseo's own listing tools and Botwise's read and suggest tools,
 // named exactly, on Paseo's own tool server only. Anything else that asks is denied.
-const READ_TOOLS = new Set(["list_workspaces", "list_agents", "list_projects", "list_schedules", "list_pending_permissions", "list_terminals", "inspect_schedule", "schedule_logs", "get_agent_status", "get_agent_activity", "bot_suggest", "bot_item_list", "bot_item_show", "bot_automation_list"]);
+const READ_TOOLS = new Set(["list_hosts", "list_workspaces", "inspect_workspace", "list_workspace_scripts", "list_agents", "list_schedules", "list_pending_permissions", "list_terminals", "inspect_schedule", "schedule_logs", "get_agent_status", "get_agent_activity", "list_providers", "list_models", "list_profiles", "inspect_provider", "bot_suggest", "bot_item_list", "bot_item_show", "bot_automation_list"]);
 
-export function isReadOnlyTool(name: string): boolean {
-  if (name.startsWith(PASEO_TOOL_PREFIX)) return READ_TOOLS.has(name.slice(PASEO_TOOL_PREFIX.length));
-  return !name.includes("__") && READ_TOOLS.has(name);
+export function isReadOnlyTool(request: ToolRequest): boolean {
+  const name = paseoToolName(request);
+  return name !== null && READ_TOOLS.has(name);
 }
 
 // Starts one background run and waits for it. Read-only tool requests are allowed and the run continues; any
@@ -57,14 +57,22 @@ export async function runBackground(paseo: PaseoApi, bot: Bot, source: "look" | 
     while (result.status === "permission") {
       // The result's own snapshot is the state the run stopped in.
       const pending = result.final?.pendingPermissions ?? handle.pendingPermissions ?? [];
-      const writes = pending.filter((request) => !isReadOnlyTool(request.name ?? ""));
+      const writes = pending.filter((request) => !isReadOnlyTool(request));
       if (writes.length || pending.length === 0) {
+        const asked = writes[0]?.name ?? "do more than read";
+        const unconfirmed: string[] = [];
         for (const request of pending) {
-          await handle.respondToPermission({ requestId: request.id, response: { behavior: "deny", message: "Background runs are read-only.", interrupt: true } }).catch(() => undefined);
+          await handle.respondToPermission({ requestId: request.id, response: { behavior: "deny", message: "Background runs are read-only.", interrupt: true } }).catch((error: unknown) => {
+            const message = error instanceof Error ? error.message : String(error);
+            console.log(`botwise: ${source} run ${handle?.id} could not deny ${request.name ?? request.id}: ${message}`);
+            unconfirmed.push(message);
+          });
         }
-        return { status: "refused", text: `It asked to ${writes[0]?.name ?? "do more than read"}, so Botwise stopped it.`, agentId: handle.id };
+        // A deny Paseo did not accept may leave the request open, so the run is not reported as safely stopped.
+        if (unconfirmed.length) return { status: "failed", text: `It asked to ${asked}; Botwise denied it but could not confirm the deny: ${unconfirmed[0]}`, agentId: handle.id };
+        return { status: "refused", text: `It asked to ${asked}, so Botwise stopped it.`, agentId: handle.id };
       }
-      for (const request of pending) await handle.respondToPermission({ requestId: request.id, response: { behavior: "allow" } }).catch(() => undefined);
+      for (const request of pending) await handle.respondToPermission({ requestId: request.id, response: { behavior: "allow" } });
       result = await handle.waitForFinish(Math.max(1_000, deadline - Date.now()));
     }
     if (result.status !== "idle") return { status: "failed", text: result.error ?? `Stopped: ${result.status}`, agentId: handle.id };
@@ -72,7 +80,10 @@ export async function runBackground(paseo: PaseoApi, bot: Bot, source: "look" | 
   } catch (error) {
     return { status: "failed", text: error instanceof Error ? error.message : String(error), agentId: handle?.id ?? null };
   } finally {
-    if (handle) void handle.archive().catch(() => undefined);
+    if (handle) {
+      const id = handle.id;
+      void handle.archive().catch((error: unknown) => console.log(`botwise: could not archive ${source} run ${id}: ${error instanceof Error ? error.message : String(error)}`));
+    }
   }
 }
 

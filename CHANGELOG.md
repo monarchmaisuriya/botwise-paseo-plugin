@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.19.0] - 2026-12-10
+- Build against the Paseo 0.20.3 SDK while still loading on Paseo 0.20.2. Features new in 0.20.3 are used only when the app has them.
+- Let look-arounds and read-only workflow steps use Paseo's `inspect_workspace` tool and its other read-only host, workspace-script and provider tools. Drop `list_projects`, which is not a Paseo tool.
+- Match tools by the server and tool name Paseo 0.20.3 sends with each permission request, and fall back to the provider's tool name on older daemons. Approvals, bookkeeping and memory cards use the same matching.
+- Report a background run as failed, not refused, when Paseo does not accept its deny, and log failed denies, allows and archives instead of dropping them.
+- Draw the working status in the theme's accent colour instead of a fixed blue.
+- Keep all browser access in one web-only module; behaviour is unchanged.
+- Open the waiting chat, not the bot screen, from a background bot chat's notification.
+- Add a footer at the end of a bot's chat with the bot's name, what it needs now and a button that opens the bot (Paseo 0.20.3 or later).
+
 ## 2.18.0
 
 - Add a visible recovery overview for unknown and failed-but-termination-unconfirmed attempts, with exact identities, recorded evidence and safe next-step guidance.

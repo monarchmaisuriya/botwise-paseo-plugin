@@ -5,7 +5,7 @@ const agent = (fields: Record<string, unknown>) =>
   ({ id: "agent-1", workspaceId: null, parentAgentId: null, provider: "codex", cwd: "/tmp", title: "Nightly triage", background: true, metadata: { botwise: { botId: "scout-aaaaaa", source: "env" } }, ...fields }) as never;
 
 describe("notifyIfBackground", () => {
-  it("notifies once per agent and reason for a background bot conversation, opening its bot", async () => {
+  it("notifies once per agent and reason for a background bot conversation, opening that conversation", async () => {
     const send = vi.fn(async () => ({ status: "sent" as const, notificationId: "n1" }));
     const logs: string[] = [];
     await notifyIfBackground({ send }, agent({}), "permission", (line) => logs.push(line));
@@ -13,7 +13,7 @@ describe("notifyIfBackground", () => {
       title: "Nightly triage needs your approval",
       body: expect.any(String),
       key: "agent-1:permission",
-      open: { type: "screen", screenId: "bot", params: { botId: "scout-aaaaaa" } },
+      open: { type: "agent", agentId: "agent-1" },
     });
     expect(logs).toEqual(["botwise: notified agent-1 permission -> sent"]);
   });

@@ -2,6 +2,7 @@ import type { PluginClientContext, PluginScreenProps } from "@getpaseo/plugin/cl
 import { BotsAttention } from "./client/attention-block";
 import { BotChatsSection, OpenChatScreen } from "./client/bot-chats";
 import { BotScreen } from "./client/bot-screen";
+import { BotChatFooter } from "./client/chat-footer";
 import { OperationsScreen } from "./client/operations-screen";
 import { ComposerBotPicker } from "./client/composer-picker";
 import { NewBotScreen, TemplatesScreen } from "./client/new-bot-screen";
@@ -63,6 +64,7 @@ export default function contribute(client: PluginClientContext) {
   // Apps older than these contribution points lack the methods; Botwise works without them.
   if (typeof client.addComposerItem === "function") removers.push(client.addComposerItem({ id: "bot", Component: ComposerBotPicker }));
   if (typeof client.addWorkspaceRowBadgeItem === "function") removers.push(client.addWorkspaceRowBadgeItem({ id: "bot", title: "Bot", icon: "Bot", Component: WorkspaceBotBadge }));
+  if (client.addChatFooterItem) removers.push(client.addChatFooterItem({ id: "bot", Component: BotChatFooter }));
   return () => {
     for (const remove of removers) remove();
   };

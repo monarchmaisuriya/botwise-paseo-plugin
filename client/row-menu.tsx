@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
 import { Platform, View } from "react-native";
+import { observePage, webDocument, webWindow } from "./web";
 
 type Element = {
   parentElement: Element | null;
@@ -14,9 +15,6 @@ type Element = {
   focus(): void;
 };
 type Event = { key?: string; target?: unknown; preventDefault(): void; stopPropagation(): void };
-declare const document: { body: Element; activeElement: Element | null; addEventListener(name: string, handler: (event: Event) => void, capture: boolean): void; removeEventListener(name: string, handler: (event: Event) => void, capture: boolean): void };
-declare const window: { innerWidth: number; innerHeight: number; addEventListener(name: string, handler: () => void): void; removeEventListener(name: string, handler: () => void): void };
-declare const MutationObserver: new (callback: () => void) => { observe(target: unknown, options: { childList: boolean; subtree: boolean; attributes: boolean; attributeFilter: string[] }): void; disconnect(): void };
 
 // Web-only sidebar rows live inside a clipped, relocated scroll area. Move the React-owned surface,
 // not a copy, to window coordinates and restore its parent before React unmounts it.
@@ -25,36 +23,36 @@ export function RowMenu({ anchor, close, children, background, border }: { ancho
   const latest = useRef(close);
   latest.current = close;
   useLayoutEffect(() => {
-    if (Platform.OS !== "web" || !surface.current || !anchor.current) return;
+    const doc = webDocument(), page = webWindow();
+    if (Platform.OS !== "web" || !surface.current || !anchor.current || !doc || !page) return;
     const menu = surface.current as unknown as Element, row = anchor.current as unknown as Element;
-    const parent = menu.parentElement!, next = menu.nextSibling, previous = document.activeElement;
+    const parent = menu.parentElement!, next = menu.nextSibling, previous = doc.activeElement as Element | null;
     // Stay inside the owning React root: delegated Pressable events stop working outside it.
     let root = row;
-    while (root.parentElement && root.parentElement !== document.body) root = root.parentElement;
+    while (root.parentElement && root.parentElement !== doc.body) root = root.parentElement;
     root.appendChild(menu);
     const position = () => {
       if (!row.isConnected) { latest.current(); return; }
       const rect = row.getBoundingClientRect(), size = menu.getBoundingClientRect();
-      const below = window.innerHeight - rect.bottom - 12, above = rect.top - 12;
+      const below = page.innerHeight - rect.bottom - 12, above = rect.top - 12;
       const upward = below < 240 && above > below;
       const room = Math.max(0, upward ? above : below);
       menu.style.maxHeight = `${room}px`;
-      menu.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - size.width - 8))}px`;
+      menu.style.left = `${Math.max(8, Math.min(rect.left, page.innerWidth - size.width - 8))}px`;
       menu.style.top = `${upward ? Math.max(8, rect.top - Math.min(size.height, room) - 4) : rect.bottom + 4}px`;
       menu.style.visibility = "visible";
     };
     position();
     const initial = row.getBoundingClientRect();
-    const observer = new MutationObserver(() => {
+    const stopObserving = observePage(() => {
       const current = row.getBoundingClientRect();
       if (!row.isConnected || current.width === 0 || current.height === 0 || current.top !== initial.top || current.left !== initial.left) latest.current();
-    });
-    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "data-testid"] });
+    }, ["style", "data-testid"]);
     const items = () => Array.from(menu.querySelectorAll('[role="menuitem"]:not([aria-disabled="true"])'));
     items()[0]?.focus();
     const outside = (event: Event) => { if (!menu.contains(event.target)) { event.preventDefault(); event.stopPropagation(); latest.current(); } };
     const key = (event: Event) => {
-      const choices = items(), current = choices.indexOf(document.activeElement!);
+      const choices = items(), current = choices.indexOf(doc.activeElement as Element);
       if (event.key === "Escape" || event.key === "Tab") { event.preventDefault(); event.stopPropagation(); latest.current(); }
       else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key ?? "")) {
         event.preventDefault(); event.stopPropagation();
@@ -63,16 +61,16 @@ export function RowMenu({ anchor, close, children, background, border }: { ancho
       }
     };
     const scroll = (event: Event) => { if (!menu.contains(event.target)) latest.current(); };
-    document.addEventListener("pointerdown", outside, true);
-    document.addEventListener("keydown", key, true);
-    document.addEventListener("scroll", scroll, true);
-    window.addEventListener("resize", position);
+    doc.addEventListener("pointerdown", outside, true);
+    doc.addEventListener("keydown", key, true);
+    doc.addEventListener("scroll", scroll, true);
+    page.addEventListener("resize", position);
     return () => {
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", key, true);
-      document.removeEventListener("scroll", scroll, true);
-      window.removeEventListener("resize", position);
-      observer.disconnect();
+      doc.removeEventListener("pointerdown", outside, true);
+      doc.removeEventListener("keydown", key, true);
+      doc.removeEventListener("scroll", scroll, true);
+      page.removeEventListener("resize", position);
+      stopObserving?.();
       parent.insertBefore(menu, next?.parentElement === parent ? next : null);
       if (previous?.isConnected) previous.focus();
     };
