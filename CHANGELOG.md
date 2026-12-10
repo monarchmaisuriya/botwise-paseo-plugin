@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.19.2] - 2026-12-10
+
+- The bot footer waits until the chat's turn finishes, so nothing sits inside a live reply.
+
 ## [2.19.1] - 2026-12-10
 
 - The bot footer is one step-style line (name and status) instead of a bordered two-line block.

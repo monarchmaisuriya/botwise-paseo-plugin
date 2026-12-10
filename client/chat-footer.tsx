@@ -3,15 +3,16 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { attentionSubscription, type BotAttention } from "../shared/bots";
 import { BotAvatar } from "./avatar";
-import { boundBotOf, chatFooterBot } from "./chat-footer-model";
+import { boundBotOf, chatFooterBot, turnInProgress } from "./chat-footer-model";
 import { statusColor } from "./status-model";
 import { useStyles } from "./ui";
 
-// At the end of a bot's chat: which bot it is, what it needs now, and the way to its screen. Other chats get nothing
+// At the end of a bot's chat, once its turn has finished: which bot it is, what it needs now, and the way to its screen. Other chats get nothing
 // and open no subscription.
 export function BotChatFooter(props: PluginChatFooterItemProps) {
   const botId = useAgent(props.agentId, (agent) => boundBotOf(agent.metadata));
-  return botId ? <BoundBotFooter {...props} botId={botId} /> : null;
+  const status = useAgent(props.agentId, (agent) => agent.status);
+  return botId && !turnInProgress(status) ? <BoundBotFooter {...props} botId={botId} /> : null;
 }
 
 function BoundBotFooter({ botId, theme, layout, openScreen }: PluginChatFooterItemProps & { botId: string }) {
