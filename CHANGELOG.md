@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.19.3] - 2026-12-10
+
+- The bot footer is drawn in the same box as the other review cards at the end of a chat: thin border, a monochrome bot icon, the bot's name and what it needs now (still in its status colour), and a chevron at the right end; pressing it opens the bot.
+
 ## [2.19.2] - 2026-12-10
 
 - The bot footer waits until the chat's turn finishes, so nothing sits inside a live reply.
