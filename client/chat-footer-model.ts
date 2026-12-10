@@ -16,3 +16,8 @@ export function chatFooterBot(botId: string, bots: readonly BotAttention[] | nul
   if (!bot) return null;
   return { botId: bot.botId, name: bot.name, avatar: bot.avatar, state: attentionState(bot), summary: attentionSummary(bot) };
 }
+
+// Chat footers wait until the chat's turn has finished, so nothing sits inside a live reply.
+export function turnInProgress(status: string | null | undefined): boolean {
+  return status === undefined || status === null || status === "running" || status === "initializing";
+}

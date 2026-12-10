@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BotAttention } from "../shared/bots";
-import { boundBotOf, chatFooterBot } from "./chat-footer-model";
+import { boundBotOf, chatFooterBot, turnInProgress } from "./chat-footer-model";
 
 const avatar = { mascot: "spark", color: "#b3dbf4" } as BotAttention["avatar"];
 const attention = (fields: Partial<BotAttention> = {}): BotAttention => ({ botId: "scout-aaaaaa", name: "Scout", permission: 0, error: 0, open: 1, items: 0, avatar, ...fields });
@@ -18,5 +18,12 @@ describe("bot chat footer", () => {
     expect(chatFooterBot("scout-aaaaaa", [attention({ permission: 1 })])).toMatchObject({ state: "needs_input", summary: "1 needs you · Waiting for approval" });
     expect(chatFooterBot("scout-aaaaaa", [attention({ error: 1 })])).toMatchObject({ state: "failed", summary: "1 needs you · Stopped with an error" });
     expect(chatFooterBot("scout-aaaaaa", [attention({ items: 2, open: 0 })])).toMatchObject({ state: "needs_input", summary: "2 needs you · 2 decisions" });
+  });
+});
+
+describe("turns", () => {
+  it("chat footers wait while the turn runs, starts or is not known yet", () => {
+    expect([turnInProgress("running"), turnInProgress("initializing"), turnInProgress(null), turnInProgress(undefined)]).toEqual([true, true, true, true]);
+    expect([turnInProgress("idle"), turnInProgress("error"), turnInProgress("closed")]).toEqual([false, false, false]);
   });
 });
