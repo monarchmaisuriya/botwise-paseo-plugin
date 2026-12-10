@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.19.1] - 2026-12-10
+
+- The bot footer is one step-style line (name and status) instead of a bordered two-line block.
+- Chat footer lines now share one layout with Paseo's own step rows: space above, so they never run into the row before them, the same left inset, an icon, muted text and no card.
+
 ## [2.19.0] - 2026-12-10
 - Build against the Paseo 0.20.3 SDK while still loading on Paseo 0.20.2. Features new in 0.20.3 are used only when the app has them.
 - Let look-arounds and read-only workflow steps use Paseo's `inspect_workspace` tool and its other read-only host, workspace-script and provider tools. Drop `list_projects`, which is not a Paseo tool.
