@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.20.0] - 2026-12-12
+
+- Hook tests carry the session capabilities Paseo 0.21.1 adds to `agent.open.before`.
+- Requires Paseo 0.21.1 or later on the daemon and app, and builds against `@getpaseo/plugin` 0.21.1. Paseo 0.20 daemons and apps no longer load this version; update Paseo first.
+
 ## [2.19.3] - 2026-12-10
 
 - The bot footer is drawn in the same box as the other review cards at the end of a chat: thin border, a monochrome bot icon, the bot's name and what it needs now (still in its status colour), and a chevron at the right end; pressing it opens the bot.
