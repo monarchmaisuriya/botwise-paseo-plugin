@@ -44,6 +44,7 @@ function openRequest(metadata: Record<string, unknown>, extra: Partial<OpenReque
     tools: [],
     env: {},
     mcpServers: {},
+    capabilities: { tools: true, disabledTools: [], appendSystemPrompt: true, mcpServers: true },
     ...extra,
   };
 }
