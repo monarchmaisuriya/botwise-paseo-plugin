@@ -56,6 +56,7 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
         provider: conversation.provider,
         model: conversation.model,
         pending: conversation.requests.length,
+        waitingOn: conversation.waitingOn,
       });
     }
   }

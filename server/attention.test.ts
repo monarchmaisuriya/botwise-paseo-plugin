@@ -17,9 +17,17 @@ const conversation = (agentId: string, needsYou: "permission" | "error" | null, 
   model: null,
   requests: [],
   lastError: null,
+  waitingOn: 0,
 });
 
 describe("attentionFromConversations", () => {
+  it("does not count a chat waiting on its own work as needing the owner, and passes the wait to the chat row", () => {
+    const waiting = { ...conversation("busy", null), waitingOn: 2 };
+    const [bot] = attentionFromConversations(new Map([["scout-aaaaaa", [waiting]]]), [{ id: "scout-aaaaaa", name: "Scout", enabled: true }]);
+    expect(bot).toMatchObject({ permission: 0, error: 0, open: 1 });
+    expect(needingYou([bot])).toBe(0);
+    expect(recentChats(new Map([["scout-aaaaaa", [waiting]]]), [{ id: "scout-aaaaaa", name: "Scout", enabled: true }]).chats[0].waitingOn).toBe(2);
+  });
   it("carries unread attention through the sidebar feed and retains it ahead of the cap", () => {
     const result = recentChats(new Map([["scout-aaaaaa", [{ ...conversation("new", null, "2026-12-05T10:00:00Z") }, { ...conversation("unread", null), requiresAttention: true, attentionReason: "finished" as const }]]]), [{ id: "scout-aaaaaa", name: "Scout", enabled: true }], 1);
     expect(result.chats).toHaveLength(1);

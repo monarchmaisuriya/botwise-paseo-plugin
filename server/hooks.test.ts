@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { botSchema, MAX_FILE_CHARS } from "../shared/bots";
 import { AutomationStore } from "./automations";
-import { bindOnCreate, instructOnOpen, type OpenRequest } from "./hooks";
+import { bindOnCreate, instructOnOpen, type OpenRequest, ToolPolicyNotes } from "./hooks";
 import { ItemStore } from "./items";
 import { automationTools, instructionsTool, itemTools, memoryTools, suggestTool, workerTool } from "./tools";
 import { composeInstructions } from "./prompt";
@@ -116,6 +116,42 @@ describe("instructOnOpen", () => {
     expect(names(enabled)).toContain("bot_remember");
   });
 
+  it("leaves out tools the provider's tool policy blocks, and every line that would describe them", async () => {
+    const bot = await store.save(base);
+    const result = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id } }, { capabilities: { tools: true, disabledTools: ["bot_worker_start", "bot_remember"], appendSystemPrompt: true, mcpServers: true } }), log, toolSets());
+    expect(names(result)).not.toContain("bot_worker_start");
+    expect(names(result)).not.toContain("bot_remember");
+    expect(names(result)).toContain("bot_item_add");
+    const prompt = result?.appendSystemPrompt?.join("\n") ?? "";
+    expect(prompt).not.toContain("bot_worker_start");
+    expect(prompt).not.toContain("bot_remember");
+    expect(prompt).toContain("bot_item_add");
+  });
+
+  it("attaches no tools and describes none when the session cannot take plugin tools", async () => {
+    const bot = await store.save(base);
+    const result = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id } }, { capabilities: { tools: false, disabledTools: [], appendSystemPrompt: true, mcpServers: false } }), log, toolSets());
+    expect(names(result)).toEqual([]);
+    expect(result?.appendSystemPrompt?.[0]).toContain("You are Scout");
+    expect(result?.appendSystemPrompt?.[0]).not.toMatch(/\bbot_[a-z_]+/);
+  });
+
+  it("adds no instructions when the provider ignores appended system prompts, but still attaches tools", async () => {
+    const bot = await store.save(base);
+    const result = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id } }, { appendSystemPrompt: ["earlier"], capabilities: { tools: true, disabledTools: [], appendSystemPrompt: false, mcpServers: true } }), log, toolSets());
+    expect(result?.appendSystemPrompt).toEqual(["earlier"]);
+    expect(names(result)).toContain("bot_item_add");
+  });
+
+  it("behaves as before when an older host sends no capabilities", async () => {
+    const bot = await store.save(base);
+    const request = openRequest({ botwise: { botId: bot.id } });
+    delete (request as { capabilities?: unknown }).capabilities;
+    const result = await instructOnOpen(store, request, log, toolSets());
+    expect(names(result)).toContain("bot_worker_start");
+    expect(result?.appendSystemPrompt?.[0]).toContain("bot_worker_start");
+  });
+
   it("does nothing for an agent without a binding, before touching the store", async () => {
     const notAFolder = join(root, "file");
     await writeFile(notAFolder, "");
@@ -209,5 +245,18 @@ describe("composeInstructions", () => {
 
   it("says when memory is empty", () => {
     expect(composeInstructions(bot(), "", "", "app")).toContain("(no notes yet)");
+  });
+});
+
+describe("ToolPolicyNotes", () => {
+  it("keeps only Botwise's own blocked tools per provider, sorted, replaced on each open and cleared when none remain", () => {
+    const notes = new ToolPolicyNotes();
+    notes.record("codex", ["bot_item_add", "bot_worker_start", "bot_remember"], ["bot_worker_start", "shell", "bot_remember"]);
+    notes.record("claude", ["bot_item_add"], []);
+    expect(notes.list()).toEqual([{ provider: "codex", tools: ["bot_remember", "bot_worker_start"] }]);
+    notes.record("codex", ["bot_item_add", "bot_worker_start"], ["bot_item_add"]);
+    expect(notes.list()).toEqual([{ provider: "codex", tools: ["bot_item_add"] }]);
+    notes.record("codex", ["bot_item_add"], []);
+    expect(notes.list()).toEqual([]);
   });
 });

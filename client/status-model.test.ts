@@ -63,3 +63,18 @@ it("uses the theme's accent for working and theme semantic colors for the rest",
   expect(statusColor(colors, "needs_input")).toBe("amber");
   expect(statusColor(colors, "failed")).toBe("red");
 });
+
+it("draws a chat waiting on work it started as busy with a Waiting label, never as needing the owner", () => {
+  expect(conversationState("idle", null, false, null, 2)).toBe("waiting");
+  expect(conversationState("running", null, false, null, 2)).toBe("running");
+  expect(conversationState("idle", "permission", true, "permission", 2)).toBe("needs_input");
+  expect(STATUS_MOTION.waiting.label).toBe("Waiting");
+  expect(statusColor({ accent: "blue", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" }, "waiting")).toBe("blue");
+  expect(botState(true, [{ status: "idle", needsYou: null, archived: false, waitingOn: 1 }], false, false, null)).toBe("waiting");
+});
+
+it("treats an item waiting on something outside the bot and owner as busy, and only Needs you as the owner's move", () => {
+  expect(itemState("waiting")).toBe("waiting");
+  expect(itemState("needs_you")).toBe("needs_input");
+  expect(outcomeState("waiting_permission")).toBe("needs_input");
+});

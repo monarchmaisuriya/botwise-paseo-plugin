@@ -179,6 +179,8 @@ export const conversationSchema = z.object({
   model: z.string().nullable().default(null),
   requests: z.array(permissionSummarySchema),
   lastError: z.string().nullable(),
+  // Background work and agents the chat started and is still waiting on; 0 from hosts that predate it.
+  waitingOn: z.number().int().nonnegative().default(0),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 
@@ -204,6 +206,8 @@ export const botsOnlyRpc = defineRpc({
 });
 
 export const memoryContextRpc = defineRpc({ name: "botwise.memory.context", input: z.object({}), output: z.object({ status: z.enum(["available", "unavailable", "unknown"]), reason: z.string() }) });
+// Botwise's tools that a provider's Paseo tool policy blocked at its latest bot chat open, per provider.
+export const toolPolicyRpc = defineRpc({ name: "botwise.tool-policy", input: z.object({}), output: z.object({ blocked: z.array(z.object({ provider: z.string(), tools: z.array(z.string()) })) }) });
 export const acknowledgeResultRpc = defineRpc({ name: "botwise.result.viewed", input: z.object({ botId: botIdSchema, resultId: z.string(), agentId: z.string() }), output: z.object({ ok: z.literal(true) }) });
 
 export const getBotRpc = defineRpc({
@@ -433,6 +437,7 @@ export const botChatSchema = z.object({
   provider: z.string().default(""),
   model: z.string().nullable().default(null),
   pending: z.number().int().nonnegative().default(0),
+  waitingOn: z.number().int().nonnegative().default(0),
 });
 export type BotChat = z.infer<typeof botChatSchema>;
 export const MAX_SIDEBAR_CHATS = 30;

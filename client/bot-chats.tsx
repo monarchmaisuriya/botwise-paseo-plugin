@@ -1,10 +1,10 @@
 import { type PluginScreenProps, type PluginSidebarItemProps, useSubscription, useWorkspace, useRpc, useSettings, useComposers } from "@getpaseo/plugin/client";
-import { Icon } from "@getpaseo/plugin/client/ui";
+import { Icon, ProjectIcon } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, Text, View, useWindowDimensions } from "react-native";
 import { type BotChat, chatsSubscription, getBotRpc, acknowledgeResultRpc, sidebarSettings } from "../shared/bots";
 import { BotAvatar } from "./avatar";
-import { chatState, chatTitle, chatTooltip, inactiveChat, type RowPlace, shortAge } from "./bot-chats-model";
+import { chatState, chatTitle, chatTooltip, headerCounts, inactiveChat, type RowPlace, shortAge } from "./bot-chats-model";
 import { ChatMenu } from "./chat-menu";
 import { RowMenu } from "./row-menu";
 import { useChatPreview } from "./chat-preview";
@@ -16,6 +16,7 @@ import { StatusIndicator } from "./status-indicator";
 import { statusColor } from "./status-model";
 import { chatStatus } from "../shared/chat-state";
 import { monochromeColor } from "./monochrome";
+import { fontScale } from "./font-scale";
 
 // "Bots" within Morphise's sidebar: the bots' open chats. A heading with the open
 // count, a "waiting" badge, a fold chevron and a button to Botwise; then three-line rows: status and the chat's name
@@ -58,6 +59,7 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
   const current = ownComposers.some((composer) => focusedComposers.includes(composer));
   const dim = muteInactive && inactiveChat(chat) && !current && !focused && !rowHovered && !menuHovered;
   const indicatorColors = c;
+  const font = fontScale(theme.fontSize);
   const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
   const showMenu = touch || rowHovered || menuHovered || menuOpen || focused;
@@ -78,18 +80,18 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
   const waitingRow = indicator === "needs_input" || indicator === "failed";
   const attentionColor = indicator === "failed" ? c.statusDanger : c.statusWarning;
   const meta: ReactNode[] = [];
-  if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} />);
-  else if (place?.workspace) meta.push(<Meta key="workspace" icon="Folder" text={place.workspace} c={c} />);
+  if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} font={font} />);
+  else if (place?.workspace) meta.push(<Meta key="workspace" icon={workspace ? <ProjectIcon project={workspace.project} size={12} displayName={workspace.projectDisplayName} /> : "Folder"} text={place.workspace} c={c} font={font} />);
   if (place && (place.additions || place.deletions)) {
     meta.push(
       <View key="diff" style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>
-        <Text style={{ color: c.statusSuccess, fontSize: 11 }}>+{place.additions}</Text>
-        <Text style={{ color: c.statusDanger, fontSize: 11 }}>−{place.deletions}</Text>
+        <Text style={{ color: c.statusSuccess, fontSize: font(11) }}>+{place.additions}</Text>
+        <Text style={{ color: c.statusDanger, fontSize: font(11) }}>−{place.deletions}</Text>
       </View>,
     );
   }
-  if (chat.source === "env") meta.push(<Meta key="outside" icon="Radio" text="From outside" c={c} />);
-  if (chat.pending > 1) meta.push(<Meta key="pending" icon="Hand" text={`${chat.pending} requests`} c={c} color={c.statusWarning} />);
+  if (chat.source === "env") meta.push(<Meta key="outside" icon="Radio" text="From outside" c={c} font={font} />);
+  if (chat.pending > 1) meta.push(<Meta key="pending" icon="Hand" text={`${chat.pending} requests`} c={c} color={c.statusWarning} font={font} />);
 
   return (
     <><Pressable
@@ -128,12 +130,12 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
           <StatusIndicator state={indicator} colors={indicatorColors} size={12} label={state.text} />
-          <Text testID="botwise-chat-title" style={[{ flex: 1, minWidth: 0, color: c.foreground, fontSize: 13, fontWeight: waitingRow ? "600" : "500" }, mutedStyle]} numberOfLines={1}>
+          <Text testID="botwise-chat-title" style={[{ flex: 1, minWidth: 0, color: c.foreground, fontSize: font(13), fontWeight: waitingRow ? "600" : "500" }, mutedStyle]} numberOfLines={1}>
             {title}
           </Text>
           {/* The age and the menu button share one slot; both stay mounted so hovering never moves anything. */}
           <View style={[{ flexShrink: 0, minWidth: 24, height: 18, alignItems: "flex-end", justifyContent: "center" }, mutedStyle]}>
-            <Text style={{ color: c.foregroundMuted, fontSize: 11, opacity: showMenu ? 0 : 0.75 }} numberOfLines={1}>
+            <Text style={{ color: c.foregroundMuted, fontSize: font(11), opacity: showMenu ? 0 : 0.75 }} numberOfLines={1}>
               {age}
             </Text>
             <Pressable
@@ -153,7 +155,7 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
             </Pressable>
           </View>
         </View>
-        <Text style={[{ color: c.foregroundMuted, fontSize: 12 }, mutedStyle]} numberOfLines={1}>
+        <Text style={[{ color: c.foregroundMuted, fontSize: font(12) }, mutedStyle]} numberOfLines={1}>
           <Text style={{ color: state.tone === "muted" ? c.foregroundMuted : toneColor, fontWeight: state.tone === "muted" ? "400" : "500" }}>{state.text}</Text>
            {preview ? <Text style={{ opacity: 0.85 }}>{` — ${preview}`}</Text> : null}
         </Text>
@@ -164,14 +166,15 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
   );
 }
 
-function Meta({ icon, text, c, color }: { icon: string; text: string; c: Colors; color?: string }) {
+// `icon` is a Paseo icon name, or a node drawn in its place (the project's own icon).
+function Meta({ icon, text, c, color, font }: { icon: string | ReactNode; text: string; c: Colors; color?: string; font: ReturnType<typeof fontScale> }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4, minWidth: 0, flexShrink: 1 }}>
       {/* A fixed box that never shrinks, so a long label beside it cannot squeeze the icon smaller. */}
       <View style={{ width: 12, height: 12, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
-        <Icon name={icon} size={11} color={color ?? c.foregroundMuted} />
+        {typeof icon === "string" ? <Icon name={icon} size={11} color={color ?? c.foregroundMuted} /> : icon}
       </View>
-      <Text style={{ color: color ?? c.foregroundMuted, fontSize: 11, opacity: color ? 1 : 0.85, flexShrink: 1 }} numberOfLines={1}>
+      <Text style={{ color: color ?? c.foregroundMuted, fontSize: font(11), opacity: color ? 1 : 0.85, flexShrink: 1 }} numberOfLines={1}>
         {text}
       </Text>
     </View>
@@ -206,15 +209,13 @@ export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItem
   useLayoutEffect(() => (Platform.OS === "web" ? liftOutOfRail(anchor.current, body.current) : undefined), []);
 
   const c = theme.colors;
+  const font = fontScale(theme.fontSize);
   const avatarStyles = useStyles(theme, layout.compact);
   const touch = layout.compact;
   const viewportRows = chats.slice(0, VIEWPORT_ROWS);
   const viewportHeight = viewportRows.length && viewportRows.every((chat) => rowHeights[chat.agentId] !== undefined) ? viewportRows.reduce((sum, chat) => sum + rowHeights[chat.agentId], 0) + Math.max(0, viewportRows.length - 1) * 2 : null;
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [preferences.chatSort]);
-  const waiting = chats.filter((chat) => chatStatus(chat) === "needs_input").length;
-  const failed = chats.filter((chat) => chatStatus(chat) === "failed").length;
-  const unread = chats.filter((chat) => chatStatus(chat) === "attention").length;
-  const working = chats.filter((chat) => ["running", "loading"].includes(chatStatus(chat))).length;
+  const { needsYou: waiting, failed, unread, working } = headerCounts(chats);
   const toggleFold = () => {
     foldedOnThisDevice = !folded;
     setFolded(!folded);
@@ -242,26 +243,26 @@ export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItem
                 <View accessible={false}>
                   <Icon name={folded ? "ChevronRight" : "ChevronDown"} size={12} color={c.foregroundMuted} />
                 </View>
-                <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600", letterSpacing: 0.2, flexShrink: 0 }} numberOfLines={1}>
+                <Text style={{ color: c.foregroundMuted, fontSize: font(12), fontWeight: "600", letterSpacing: 0.2, flexShrink: 0 }} numberOfLines={1}>
                   Bots
                 </Text>
                 {total > 0 ? <View testID="botwise-chat-count" style={{ minWidth: 18, height: 16, paddingHorizontal: 5, borderRadius: 8, backgroundColor: c.surface2, alignItems: "center", justifyContent: "center" }}>
-                  <Text style={{ color: c.foregroundMuted, fontSize: 10, fontWeight: "600" }}>{total}</Text>
+                  <Text style={{ color: c.foregroundMuted, fontSize: font(10), fontWeight: "600" }}>{total}</Text>
                 </View> : null}
                 {waiting ? (
                   <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 1, minWidth: 0, backgroundColor: `${c.statusWarning}22` }}>
                     <StatusIndicator state="needs_input" colors={c} size={10} />
-                    <Text style={{ color: c.statusWarning, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
+                    <Text style={{ color: c.statusWarning, fontSize: font(10), fontWeight: "600" }} numberOfLines={1}>
                       {waiting} waiting
                     </Text>
                   </View>
                 ) : null}
-                {failed ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="failed" colors={c} size={10} /><Text style={{ color: c.statusDanger, fontSize: 10 }}>{failed}</Text></View> : null}
-                {unread ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="attention" colors={c} size={10} /><Text style={{ color: c.statusSuccess, fontSize: 10 }}>{unread}</Text></View> : null}
+                {failed ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="failed" colors={c} size={10} /><Text style={{ color: c.statusDanger, fontSize: font(10) }}>{failed}</Text></View> : null}
+                {unread ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="attention" colors={c} size={10} /><Text style={{ color: c.statusSuccess, fontSize: font(10) }}>{unread}</Text></View> : null}
                 {working ? (
                   <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${c.accent}22` }}>
                     <StatusIndicator state="running" colors={c} size={10} />
-                    <Text style={{ color: c.accent, fontSize: 10, fontWeight: "600" }} numberOfLines={1}>
+                    <Text style={{ color: c.accent, fontSize: font(10), fontWeight: "600" }} numberOfLines={1}>
                       {working}
                     </Text>
                   </View>
@@ -322,14 +323,15 @@ export function OpenChatScreen({ params, navigation, theme, openScreen }: Plugin
     else openBot();
   });
   const c = theme.colors;
+  const font = fontScale(theme.fontSize);
   const button = (label: string, onPress: () => void, primary: boolean) => (
     <TipPressable tipColors={tipColors(c)} tooltip={label === "Open chat" ? "Open this chat in its workspace" : "Open the bot's page"} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={(state) => ({ paddingHorizontal: 12, minHeight: 32, justifyContent: "center", borderRadius: 6, borderWidth: 1, borderColor: primary ? c.accent : c.border, backgroundColor: primary ? c.accent : "transparent", opacity: state.pressed ? 0.7 : 1 })}>
-      <Text style={{ color: primary ? c.accentForeground : c.foreground, fontSize: 13 }}>{label}</Text>
+      <Text style={{ color: primary ? c.accentForeground : c.foreground, fontSize: font(13) }}>{label}</Text>
     </TipPressable>
   );
   return (
     <View style={{ padding: 24, gap: 12 }}>
-      <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{canOpen ? "This chat opens in its workspace." : "This app cannot open the chat from here."}</Text>
+      <Text style={{ color: c.foregroundMuted, fontSize: font(13) }}>{canOpen ? "This chat opens in its workspace." : "This app cannot open the chat from here."}</Text>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         {canOpen ? button("Open chat", openChat, true) : null}
         {params.botId ? button("Open bot", openBot, !canOpen) : null}

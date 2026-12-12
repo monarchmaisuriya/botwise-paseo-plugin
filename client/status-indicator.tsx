@@ -45,6 +45,8 @@ export function StatusIndicator({ state, colors, size = 12, label }: { state: St
   }, [allowed, motion.duration, rotation]);
   const color = statusColor(colors, state);
   const stroke = size / 8;
+  // Waiting is Paseo's still, dashed ring in the running colour, with no centre dot.
+  if (state === "waiting") return <View testID="botwise-status-waiting" accessible accessibilityRole="image" accessibilityLabel={label ?? motion.label} style={{ width: size, height: size, flexShrink: 0, borderRadius: size, borderWidth: stroke, borderStyle: "dashed", borderColor: color }} />;
   return <View testID={`botwise-status-${state}`} accessible accessibilityRole="image" accessibilityLabel={label ?? motion.label} style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
     <View style={{ width: size / 2, height: size / 2, borderRadius: size, backgroundColor: color, opacity: state === "done" ? 0.6 : 1 }} />
     {motion.ring ? <>

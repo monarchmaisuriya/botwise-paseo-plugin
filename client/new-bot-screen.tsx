@@ -81,7 +81,7 @@ function TemplateDetail({ template, styles, onUse }: { template: BotTemplate; st
           <Text style={styles.groupTitle}>Example</Text>
           <View style={styles.code}>
             {template.example.map((line) => (
-              <Text key={line} style={[styles.body, { fontSize: 13 }]}>
+              <Text key={line} style={[styles.body, { fontSize: styles.font(13) }]}>
                 {line}
               </Text>
             ))}

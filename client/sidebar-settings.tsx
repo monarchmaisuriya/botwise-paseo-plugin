@@ -1,7 +1,10 @@
-import { type PluginSurfaceProps, useSettings } from "@getpaseo/plugin/client";
+import { type PluginSurfaceProps, useRpc, useSettings } from "@getpaseo/plugin/client";
+import { useQuery } from "@tanstack/react-query";
 import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { Text } from "react-native";
-import { type SidebarMode, sidebarSettings } from "../shared/bots";
+import { type SidebarMode, sidebarSettings, toolPolicyRpc } from "../shared/bots";
+import { toolPolicyLines } from "./tool-policy";
+import { fontScale } from "./font-scale";
 
 export const SIDEBAR_MODES: ReadonlyArray<{ value: SidebarMode; label: string }> = [
   { value: "needs-you", label: "Only bots that need you" },
@@ -22,6 +25,9 @@ export function useSidebarMode(): { mode: SidebarMode; setMode(mode: SidebarMode
 }
 
 export function SidebarSettingsScreen({ theme }: PluginSurfaceProps) {
+  const readPolicy = useRpc(toolPolicyRpc);
+  const policy = useQuery({ queryKey: ["bots", "tool-policy"], queryFn: () => readPolicy({}) });
+  const font = fontScale(theme.fontSize);
   const { mode, setMode, ready, saveError } = useSidebarMode();
   const settings = useSettings(sidebarSettings);
   const values = settings.status === "ready" ? settings.values : sidebarSettings.schema.parse({});
@@ -42,7 +48,8 @@ export function SidebarSettingsScreen({ theme }: PluginSurfaceProps) {
         <SettingsSwitch label="Mute inactive chats" hint="Make settled chat content monochrome at your chosen opacity. State indicators keep their colors. Working, starting, approvals, errors and unread chats stay bright. Hover or keyboard focus restores color and opacity. Reduces contrast; does not mute notifications." value={values.muteInactiveChats} disabled={settings.status !== "ready"} onValueChange={(muteInactiveChats) => save({ muteInactiveChats })} />
         <SettingsSelect label="Muted chat opacity" hint="Saved on this device. Default: 75%. At 100%, inactive chats are monochrome without fading." value={String(values.mutedChatOpacity)} options={Array.from({ length: 16 }, (_, index) => ({ value: String(25 + index * 5), label: `${25 + index * 5}%` }))} disabled={settings.status !== "ready" || !values.muteInactiveChats} onValueChange={(value) => save({ mutedChatOpacity: Number(value) })} />
       </SettingsCard>
-      {!ready ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings…</Text> : null}
+      {!ready ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: font(13) }}>Loading settings…</Text> : null}
+      {toolPolicyLines(policy.data?.blocked ?? []).map((line) => <Text key={line} style={{ color: theme.colors.foregroundMuted, fontSize: font(13) }}>{line}</Text>)}
     </SettingsSection>
   );
 }

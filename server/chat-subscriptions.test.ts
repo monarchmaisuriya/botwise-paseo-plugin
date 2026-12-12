@@ -4,10 +4,21 @@ import { attentionSubscription, chatsSubscription } from "../shared/bots";
 
 afterEach(() => vi.useRealTimers());
 
+// What Paseo does with a subscription handler's result: a returned cleanup runs once when the signal aborts.
+function closesOnAbort(handler: (input: unknown, context: unknown) => unknown) {
+  return (input: unknown, context: unknown) => {
+    const cleanup = handler(input, context);
+    if (typeof cleanup !== "function") return;
+    const { signal } = context as { signal: AbortSignal };
+    if (signal.aborted) cleanup();
+    else signal.addEventListener("abort", () => cleanup(), { once: true });
+  };
+}
+
 it("publishes initial and changed chats while attention item reads remain unresolved", async () => {
   vi.useFakeTimers();
   const handlers = new Map<unknown, (input: unknown, context: unknown) => void>();
-  const server = { handle: (contract: unknown, handler: (input: unknown, context: unknown) => void) => handlers.set(contract, handler) };
+  const server = { handle: (contract: unknown, handler: (input: unknown, context: unknown) => void) => handlers.set(contract, closesOnAbort(handler)) };
   const agent = (status: string) => ({ id: "chat", title: "Report", updatedAt: "2026-12-07T00:00:00Z", archivedAt: null, status, pendingPermissions: [], metadata: { botwise: { botId: "test-aaaaaa" } } });
   const snapshot = { entries: [{ agent: agent("idle") }], pageInfo: { hasMore: false } };
   let update: (message: unknown) => void = () => {};
@@ -27,7 +38,7 @@ it("publishes initial and changed chats while attention item reads remain unreso
 it("does not publish obsolete attention work into a replacement consumer lifetime", async () => {
   vi.useFakeTimers();
   let subscribe: (input: unknown, context: unknown) => void = () => {};
-  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === attentionSubscription) subscribe = handler; } };
+  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === attentionSubscription) subscribe = closesOnAbort(handler); } };
   const snapshot = { entries: [], pageInfo: { hasMore: false } };
   let finishItems: (value: unknown[]) => void = () => {};
   const list = vi.fn().mockResolvedValueOnce({ ...snapshot, subscription: { subscribe: (observer: { snapshot(value: unknown): void }) => { observer.snapshot(snapshot); return () => {}; }, release: async () => {} } }).mockImplementation(() => new Promise(() => {}));
@@ -48,7 +59,7 @@ it("reestablishes a terminally failed observation on refresh without polling age
   vi.useFakeTimers();
   let subscribe: (input: unknown, context: unknown) => void = () => {};
   let failed: (error: unknown) => void = () => {};
-  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = handler; } };
+  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = closesOnAbort(handler); } };
   const snapshot = { entries: [], pageInfo: { hasMore: false } };
   const list = vi.fn(async () => ({ ...snapshot, subscription: { subscribe: (observer: { snapshot(value: unknown): void; error(error: unknown): void }) => { failed = observer.error; observer.snapshot(snapshot); return () => {}; }, release: async () => {} } }));
   const paseo = { agents: { list } };
@@ -69,7 +80,7 @@ it("reestablishes a terminally failed observation on refresh without polling age
 it("recovers an initial observation failure on the next file refresh", async () => {
   vi.useFakeTimers();
   let subscribe: (input: unknown, context: unknown) => void = () => {};
-  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = handler; } };
+  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = closesOnAbort(handler); } };
   const snapshot = { entries: [], pageInfo: { hasMore: false } };
   const list = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ ...snapshot, subscription: { subscribe: (observer: { snapshot(value: unknown): void }) => { observer.snapshot(snapshot); return () => {}; }, release: async () => {} } });
   const paseo = { agents: { list } };
@@ -88,7 +99,7 @@ it("recovers an initial observation failure on the next file refresh", async () 
 it("shares observation across feed types and releases only after the last consumer leaves", async () => {
   vi.useFakeTimers();
   const handlers = new Map<unknown, (input: unknown, context: unknown) => void>();
-  const server = { handle: (contract: unknown, handler: (input: unknown, context: unknown) => void) => handlers.set(contract, handler) };
+  const server = { handle: (contract: unknown, handler: (input: unknown, context: unknown) => void) => handlers.set(contract, closesOnAbort(handler)) };
   const snapshot = { entries: [], pageInfo: { hasMore: false } };
   const release = vi.fn(async () => {});
   const list = vi.fn(async () => ({ ...snapshot, subscription: { subscribe: (observer: { snapshot(value: unknown): void }) => { observer.snapshot(snapshot); return () => {}; }, release } }));
@@ -113,7 +124,7 @@ it("shares observation across feed types and releases only after the last consum
 it("publishes native state changes twice without hooks or advancing the polling clock", async () => {
   vi.useFakeTimers();
   let subscribe: (input: unknown, context: unknown) => void = () => { throw new Error("No chat handler"); };
-  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = handler; } };
+  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = closesOnAbort(handler); } };
   const agent = (status: string) => ({ id: "chat", title: "Report", updatedAt: "2026-12-07T00:00:00Z", archivedAt: null, status, pendingPermissions: [], metadata: { botwise: { botId: "test-aaaaaa" } } });
   let update: (message: unknown) => void = () => {};
   const release = vi.fn(async () => {});
@@ -142,7 +153,7 @@ it("publishes native state changes twice without hooks or advancing the polling 
 
 it("keeps simultaneous device sort orders independent and never hides old chats", async () => {
   let subscribe: (input: unknown, context: unknown) => void = () => { throw new Error("No chat handler"); };
-  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = handler; } };
+  const server = { handle: (contract: unknown, handler: typeof subscribe) => { if (contract === chatsSubscription) subscribe = closesOnAbort(handler); } };
   const agent = (id: string, updatedAt: string, permissions: unknown[] = []) => ({ agent: { id, updatedAt, archivedAt: null, status: "idle", pendingPermissions: permissions, metadata: { botwise: { botId: "test-aaaaaa" } } } });
   const snapshot = { entries: [agent("old", "2026-11-01T00:00:00Z", [{ id: "request", kind: "tool", name: "test", description: "test", actions: [] }]), agent("latest", "2026-12-02T12:00:00Z")], pageInfo: { hasMore: false } };
   const list = vi.fn(async () => ({ ...snapshot, subscription: { subscribe: (observer: { snapshot(value: unknown): void }) => { observer.snapshot(snapshot); return () => {}; }, release: async () => {} } }));
@@ -157,4 +168,23 @@ it("keeps simultaneous device sort orders independent and never hides old chats"
   expect(second.at(-1)).toMatchObject({ total: 2, chats: [{ agentId: "latest" }, { agentId: "old" }] });
   feed.dispose();
   firstAbort.abort(); secondAbort.abort();
+});
+
+it("returns a cleanup that releases the shared observation once, instead of listening for abort itself", async () => {
+  vi.useFakeTimers();
+  const handlers = new Map<unknown, (input: unknown, context: unknown) => unknown>();
+  const server = { handle: (contract: unknown, handler: (input: unknown, context: unknown) => unknown) => handlers.set(contract, handler) };
+  const snapshot = { entries: [], pageInfo: { hasMore: false } };
+  const release = vi.fn(async () => {});
+  const paseo = { agents: { list: async () => ({ ...snapshot, subscription: { subscribe: (observer: { snapshot(value: unknown): void }) => { observer.snapshot(snapshot); return () => {}; }, release } }) } };
+  const feed = createAttentionFeed(server as never, async () => ({ bots: { list: async () => [] }, items: { list: async () => [] } }) as never);
+  const signal = new AbortController().signal;
+  const cleanup = handlers.get(chatsSubscription)!({ sort: "attention" }, { paseo, push: async () => {}, signal });
+  expect(cleanup).toBeTypeOf("function");
+  await vi.advanceTimersByTimeAsync(0);
+  (cleanup as () => void)();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(release).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+  feed.dispose();
 });
