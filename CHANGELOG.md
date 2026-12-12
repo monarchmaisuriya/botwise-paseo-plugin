@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.21.0] - 2026-12-12
+
+- A bot chat that has finished its turn but is still waiting on background work or agents it started now shows Waiting, in the Working colour, and counts as working in the Bots heading instead of waiting for you.
+- An item set to Waiting (on CI, a deploy or a teammate) is drawn as busy, no longer in the amber "needs you" colour; only Needs you items ask for your attention.
+- Bot chats get only the Botwise tools their provider can use: tools blocked by Paseo's tool policy are left out, and the bot's instructions no longer describe tools it does not have. Providers that ignore added instructions get none.
+- Botwise's Sidebar settings show which Botwise tools a provider's tool policy blocks: "Blocked by tool policy for <provider>: <tools>".
+- A notification Paseo holds back because you were already looking is no longer logged as sent.
+- Botwise text follows the interface, content and code sizes in Settings > Appearance.
+- Bot chat rows show the project's own icon next to the workspace name.
+
 ## [2.20.0] - 2026-12-12
 
 - Hook tests carry the session capabilities Paseo 0.21.1 adds to `agent.open.before`.

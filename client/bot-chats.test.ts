@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import type { BotChat } from "../shared/bots";
-import { chatMenuActions, chatState, chatTitle, chatTooltip, inactiveChat, modelName, providerName, shortAge } from "./bot-chats-model";
+import { chatMenuActions, chatState, chatTitle, chatTooltip, headerCounts, inactiveChat, modelName, providerName, shortAge } from "./bot-chats-model";
 import { lastAssistantText, plainLine } from "./chat-preview";
 import { providerIcon } from "./provider-icons";
 import { liftOutOfRail, placeFor } from "./rail-lift";
 import { sidebarSettings } from "../shared/bots";
 
-const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, ...fields });
+const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, ...fields });
 
 describe("Bot chats section", () => {
   it("restores the avatar, age, preview and workspace metadata expected by Morphise", () => {
@@ -19,9 +19,9 @@ describe("Bot chats section", () => {
     expect(row).toContain('size={12}');
     expect(row).toContain('shortAge(chat.updatedAt, now)');
     expect(row).toContain('fontWeight: waitingRow ? "600" : "500"');
-    expect(row).toContain('fontSize: 13');
+    expect(row).toContain('fontSize: font(13)');
     expect(row).toContain('icon="GitBranch"');
-    expect(row).toContain('icon="Folder"');
+    expect(row).toContain('<ProjectIcon project={workspace.project} size={12}');
     expect(row).toContain('{` — ${preview}`}');
     expect(row).toContain('paddingVertical: touch ? 9 : 7');
     expect(row).toContain('paddingLeft: 8');
@@ -55,7 +55,7 @@ describe("Bot chats section", () => {
     expect(heading).not.toContain('testID="botwise-heading-icon"');
     expect(heading).toContain('accessibilityState={{ expanded: !folded }}');
     expect(heading).toContain('state="needs_input"');
-    expect(heading).toContain('fontSize: 12');
+    expect(heading).toContain('fontSize: font(12)');
     expect(heading).toContain('style={{ display: "none" }}');
     const section = source.slice(source.indexOf('export function BotChatsSection'), source.indexOf('export function OpenChatScreen'));
     expect(section).toContain('if (Platform.OS !== "web") return null;');
@@ -100,6 +100,13 @@ describe("Bot chats section", () => {
     expect(chatTitle(chat("a", { title: "Fix the login test" }))).toBe("Fix the login test");
     expect(chatTitle(chat("a", { title: "Scout · " }))).toBe("Scout ·");
     expect(chatTitle(chat("a", { title: null }))).toBe("New chat");
+  });
+
+  it("counts a chat waiting on its own work as working in the heading, not as waiting for you", () => {
+    const counts = headerCounts([chat("a", { waitingOn: 2 }), chat("b", { status: "running" }), chat("c", { needsYou: "permission" })]);
+    expect(counts).toEqual({ needsYou: 1, failed: 0, unread: 0, working: 2 });
+    expect(chatState(chat("a", { waitingOn: 1 }))).toEqual({ text: "Scout · Waiting", tone: "active" });
+    expect(inactiveChat(chat("a", { waitingOn: 1 }))).toBe(false);
   });
 
   it("names every state explicitly with its tone", () => {

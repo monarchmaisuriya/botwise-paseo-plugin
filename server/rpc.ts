@@ -113,13 +113,14 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
     if (timer) clearInterval(timer);
     timer = null;
   };
-  const retain = (context: { paseo: PaseoApi; signal: AbortSignal }) => {
+  // One consumer of the shared observation; the returned release runs once, when that consumer's subscription closes.
+  const retain = (context: { paseo: PaseoApi }) => {
     paseo = context.paseo;
     connect(context.paseo);
     consumers++;
     live ??= observe();
     timer ??= setInterval(refresh, ATTENTION_REFRESH_MS);
-    context.signal.addEventListener("abort", () => {
+    return () => {
       if (--consumers === 0) {
         stopPolling();
         feed.invalidate();
@@ -127,24 +128,27 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
         live?.dispose();
         live = null;
       }
-    }, { once: true });
+    };
   };
-  // The handler must not return a promise: the SDK closes a subscription when its handler's promise settles.
+  // Handlers return their cleanup synchronously, never a promise: Paseo closes a subscription whose async handler
+  // resolves without one, and calls the cleanup once when the subscription closes.
   server.handle(attentionSubscription, (_input, context) => {
     if (disposed || context.signal.aborted) return;
-    retain(context);
+    const release = retain(context);
     const stop = feed.subscribe((bots) => { if (!disposed && !context.signal.aborted) void context.push({ bots }); });
-    context.signal.addEventListener("abort", () => {
+    return () => {
       void stop.then((unsubscribe) => unsubscribe());
-    });
+      release();
+    };
   });
   server.handle(chatsSubscription, (input, context) => {
     if (disposed || context.signal.aborted) return;
-    retain(context);
+    const release = retain(context);
     const stop = chatsFeed.subscribe((snapshot) => { if (!disposed && !context.signal.aborted) void context.push(selectChats(snapshot.chats, input)); });
-    context.signal.addEventListener("abort", () => {
+    return () => {
       void stop.then((unsubscribe) => unsubscribe());
-    });
+      release();
+    };
   });
   return {
     refresh(connection: PaseoApi): Promise<void> {

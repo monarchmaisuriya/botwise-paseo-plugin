@@ -6,6 +6,7 @@ import { TipPressable } from "./tip-pressable";
 import { attentionSubscription, type BotAttention, schedulerPingRpc, needingYou, needs, sidebarState } from "../shared/bots";
 import { BotAvatar } from "./avatar";
 import { useStyles } from "./ui";
+import { fontKeyFor, fontScale } from "./font-scale";
 import { useSidebarMode } from "./sidebar-settings";
 import { attentionState, attentionSummary, type StatusState } from "./status-model";
 import { observeSidebarEnvironment } from "./sidebar-environment";
@@ -48,6 +49,7 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
   }, []);
 
   const c = theme.colors;
+  const font = fontScale(theme.fontSize);
   const tipColors = { background: c.surface1, foreground: c.foreground, border: c.border };
   const avatarStyles = useStyles(theme, layout.compact);
   const rowHeight = layout.compact ? 48 : 40;
@@ -83,11 +85,11 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text style={{ color: c.foreground, fontSize: 14, lineHeight: 20 }} numberOfLines={1}>
+        <Text style={{ color: c.foreground, fontSize: font(14), lineHeight: font(20, fontKeyFor(14)) }} numberOfLines={1}>
           {title}
         </Text>
         {detail ? (
-          <Text style={{ color: tone === "warning" ? c.statusWarning : c.foregroundMuted, fontSize: 12, lineHeight: 16 }} numberOfLines={1}>
+          <Text style={{ color: tone === "warning" ? c.statusWarning : c.foregroundMuted, fontSize: font(12), lineHeight: font(16, fontKeyFor(12)) }} numberOfLines={1}>
             {detail}
           </Text>
         ) : null}
@@ -126,8 +128,8 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
         >
           {/* Leading icon: Morphise's app rail shows this block as its first labelled button that starts with an icon. */}
           <Icon name="Bot" size={12} color={c.foregroundMuted} />
-          <Text style={{ color: c.foregroundMuted, fontSize: 12, fontWeight: "600" }}>Botwise</Text>
-          {headingCount > 0 ? <Text style={{ color: mode === "all" ? c.statusWarning : c.foregroundMuted, fontSize: 12 }}>{headingCount}</Text> : null}
+          <Text style={{ color: c.foregroundMuted, fontSize: font(12), fontWeight: "600" }}>Botwise</Text>
+          {headingCount > 0 ? <Text style={{ color: mode === "all" ? c.statusWarning : c.foregroundMuted, fontSize: font(12) }}>{headingCount}</Text> : null}
           <View style={{ flex: 1 }} />
           {/* Wrapped, so Morphise's app rail (which keeps only a button's icons) hides it with the label. */}
           <View>
@@ -153,8 +155,8 @@ export function BotsAttention({ theme, layout, openScreen }: PluginSidebarItemPr
       {!folded && listed.length > SHOWN ? (
         <TipPressable tipColors={tipColors} accessibilityRole="button" accessibilityLabel={showAll ? "Show fewer bots" : `Show ${listed.length - SHOWN} more bots`} onPress={() => setShowAll(!showAll)} style={(pressState) => ({ flexDirection: "row", alignItems: "center", gap: 6, minHeight: layout.compact ? 40 : 28, paddingHorizontal: 8, borderRadius: 6, backgroundColor: hovered(pressState) ? c.surface2 : "transparent" })}>
           <Icon name={showAll ? "ChevronUp" : "ChevronDown"} size={12} color={c.foregroundMuted} />
-          <Text style={{ color: c.foregroundMuted, fontSize: 13 }}>{showAll ? "Show less" : "Show more"}</Text>
-          {showAll ? null : <Text style={{ color: c.foregroundMuted, fontSize: 12 }}>{listed.length - SHOWN}</Text>}
+          <Text style={{ color: c.foregroundMuted, fontSize: font(13) }}>{showAll ? "Show less" : "Show more"}</Text>
+          {showAll ? null : <Text style={{ color: c.foregroundMuted, fontSize: font(12) }}>{listed.length - SHOWN}</Text>}
         </TipPressable>
       ) : null}
     </>,

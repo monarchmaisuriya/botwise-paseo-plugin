@@ -4,28 +4,34 @@ export type StatusState = ChatState;
 export const STATUS_MOTION: Record<StatusState, { label: string; duration: number; ring: boolean }> = {
   loading: { label: "Starting", duration: 800, ring: true },
   running: { label: "Working", duration: 800, ring: true },
+  // Busy like Working and drawn in its colour, but still: the agent waits on work it started, not on the owner.
+  waiting: { label: "Waiting", duration: 0, ring: true },
   needs_input: { label: "Needs input", duration: 3200, ring: true },
   failed: { label: "Failed", duration: 0, ring: true },
   attention: { label: "Unread result", duration: 3200, ring: true },
   done: { label: "Idle / done", duration: 0, ring: false },
 };
 
-export function conversationState(status: string, needsYou: "permission" | "error" | null, requiresAttention?: boolean, attentionReason?: AttentionReason): StatusState {
-  return chatStatus({ status, needsYou, requiresAttention, attentionReason });
+export function conversationState(status: string, needsYou: "permission" | "error" | null, requiresAttention?: boolean, attentionReason?: AttentionReason, waitingOn?: number): StatusState {
+  return chatStatus({ status, needsYou, requiresAttention, attentionReason, waitingOn });
 }
 
+// An item's "waiting" is on hold for something outside the bot and its owner (CI, a deploy, a teammate's reply); only
+// "needs_you" is the owner's move, so a waiting item is busy and drawn like running.
 export function itemState(status: string): StatusState {
-  if (status === "needs_you" || status === "waiting") return "needs_input";
+  if (status === "needs_you") return "needs_input";
+  if (status === "waiting") return "waiting";
   if (status === "working") return "running";
   return "done";
 }
 
-export function botState(enabled: boolean, conversations: readonly { status: string; needsYou: "permission" | "error" | null; archived: boolean; requiresAttention?: boolean; attentionReason?: AttentionReason }[], needsDecision: boolean, workingItem: boolean, unread: { failed: boolean } | null): StatusState {
+export function botState(enabled: boolean, conversations: readonly { status: string; needsYou: "permission" | "error" | null; archived: boolean; requiresAttention?: boolean; attentionReason?: AttentionReason; waitingOn?: number }[], needsDecision: boolean, workingItem: boolean, unread: { failed: boolean } | null): StatusState {
   if (!enabled) return "done";
-  const states = conversations.filter((chat) => !chat.archived).map((chat) => conversationState(chat.status, chat.needsYou, chat.requiresAttention, chat.attentionReason));
+  const states = conversations.filter((chat) => !chat.archived).map((chat) => conversationState(chat.status, chat.needsYou, chat.requiresAttention, chat.attentionReason, chat.waitingOn));
   if (needsDecision || states.includes("needs_input")) return "needs_input";
   if (states.includes("failed")) return "failed";
   if (workingItem || states.includes("running")) return "running";
+  if (states.includes("waiting")) return "waiting";
   if (states.includes("loading")) return "loading";
   return unread ? unread.failed ? "failed" : "attention" : states.includes("attention") ? "attention" : "done";
 }

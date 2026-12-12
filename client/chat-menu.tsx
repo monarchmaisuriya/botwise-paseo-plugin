@@ -5,11 +5,13 @@ import { Pressable, Text, View } from "react-native";
 import { archiveChatRpc, type BotChat } from "../shared/bots";
 import { type ChatMenuAction as Action, chatMenuActions, chatTitle } from "./bot-chats-model";
 import { useTooltip } from "./tooltip";
+import { fontScale } from "./font-scale";
 
 const hovered = (state: object) => Boolean((state as { hovered?: boolean }).hovered);
 
 function MenuItem({ action, theme, onDone, busy }: { action: Action; theme: PluginPopoverProps["theme"]; onDone(): void; busy: boolean }) {
   const c = theme.colors;
+  const font = fontScale(theme.fontSize);
   const tip = useTooltip(action.hint, { background: c.surface1, foreground: c.foreground, border: c.border }, "right");
   const color = action.danger ? c.statusDanger : c.foreground;
   return (
@@ -25,7 +27,7 @@ function MenuItem({ action, theme, onDone, busy }: { action: Action; theme: Plug
       style={(state) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 32, paddingHorizontal: 10, borderRadius: 6, opacity: busy ? 0.5 : 1, backgroundColor: hovered(state) || state.pressed ? c.surface2 : "transparent" })}
     >
       <Icon name={action.icon} size={14} color={action.danger ? c.statusDanger : c.foregroundMuted} />
-      <Text style={{ color, fontSize: 13 }} numberOfLines={1}>
+      <Text style={{ color, fontSize: font(13) }} numberOfLines={1}>
         {action.label}
       </Text>
     </Pressable>
@@ -38,6 +40,7 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
     const toast = useToast();
     const [busy, setBusy] = useState(false);
     const c = theme.colors;
+    const font = fontScale(theme.fontSize);
     const actions = chatMenuActions(chat, {
       openChat,
       openScreen,
@@ -65,7 +68,7 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
     const line = <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4, marginHorizontal: 6 }} />;
     return (
       <View accessibilityRole="menu" style={{ minWidth: 220, padding: 4 }}>
-        <Text style={{ color: c.foregroundMuted, fontSize: 11, paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 }} numberOfLines={1}>
+        <Text style={{ color: c.foregroundMuted, fontSize: font(11), paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 }} numberOfLines={1}>
           {chat.botName} · {chatTitle(chat)}
         </Text>
         <MenuItem action={first} theme={theme} onDone={close} busy={busy} />

@@ -60,6 +60,11 @@ export function summarizeRequest(request: Request): PermissionSummary {
   };
 }
 
+// What the agent waits on after its turn: the daemon's count, else (older daemons) its running background work.
+function waitingOn(agent: Agent): number {
+  return agent.waitingOn ?? agent.backgroundWork?.runningCount ?? agent.backgroundWork?.count ?? 0;
+}
+
 export function toConversation(agent: Agent): Conversation {
   const archived = Boolean(agent.archivedAt);
   const needsYou = archived ? null : agent.pendingPermissions.length > 0 || agent.attentionReason === "permission" ? "permission" : agent.requiresAttention === undefined ? agent.status === "error" ? "error" : null : agent.requiresAttention && agent.attentionReason === "error" ? "error" : null;
@@ -78,6 +83,7 @@ export function toConversation(agent: Agent): Conversation {
     model: agent.model ?? null,
     requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest),
     lastError: needsYou === "error" ? clip(agent.lastError) : null,
+    waitingOn: archived ? 0 : waitingOn(agent),
   };
 }
 

@@ -3,6 +3,7 @@ import { Icon, ScrollView } from "@getpaseo/plugin/client/ui";
 import { type ReactNode, useMemo, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { controlGeometry } from "./control-policy";
+import { fontScale } from "./font-scale";
 import { TipPressable } from "./tip-pressable";
 import type { TooltipColors } from "./tooltip";
 import type { Conversation } from "../shared/bots";
@@ -14,6 +15,7 @@ type Theme = PluginScreenProps["theme"];
 export function useStyles(theme: Theme, compact: boolean) {
   return useMemo(() => {
     const c = theme.colors;
+    const font = fontScale(theme.fontSize);
     const touch = compact || Platform.OS !== "web";
     const { minHeight, paddingHorizontal, borderRadius } = controlGeometry(touch);
     const geometry = { minHeight, paddingHorizontal, borderRadius };
@@ -23,53 +25,53 @@ export function useStyles(theme: Theme, compact: boolean) {
       content: { paddingHorizontal: compact ? 16 : 24, paddingTop: compact ? 16 : 24, paddingBottom: 48, gap: 24, maxWidth: 768, width: "100%" as const, alignSelf: "center" as const },
       navigation: { paddingHorizontal: compact ? 16 : 24, paddingTop: 16, width: "100%" as const, maxWidth: 768, alignSelf: "center" as const, gap: 12 },
       stack: { gap: 12 },
-      heading: { color: c.foreground, fontSize: 18, lineHeight: 24, fontWeight: "500" as const },
-      section: { color: c.foreground, fontSize: 15, lineHeight: 20, fontWeight: "600" as const },
-      title: { color: c.foreground, fontSize: 14, lineHeight: 20, fontWeight: "400" as const },
-      body: { color: c.foreground, fontSize: 14, lineHeight: 20 },
-      muted: { color: c.foregroundMuted, fontSize: 13, lineHeight: 18 },
-      small: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16 },
-      danger: { color: c.statusDanger, fontSize: 13, lineHeight: 18 },
-      warning: { color: c.statusWarning, fontSize: 13, lineHeight: 18 },
+      heading: { color: c.foreground, fontSize: font(18), lineHeight: font(24, "xl"), fontWeight: "500" as const },
+      section: { color: c.foreground, fontSize: font(15), lineHeight: font(20, "lg"), fontWeight: "600" as const },
+      title: { color: c.foreground, fontSize: font(14), lineHeight: font(20, "base"), fontWeight: "400" as const },
+      body: { color: c.foreground, fontSize: font(14), lineHeight: font(20, "base") },
+      muted: { color: c.foregroundMuted, fontSize: font(13), lineHeight: font(18, "base") },
+      small: { color: c.foregroundMuted, fontSize: font(12), lineHeight: font(16, "sm") },
+      danger: { color: c.statusDanger, fontSize: font(13), lineHeight: font(18, "base") },
+      warning: { color: c.statusWarning, fontSize: font(13), lineHeight: font(18, "base") },
       // A raised surface for things the owner acts on (needs-you items, forms). Lists are not boxed.
       panel: { borderWidth: 1, borderColor: c.border, borderRadius: 10, padding: compact ? 14 : 16, gap: 10, backgroundColor: c.surface1 },
       list: { borderTopWidth: 1, borderColor: c.border },
       listRow: { borderBottomWidth: 1, borderColor: c.border, paddingVertical: 12, paddingHorizontal: 4, gap: 4 },
       row: { flexDirection: "row" as const, flexWrap: "wrap" as const, gap: 8, alignItems: "center" as const },
       spread: { flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "center" as const, gap: 12 },
-      input: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: (geometry.minHeight - 22) / 2, minHeight: geometry.minHeight, color: c.foreground, backgroundColor: c.surface0, fontSize: 14, lineHeight: 20 },
-      editor: { borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, color: c.foreground, backgroundColor: c.surface0, fontSize: 13, lineHeight: 20, fontFamily: "monospace", minHeight: 260, textAlignVertical: "top" as const },
-      code: { borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface2, fontSize: 12, lineHeight: 18, fontFamily: "monospace" },
+      input: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: (geometry.minHeight - 22) / 2, minHeight: geometry.minHeight, color: c.foreground, backgroundColor: c.surface0, fontSize: font(14), lineHeight: font(20, "base") },
+      editor: { borderWidth: 1, borderColor: c.border, borderRadius: 8, padding: 12, color: c.foreground, backgroundColor: c.surface0, fontSize: font(13, "code"), lineHeight: font(20, "code"), fontFamily: "monospace", minHeight: 260, textAlignVertical: "top" as const },
+      code: { borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, color: c.foreground, backgroundColor: c.surface2, fontSize: font(12, "code"), lineHeight: font(18, "code"), fontFamily: "monospace" },
       chip: { borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 12, minHeight: geometry.minHeight, justifyContent: "center" as const },
       chipOn: { borderColor: c.border, backgroundColor: c.surface2 },
-      chipText: { color: c.foreground, fontSize: 13 },
-      chipTextOn: { color: c.foreground, fontSize: 13, fontWeight: "500" as const },
+      chipText: { color: c.foreground, fontSize: font(13) },
+      chipTextOn: { color: c.foreground, fontSize: font(13), fontWeight: "500" as const },
       primary: { ...geometry, borderWidth: 1, borderColor: c.accent, alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const, backgroundColor: c.accent },
-      primaryText: { color: c.accentForeground, fontSize: 14, fontWeight: "500" as const },
+      primaryText: { color: c.accentForeground, fontSize: font(14), fontWeight: "500" as const },
       secondary: { ...geometry, alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.surface2, backgroundColor: c.surface2 },
-      secondaryText: { color: c.foreground, fontSize: 14, fontWeight: "500" as const },
+      secondaryText: { color: c.foreground, fontSize: font(14), fontWeight: "500" as const },
       dangerButton: { ...geometry, alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const, borderWidth: 1, borderColor: c.statusDanger },
-      dangerText: { color: c.statusDanger, fontSize: 14, fontWeight: "500" as const },
+      dangerText: { color: c.statusDanger, fontSize: font(14), fontWeight: "500" as const },
       quiet: { ...geometry, borderWidth: 1, borderColor: "transparent", alignSelf: "flex-start" as const, flexShrink: 1, justifyContent: "center" as const, alignItems: "center" as const },
-      quietText: { color: c.foregroundMuted, fontSize: 14, fontWeight: "500" as const },
+      quietText: { color: c.foregroundMuted, fontSize: font(14), fontWeight: "500" as const },
       disabled: { opacity: 0.5 },
       badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, borderWidth: 1, borderColor: c.border, backgroundColor: c.surface2, alignSelf: "flex-start" as const },
-      badgeText: { color: c.foregroundMuted, fontSize: 12 },
-      label: { color: c.foregroundMuted, fontSize: 12, lineHeight: 16, fontWeight: "600" as const },
-      groupTitle: { color: c.foreground, fontSize: 13, lineHeight: 18, fontWeight: "600" as const },
+      badgeText: { color: c.foregroundMuted, fontSize: font(12) },
+      label: { color: c.foregroundMuted, fontSize: font(12), lineHeight: font(16, "sm"), fontWeight: "600" as const },
+      groupTitle: { color: c.foreground, fontSize: font(13), lineHeight: font(18, "base"), fontWeight: "600" as const },
       number: { color: c.foregroundMuted, fontWeight: "400" as const },
-      link: { color: c.accent, fontSize: 13, lineHeight: 18 },
+      link: { color: c.accent, fontSize: font(13), lineHeight: font(18, "base") },
       itemRow: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8, minHeight: compact ? 48 : 40, paddingVertical: 6, paddingHorizontal: 6, borderRadius: 8 },
       moreRow: { minHeight: compact ? 40 : 32, justifyContent: "center" as const, paddingLeft: 30, borderRadius: 8 },
       banner: { borderRadius: 10, padding: 12, backgroundColor: c.surface1, borderWidth: 1, borderColor: c.border },
       emptyState: { alignItems: "center" as const, gap: 10, paddingVertical: 36, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderStyle: "dashed" as const, borderColor: c.border },
       optionButton: { borderWidth: 1, borderColor: c.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, minHeight: 36, justifyContent: "center" as const, backgroundColor: c.surface1, gap: 2 },
       recommended: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1, backgroundColor: c.accent },
-      recommendedText: { color: c.accentForeground, fontSize: 11, fontWeight: "600" as const },
+      recommendedText: { color: c.accentForeground, fontSize: font(11), fontWeight: "600" as const },
       statusPill: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 10, minHeight: compact ? 40 : 30 },
       fields: { gap: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: c.border, paddingVertical: 10 },
       fieldRow: { flexDirection: "row" as const, gap: 12, alignItems: "flex-start" as const },
-      fieldLabel: { color: c.foregroundMuted, fontSize: 13, lineHeight: 20, width: 96 },
+      fieldLabel: { color: c.foregroundMuted, fontSize: font(13), lineHeight: font(20, "base"), width: 96 },
       chipLink: { flexDirection: "row" as const, alignItems: "center" as const, gap: 4, borderWidth: 1, borderColor: c.border, borderRadius: 999, paddingHorizontal: 8, minHeight: compact ? 36 : 28, maxWidth: 260 },
       markdown: { borderRadius: 8 },
       activityRow: { flexDirection: "row" as const, gap: 10, paddingVertical: 6 },
@@ -77,14 +79,15 @@ export function useStyles(theme: Theme, compact: boolean) {
       tabBar: { flexDirection: "row" as const, gap: 2, padding: 2, borderRadius: 999, backgroundColor: c.surface1, alignSelf: "flex-start" as const },
       tab: { paddingHorizontal: 12, minHeight: geometry.minHeight - 4, borderRadius: 999, justifyContent: "center" as const, flexDirection: "row" as const, alignItems: "center" as const, gap: 6 },
       tabOn: { backgroundColor: c.surface2 },
-      tabText: { color: c.foregroundMuted, fontSize: 14 },
-      tabTextOn: { color: c.foreground, fontSize: 14, fontWeight: "600" as const },
+      tabText: { color: c.foregroundMuted, fontSize: font(14) },
+      tabTextOn: { color: c.foreground, fontSize: font(14), fontWeight: "600" as const },
       countBadge: { minWidth: 18, height: 18, borderRadius: 999, paddingHorizontal: 5, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: c.statusWarning },
-      countBadgeText: { color: c.surface0, fontSize: 11, fontWeight: "700" as const },
+      countBadgeText: { color: c.surface0, fontSize: font(11), fontWeight: "700" as const },
       card: { borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 14, gap: 8, backgroundColor: c.surface1 },
       // The hover fill every pressable row and link on a screen uses.
       hover: { backgroundColor: c.surface2 },
       focus: { borderColor: c.accent, outlineColor: c.accent, outlineWidth: 2, outlineOffset: 1, outlineStyle: "solid" as const },
+      font,
       touch,
       compact,
     };
@@ -165,7 +168,7 @@ export function Button({ label, onPress, styles, kind = "secondary", disabled = 
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 }}>
         {icon ? <FixedIcon name={icon} size={geometry.iconSize} color={kind === "quiet" && hover ? styles.colors.foreground : textStyle.color} /> : null}
-        <Text style={[textStyle, { fontSize: geometry.fontSize, flexShrink: 1 }, kind === "quiet" && hover ? { color: styles.colors.foreground } : null]} numberOfLines={2}>
+        <Text style={[textStyle, { fontSize: styles.font(geometry.fontSize), flexShrink: 1 }, kind === "quiet" && hover ? { color: styles.colors.foreground } : null]} numberOfLines={2}>
           {label}
         </Text>
       </View>
@@ -262,10 +265,10 @@ const STATUS: Record<Conversation["status"], { label: string; icon: string }> = 
 };
 
 // Status is always an icon and a word, never colour alone.
-export function StatusText({ conversation, styles }: { conversation: Pick<Conversation, "status" | "needsYou" | "requiresAttention" | "attentionReason">; styles: Styles }) {
+export function StatusText({ conversation, styles }: { conversation: Pick<Conversation, "status" | "needsYou" | "requiresAttention" | "attentionReason" | "waitingOn">; styles: Styles }) {
   const c = styles.colors;
-  const state = conversationState(conversation.status, conversation.needsYou, conversation.requiresAttention, conversation.attentionReason);
-  const label = { loading: "Starting", running: "Working", needs_input: "Needs input", failed: "Failed", attention: "Unread result", done: "Idle / Done" }[state];
+  const state = conversationState(conversation.status, conversation.needsYou, conversation.requiresAttention, conversation.attentionReason, conversation.waitingOn);
+  const label = { loading: "Starting", running: "Working", waiting: "Waiting", needs_input: "Needs input", failed: "Failed", attention: "Unread result", done: "Idle / Done" }[state];
   const color = statusColor(c, state);
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

@@ -21,6 +21,13 @@ describe("toConversation", () => {
     expect(toConversation(agent("done", { requiresAttention: true, attentionReason: "finished" }) as never)).toMatchObject({ requiresAttention: true, attentionReason: "finished", needsYou: null });
     expect(toConversation(agent("seen-error", { status: "error", requiresAttention: false, attentionReason: null }) as never).needsYou).toBeNull();
   });
+  it("carries what an idle chat still waits on, from the daemon's count or its running background work, without asking the owner", () => {
+    expect(toConversation(agent("a", { waitingOn: 2 }) as never)).toMatchObject({ waitingOn: 2, needsYou: null });
+    expect(toConversation(agent("a", { backgroundWork: { count: 3, runningCount: 1 } }) as never).waitingOn).toBe(1);
+    expect(toConversation(agent("a", { backgroundWork: { count: 3 } }) as never).waitingOn).toBe(3);
+    expect(toConversation(agent("a") as never).waitingOn).toBe(0);
+    expect(toConversation(agent("a", { waitingOn: 2, archivedAt: "2026-12-01T00:00:00Z" }) as never).waitingOn).toBe(0);
+  });
   it("marks pending permissions and errors as needing the owner", () => {
     expect(toConversation(agent("a", { pendingPermissions: [{ id: "p" }] }) as never).needsYou).toBe("permission");
     expect(toConversation(agent("a", { status: "error" }) as never).needsYou).toBe("error");

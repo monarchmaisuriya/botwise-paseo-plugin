@@ -69,6 +69,20 @@ export async function bindOnCreate(store: BotStore, request: CreateRequest, log:
 // memory tool, so other people's text cannot write what every later conversation reads.
 export type ToolsFor = (source: BindingSource, agentId: string, connector: boolean) => OpenRequest["tools"];
 
+// Botwise's tools that provider tool policy blocked at the latest open, per provider: sorted names, replaced on each
+// open that reports capabilities. Kept in memory for the settings screen; a daemon restart starts it empty.
+export class ToolPolicyNotes {
+  private readonly byProvider = new Map<string, string[]>();
+  record(provider: string, own: readonly string[], disabled: readonly string[]): void {
+    const blocked = [...new Set(disabled)].filter((name) => own.includes(name)).sort();
+    if (blocked.length) this.byProvider.set(provider, blocked);
+    else this.byProvider.delete(provider);
+  }
+  list(): { provider: string; tools: string[] }[] {
+    return [...this.byProvider].map(([provider, tools]) => ({ provider, tools })).sort((a, b) => a.provider.localeCompare(b.provider));
+  }
+}
+
 // What each kind of bot agent is told and given. Workers do code work under a bot but are not the bot: they get
 // nothing. Look-around and tidy-up runs carry their own task in their first message.
 export async function instructOnOpen(store: BotStore, request: OpenRequest, log: Log, toolsFor: ToolsFor): Promise<PluginHookResult<"agent.open.before">> {
@@ -95,8 +109,14 @@ export async function instructOnOpen(store: BotStore, request: OpenRequest, log:
     if (problem) throw new Error(problem);
   }
   const connector = bound.source === "env" && connectorThread(request.metadata) !== null;
-  const tools = toolsFor(bound.source, request.agentId, connector).filter((tool) => bot.memoryEnabled || !["bot_remember", "bot_forget"].includes(tool.name));
-  const instructions = bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source, connector) : backgroundInstructions(bot, soul.text, memory.text, bound.source);
+  // What this session can take. A host that predates capabilities sends none: everything, as before.
+  const capabilities = request.capabilities as OpenRequest["capabilities"] | undefined;
+  const blocked = new Set(capabilities?.disabledTools ?? []);
+  const offered = toolsFor(bound.source, request.agentId, connector).filter((tool) => bot.memoryEnabled || !["bot_remember", "bot_forget"].includes(tool.name));
+  const tools = capabilities?.tools === false ? [] : offered.filter((tool) => !blocked.has(tool.name));
+  const given = new Set(tools.map((tool) => tool.name));
+  const has = (name: string) => given.has(name);
+  const instructions = capabilities?.appendSystemPrompt === false ? null : bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source, connector, has) : backgroundInstructions(bot, soul.text, memory.text, bound.source, has);
   return {
     ...request,
     appendSystemPrompt: instructions ? [...(request.appendSystemPrompt ?? []), instructions] : request.appendSystemPrompt,

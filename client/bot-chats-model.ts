@@ -26,6 +26,13 @@ export function chatState(chat: BotChat): { text: string; tone: ChatTone } {
   return { text: `${chat.botName} · ${CHAT_STATE_LABELS[state]}${from}`, tone };
 }
 
+// The Bots heading's counts. A chat waiting on work it started is busy, so it counts as working, never as waiting for you.
+export function headerCounts(chats: readonly BotChat[]): { needsYou: number; failed: number; unread: number; working: number } {
+  const states = chats.map(chatStatus);
+  const count = (...wanted: string[]) => states.filter((state) => wanted.includes(state)).length;
+  return { needsYou: count("needs_input"), failed: count("failed"), unread: count("attention"), working: count("running", "loading", "waiting") };
+}
+
 // The row's age, short enough for the sidebar: now, 5m, 3h, 2d, 4w.
 export function shortAge(iso: string, now = Date.now()): string {
   const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));

@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { PluginHandlerContext, PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
-import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot } from "./shared/bots";
+import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot, toolPolicyRpc } from "./shared/bots";
 import { type Automation, isOpen } from "./shared/items";
 import { AutomationStore, dispatchFingerprint } from "./server/automations";
 import { AutomationFolderError, resolveFolder } from "./server/automation-folder";
 import { lookAround, tidyUp } from "./server/background";
-import { bindOnCreate, binding, boundBotId, connectorThread, instructOnOpen } from "./server/hooks";
+import { bindOnCreate, binding, boundBotId, connectorThread, instructOnOpen, ToolPolicyNotes } from "./server/hooks";
 import { ItemStore } from "./server/items";
 import { notifyIfBackground, notifyItem } from "./server/notify";
 import { resolveDataRoot } from "./server/paseo-home";
@@ -103,6 +103,13 @@ export default function contribute(server: PluginServerContext) {
     }
     return toolSets[source === "env" && connector ? "connector" : source];
   };
+
+  // Every tool Botwise can attach, across sources, for matching a provider's tool policy against Botwise's own tools.
+  const allToolNames = async () => {
+    await toolsFor("app", false);
+    return [...new Set(Object.values(toolSets!).flat().map((tool) => tool.name))];
+  };
+  const toolPolicy = new ToolPolicyNotes();
 
   const attention = createAttentionFeed(server, getStores, (paseo) => services.connect(paseo));
 
@@ -209,6 +216,7 @@ export default function contribute(server: PluginServerContext) {
     runAutomationNow: async (paseo, bot, automation) => { await runAutomation(paseo, bot, automation, new Date(), true); return true; },
   };
   registerRpcs(server, services);
+  server.handle(toolPolicyRpc, () => ({ blocked: toolPolicy.list() }));
   registerHomeRpcs(server, services);
   registerWorkflowRpcs(server, services);
   registerPipelineRpcs(server, services, getPipelineRuntime);
@@ -241,6 +249,8 @@ export default function contribute(server: PluginServerContext) {
       if (request.purpose !== "interactive" || !boundBotId(request.metadata)) return undefined;
       const source = binding(request.metadata)?.source ?? "app";
       const tools = await toolsFor(source, connectorThread(request.metadata) !== null);
+      const capabilities = request.capabilities as typeof request.capabilities | undefined;
+      if (capabilities) toolPolicy.record(request.provider, await allToolNames(), capabilities.disabledTools);
       return instructOnOpen(await getStore(), request, log, () => tools as never);
     }),
     server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
