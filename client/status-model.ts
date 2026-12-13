@@ -1,16 +1,23 @@
 import { type BotAttention, needs } from "../shared/bots";
 import { chatStatus, type AttentionReason, type ChatState } from "../shared/chat-state";
 export type StatusState = ChatState;
-export const STATUS_MOTION: Record<StatusState, { label: string; duration: number; ring: boolean }> = {
-  loading: { label: "Starting", duration: 800, ring: true },
-  running: { label: "Working", duration: 800, ring: true },
-  // Busy like Working and drawn in its colour, but still: the agent waits on work it started, not on the owner.
-  waiting: { label: "Waiting", duration: 0, ring: true },
-  needs_input: { label: "Needs input", duration: 3200, ring: true },
-  failed: { label: "Failed", duration: 0, ring: true },
-  attention: { label: "Unread result", duration: 3200, ring: true },
-  done: { label: "Idle / done", duration: 0, ring: false },
+// Morphise's status spinner speeds: one turn per 0.9 s while busy, 2.4 s for everything else that shows a mark.
+export const STATUS_SPIN_MS = { fast: 900, slow: 2400 } as const;
+// A duration of 0 means no mark: a settled state has nothing to report, as in Morphise.
+export const STATUS_MOTION: Record<StatusState, { label: string; duration: number }> = {
+  loading: { label: "Starting", duration: STATUS_SPIN_MS.fast },
+  running: { label: "Working", duration: STATUS_SPIN_MS.fast },
+  // Busy like Working and drawn like it: the agent waits on work it started, not on the owner.
+  waiting: { label: "Waiting", duration: STATUS_SPIN_MS.fast },
+  needs_input: { label: "Needs input", duration: STATUS_SPIN_MS.slow },
+  failed: { label: "Failed", duration: STATUS_SPIN_MS.slow },
+  attention: { label: "Unread result", duration: STATUS_SPIN_MS.slow },
+  done: { label: "Idle / done", duration: 0 },
 };
+
+export function hasStatusMark(state: StatusState): boolean {
+  return STATUS_MOTION[state].duration > 0;
+}
 
 export function conversationState(status: string, needsYou: "permission" | "error" | null, requiresAttention?: boolean, attentionReason?: AttentionReason, waitingOn?: number): StatusState {
   return chatStatus({ status, needsYou, requiresAttention, attentionReason, waitingOn });
@@ -62,4 +69,23 @@ export function statusColor(colors: { accent: string; statusWarning: string; sta
   if (state === "attention") return colors.statusSuccess;
   if (state === "done") return colors.foregroundMuted;
   return colors.accent;
+}
+
+// Morphise's working blue, fixed because Paseo themes have no blue. Only the spinner uses it: on a light surface it is
+// below the 4.5:1 text contrast floor, so status text keeps statusColor.
+const WORKING_ON_DARK = "#5caaf6";
+const WORKING_ON_LIGHT = "#268ae0";
+
+function isDarkSurface(color: string): boolean {
+  const value = color.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value)?.[1];
+  const full = hex ? (hex.length === 3 ? [...hex].map((digit) => digit + digit).join("") : hex.slice(0, 6)) : null;
+  const rgb = full ? [0, 2, 4].map((at) => parseInt(full.slice(at, at + 2), 16)) : /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*[\d.]+\s*)?\)$/i.exec(value)?.slice(1, 4).map(Number);
+  // A form this does not read (a colour name) counts as dark, as Paseo's default theme is.
+  return !rgb || 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 128;
+}
+
+export function statusMarkColor(colors: Parameters<typeof statusColor>[0] & { surface0: string }, state: StatusState): string {
+  if (state === "loading" || state === "running" || state === "waiting") return isDarkSurface(colors.surface0) ? WORKING_ON_DARK : WORKING_ON_LIGHT;
+  return statusColor(colors, state);
 }

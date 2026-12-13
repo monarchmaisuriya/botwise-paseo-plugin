@@ -6,13 +6,14 @@ import { type BotTemplate, TEMPLATES } from "../shared/templates";
 import { AVATAR_SVGS } from "./avatars";
 import { type Styles, Tip } from "./ui";
 import { StatusIndicator } from "./status-indicator";
-import { itemState, type StatusState } from "./status-model";
+import { hasStatusMark, itemState, type StatusState } from "./status-model";
 import { monochromeColor, monochromeSvg } from "./monochrome";
 
-// A bot's picture: one of Botwise's robot faces on a tile of the bot's color, with an optional status dot.
+// A bot's picture: one of Botwise's robot faces on a tile of the bot's color, with a status spinner badge when its state has a mark.
 export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false }: { avatar: BotAvatarValue | null | undefined; size: number; dot?: "needs" | "working" | null; state?: StatusState; styles: Styles; monochrome?: boolean }) {
   const mascot = avatar?.mascot ?? DEFAULT_MASCOT;
   const c = styles.colors;
+  const badge = state ?? (dot ? (dot === "needs" ? "needs_input" : "running") : null);
   const color = avatar?.color ?? DEFAULT_AVATAR_COLOR;
   const svg = AVATAR_SVGS[mascot] ?? AVATAR_SVGS[DEFAULT_MASCOT];
   return (
@@ -20,7 +21,7 @@ export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false
       <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: monochrome ? monochromeColor(color) : color, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
         <Icon icon={{ svg: monochrome ? monochromeSvg(svg) : svg }} size={Math.round(size * 0.92)} color={monochrome ? monochromeColor(c.foreground) : c.foreground} />
       </View>
-      {state || dot ? <View style={{ position: "absolute", right: -3, bottom: -3, padding: 2, borderRadius: 999, backgroundColor: c.surface0 }}><StatusIndicator state={state ?? (dot === "needs" ? "needs_input" : "running")} colors={c} size={Math.max(10, Math.round(size * 0.3))} /></View> : null}
+      {badge && hasStatusMark(badge) ? <View style={{ position: "absolute", right: -3, bottom: -3, padding: 2, borderRadius: 999, backgroundColor: c.surface0 }}><StatusIndicator state={badge} colors={c} size={Math.max(10, Math.round(size * 0.3))} /></View> : null}
     </View>
   );
 }
@@ -82,8 +83,8 @@ export function PicturePicker({ value, onChange, styles }: { value: BotAvatarVal
   );
 }
 
-// Status icons: Needs you a filled dot, In progress a ring, Waiting a hollow ring, Planned a dashed
-// circle, Done a check, Canceled a slashed circle. Always shown with the status word nearby.
+// An item's status mark: Needs you a slow amber spinner, Working and Waiting a fast blue one; Planned, Done and
+// Canceled draw nothing. Always shown with the status word nearby.
 export function StatusIcon({ status, styles, size = 14 }: { status: ItemStatus; styles: Styles; size?: number }) {
   return <StatusIndicator state={itemState(status)} colors={styles.colors} size={size} label={status.replace(/_/g, " ")} />;
 }
