@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.22.0] - 2026-12-13
+
+- Status marks are now Morphise's mini spinners: a faint ring with one bright quarter turning, no centre dot. Starting, Working and Waiting are blue and turn fast (0.9 s); Needs input, Failed and Unread turn slowly (2.4 s). Failed now turns too, and Waiting is no longer a still dashed ring.
+- Idle / Done shows no mark, as a settled chat does in Morphise; the status word still shows beside it. A settled bot's avatar has no badge, and an automation whose last run succeeded shows its calendar icon.
+- Status text keeps the theme's colours; only the spinner uses Morphise's blue, which is too light for text on light themes.
+
 ## [2.21.0] - 2026-12-12
 
 - A bot chat that has finished its turn but is still waiting on background work or agents it started now shows Waiting, in the Working colour, and counts as working in the Bots heading instead of waiting for you.

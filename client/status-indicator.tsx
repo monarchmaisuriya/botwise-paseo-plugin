@@ -1,8 +1,8 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Animated, AppState, Easing, Platform, View } from "react-native";
-import { STATUS_MOTION, statusColor, type StatusState } from "./status-model";
+import { hasStatusMark, STATUS_MOTION, statusMarkColor, type StatusState } from "./status-model";
 
-type Colors = Parameters<typeof statusColor>[0];
+type Colors = Parameters<typeof statusMarkColor>[0];
 let motionAllowed = false;
 const listeners = new Set<() => void>();
 let release: (() => void) | undefined;
@@ -43,15 +43,15 @@ export function StatusIndicator({ state, colors, size = 12, label }: { state: St
     loop.start();
     return () => { loop.stop(); rotation.stopAnimation(); rotation.setValue(0); };
   }, [allowed, motion.duration, rotation]);
-  const color = statusColor(colors, state);
-  const stroke = size / 8;
-  // Waiting is Paseo's still, dashed ring in the running colour, with no centre dot.
-  if (state === "waiting") return <View testID="botwise-status-waiting" accessible accessibilityRole="image" accessibilityLabel={label ?? motion.label} style={{ width: size, height: size, flexShrink: 0, borderRadius: size, borderWidth: stroke, borderStyle: "dashed", borderColor: color }} />;
+  const color = statusMarkColor(colors, state);
+  // Morphise's mini spinner: a faint ring with one full-colour quarter turning round it. Its size follows the box
+  // (8 px in the usual 12 px box); a settled state keeps the box, label and test id but draws nothing.
+  const ring = Math.max(7, Math.round((size * 2) / 3));
+  const circle = { position: "absolute" as const, width: ring, height: ring, borderRadius: ring, borderWidth: 1.5 };
   return <View testID={`botwise-status-${state}`} accessible accessibilityRole="image" accessibilityLabel={label ?? motion.label} style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
-    <View style={{ width: size / 2, height: size / 2, borderRadius: size, backgroundColor: color, opacity: state === "done" ? 0.6 : 1 }} />
-    {motion.ring ? <>
-      <View style={{ position: "absolute", width: size, height: size, borderRadius: size, borderWidth: stroke, borderColor: color, opacity: 0.3 }} />
-      {motion.duration ? <Animated.View style={{ position: "absolute", width: size, height: size, borderRadius: size, borderWidth: stroke, borderColor: "transparent", borderTopColor: color, opacity: 0.9, transform: [{ rotate: rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }} /> : null}
+    {hasStatusMark(state) ? <>
+      <View style={{ ...circle, borderColor: color, opacity: 0.3 }} />
+      <Animated.View style={{ ...circle, borderColor: "transparent", borderTopColor: color, transform: [{ rotate: rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }} />
     </> : null}
   </View>;
 }

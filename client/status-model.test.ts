@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { botState, conversationState, itemState, outcomeState, STATUS_MOTION, statusColor } from "./status-model";
+import { botState, conversationState, hasStatusMark, itemState, outcomeState, STATUS_MOTION, STATUS_SPIN_MS, statusColor, statusMarkColor } from "./status-model";
 
 it("shows unread completed turns separately from read idle chats", () => {
   expect(conversationState("idle", null, true, "finished")).toBe("attention");
@@ -19,14 +19,29 @@ it("matches Morphise precedence across permission, failure, working, unread and 
   expect(botState(true, [{ status: "idle", needsYou: null, archived: false, requiresAttention: true, attentionReason: "finished" }], false, false, null)).toBe("attention");
 });
 
-it("uses the Morphise default motion language for all six states", () => {
-  expect(STATUS_MOTION.loading.duration).toBe(800);
-  expect(STATUS_MOTION.running.duration).toBe(800);
-  expect(STATUS_MOTION.needs_input.duration).toBe(3200);
-  expect(STATUS_MOTION.attention.duration).toBe(3200);
-  expect(STATUS_MOTION.failed).toEqual({ label: "Failed", duration: 0, ring: true });
-  expect(STATUS_MOTION.done.ring).toBe(false);
-  expect(STATUS_MOTION.done.duration).toBe(0);
+it("turns busy marks fast and the owner's, failed and unread marks slowly, as Morphise's spinners do", () => {
+  for (const state of ["loading", "running", "waiting"] as const) expect(STATUS_MOTION[state].duration).toBe(STATUS_SPIN_MS.fast);
+  for (const state of ["needs_input", "failed", "attention"] as const) expect(STATUS_MOTION[state].duration).toBe(STATUS_SPIN_MS.slow);
+  expect(STATUS_SPIN_MS).toEqual({ fast: 900, slow: 2400 });
+});
+
+it("draws no mark for a settled state and a mark for every other", () => {
+  expect(hasStatusMark("done")).toBe(false);
+  for (const state of ["loading", "running", "waiting", "needs_input", "failed", "attention"] as const) expect(hasStatusMark(state)).toBe(true);
+});
+
+it("draws busy marks in Morphise's working blue for the surface, leaving status text colours alone", () => {
+  const theme = { accent: "teal", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" };
+  for (const state of ["loading", "running", "waiting"] as const) {
+    expect(statusMarkColor({ ...theme, surface0: "#141414" }, state)).toBe("#5caaf6");
+    expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, state)).toBe("#268ae0");
+    expect(statusMarkColor({ ...theme, surface0: "rgb(250, 250, 250)" }, state)).toBe("#268ae0");
+    expect(statusMarkColor({ ...theme, surface0: "black" }, state)).toBe("#5caaf6");
+    expect(statusColor(theme, state)).toBe("teal");
+  }
+  expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, "needs_input")).toBe("amber");
+  expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, "failed")).toBe("red");
+  expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, "attention")).toBe("green");
 });
 
 it("keeps permission and error precedence over running state", () => {

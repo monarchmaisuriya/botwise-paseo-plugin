@@ -67,7 +67,7 @@ Look around uses your agent plan and needs a Claude Code bot in read-only plan m
 
 ## Bots in the sidebar
 
-State indicators follow one dot-and-ring language throughout Botwise: fast rotation for starting/working, slow rotation for needs-input/unread, a stationary ring for failure and a stationary dot for idle/done. They follow Morphise's default chat indicator style without requiring Morphise. Reduced motion stops rotation, and inactive apps pause it. Status text remains alongside indicators; custom Morphise speed/color preferences are separate.
+State indicators are Morphise's mini spinners throughout Botwise: a faint ring with one bright quarter turning round it. Starting, working and waiting are a fixed blue and turn fast; needs-input, failed and unread use the theme's warning, danger and success colours and turn slowly; idle/done shows no mark. They match Morphise without requiring it. Reduced motion stops rotation, and inactive apps pause it. Status text remains alongside indicators; custom Morphise speed/color preferences are separate.
 
 A **Bots** section appears in Morphise's desktop/web sidebar view, in its ordered bottom slot when available. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. State changes follow Paseo's live agent updates rather than waiting for a polling interval. Each chat row has three lines, like a chat row in Paseo or Morphise:
 
@@ -81,7 +81,7 @@ All available eligible chats scroll immediately inside the fixed-height area, wi
 
 The chat section is hidden in Paseo's normal sidebar, other plugin sidebar views, and native clients. The separate **Botwise** navigation entry remains available outside Morphise; Morphise retains its bot-attention block.
 
-**Mute inactive chats** in Botwise's Sidebar settings makes settled chat content monochrome at your chosen **Muted chat opacity**: 25–100% in 5% steps, default 75%. State indicators always retain their theme colors and normal indicator opacity. At 100%, the remaining content stays monochrome without fading. Working, starting, approval, error and unread chats stay bright. Hover or keyboard focus restores color and opacity, as does the currently focused chat. Muting is off by default and both choices are saved per device. Appearance only: no notifications are muted and no chats are hidden. Fading reduces contrast; turn muting off to keep the normal appearance.
+**Mute inactive chats** in Botwise's Sidebar settings makes settled chat content monochrome at your chosen **Muted chat opacity**: 25–100% in 5% steps, default 75%. State indicators always keep their colours and normal indicator opacity. At 100%, the remaining content stays monochrome without fading. Working, starting, approval, error and unread chats stay bright. Hover or keyboard focus restores color and opacity, as does the currently focused chat. Muting is off by default and both choices are saved per device. Appearance only: no notifications are muted and no chats are hidden. Fading reduces contrast; turn muting off to keep the normal appearance.
 
 ## Code work and safety
 

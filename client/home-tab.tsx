@@ -12,7 +12,7 @@ import { AutomationRuns, runLabel } from "./automation-runs";
 import { uncertainAutomationCount } from "./bot-navigation";
 import { NeedsYouCard } from "./needs-you";
 import { StatusIndicator } from "./status-indicator";
-import { outcomeState } from "./status-model";
+import { hasStatusMark, outcomeState } from "./status-model";
 import { Button, Disclosure, errorText, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
 
 const NEEDS_YOU_CAP = 5;
@@ -122,7 +122,7 @@ function AutomationRow({ automation, botId, styles, onEdit, editDisabled, compac
   return (
     <View style={[styles.itemRow, { alignItems: "flex-start" }]}>
       <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
-        {last?.outcome ? <StatusIndicator state={outcomeState(last.outcome)} colors={c} size={14} label={last.outcome.replace(/_/g, " ")} /> : <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />}
+        {last?.outcome && hasStatusMark(outcomeState(last.outcome)) ? <StatusIndicator state={outcomeState(last.outcome)} colors={c} size={14} label={last.outcome.replace(/_/g, " ")} /> : <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />}
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
       <Tip styles={styles} tooltip={editDisabled ? "Save or cancel the open draft before editing another automation" : `Edit ${automation.name}: schedule, prompt and where it runs`} accessibilityRole="button" accessibilityLabel={`Edit ${automation.name}`} accessibilityState={{ disabled: editDisabled }} disabled={editDisabled} onPress={onEdit} style={{ gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
