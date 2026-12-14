@@ -1,5 +1,5 @@
 import { Icon } from "@getpaseo/plugin/client/ui";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { AVATAR_COLORS, type BotAvatar as BotAvatarValue, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MASCOTS } from "../shared/bots";
 import type { ItemStatus } from "../shared/items";
 import { type BotTemplate, TEMPLATES } from "../shared/templates";
@@ -29,9 +29,15 @@ export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false
       {/* Morphise's source-tile corner: the spinner (7 px on a picture under 24 px, else 8) in a 2 px disc, on the
           picture's lower-right corner. The disc is the surface behind the picture, so the spinner reads as cut out of it
           and keeps its contrast on light pictures, as it does on Morphise's dark tile. */}
-      {badge && hasStatusMark(badge) ? <View style={{ position: "absolute", right: inset, bottom: inset, padding: 2, borderRadius: 999, backgroundColor: c.surface0 }}><StatusIndicator state={badge} colors={c} size={size < 24 ? 7 : 8} /></View> : null}
+      {badge && hasStatusMark(badge) ? <View style={{ position: "absolute", right: inset, bottom: inset, padding: 2, borderRadius: 999, backgroundColor: sidebarSurface(c.surface0) }}><StatusIndicator state={badge} colors={c} size={size < 24 ? 7 : 8} /></View> : null}
     </View>
   );
+}
+
+// The sidebar's own surface on web, which Paseo exposes as a CSS variable and can differ from surface0, as Morphise's
+// corner discs use; native has no CSS variables, so surface0 there.
+function sidebarSurface(surface0: string): string {
+  return Platform.OS === "web" ? `var(--colors-surface-sidebar, ${surface0})` : surface0;
 }
 
 // The light colors (skipping white) cycle through the templates, so each has a tile of its own.

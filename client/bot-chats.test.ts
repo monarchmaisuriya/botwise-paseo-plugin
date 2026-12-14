@@ -44,7 +44,6 @@ describe("Bot chats section", () => {
     expect(row).toContain('chatTooltip(chat, place, preview, now)');
     expect(row).toContain('opacity: dim ? mutedOpacity / 100 : 1');
     expect(row).toContain('filter: "grayscale(1)"');
-
   });
   it("keeps the Morphise baseline custom heading and starts hidden with native hooks unconditional", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
