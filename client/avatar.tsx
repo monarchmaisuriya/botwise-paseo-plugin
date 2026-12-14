@@ -16,12 +16,20 @@ export function BotAvatar({ avatar, size, dot, state, styles, monochrome = false
   const badge = state ?? (dot ? (dot === "needs" ? "needs_input" : "running") : null);
   const color = avatar?.color ?? DEFAULT_AVATAR_COLOR;
   const svg = AVATAR_SVGS[mascot] ?? AVATAR_SVGS[DEFAULT_MASCOT];
+  const tile = monochrome ? monochromeColor(color) : color;
+  // A flush disc fits a 24 px picture's corner; on larger, rounder pictures it moves in along the diagonal so it stays
+  // on the corner's curve instead of poking past it.
+  const radius = Math.round(size * 0.28), disc = (size < 24 ? 7 : 8) + 4;
+  const inset = Math.max(0, Math.round((radius - disc / 2) * (1 - Math.SQRT1_2)));
   return (
     <View style={{ width: size, height: size }} accessible={false}>
-      <View style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), backgroundColor: monochrome ? monochromeColor(color) : color, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: size, height: size, borderRadius: radius, backgroundColor: tile, overflow: "hidden", alignItems: "center", justifyContent: "center" }}>
         <Icon icon={{ svg: monochrome ? monochromeSvg(svg) : svg }} size={Math.round(size * 0.92)} color={monochrome ? monochromeColor(c.foreground) : c.foreground} />
       </View>
-      {badge && hasStatusMark(badge) ? <View style={{ position: "absolute", right: -3, bottom: -3, padding: 2, borderRadius: 999, backgroundColor: c.surface0 }}><StatusIndicator state={badge} colors={c} size={Math.max(10, Math.round(size * 0.3))} /></View> : null}
+      {/* Morphise's source-tile corner: the spinner (7 px on a picture under 24 px, else 8) in a 2 px disc, on the
+          picture's lower-right corner. The disc is the surface behind the picture, so the spinner reads as cut out of it
+          and keeps its contrast on light pictures, as it does on Morphise's dark tile. */}
+      {badge && hasStatusMark(badge) ? <View style={{ position: "absolute", right: inset, bottom: inset, padding: 2, borderRadius: 999, backgroundColor: c.surface0 }}><StatusIndicator state={badge} colors={c} size={size < 24 ? 7 : 8} /></View> : null}
     </View>
   );
 }

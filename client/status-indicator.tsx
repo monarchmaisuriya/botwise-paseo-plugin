@@ -44,9 +44,9 @@ export function StatusIndicator({ state, colors, size = 12, label }: { state: St
     return () => { loop.stop(); rotation.stopAnimation(); rotation.setValue(0); };
   }, [allowed, motion.duration, rotation]);
   const color = statusMarkColor(colors, state);
-  // Morphise's mini spinner: a faint ring with one full-colour quarter turning round it. Its size follows the box
-  // (8 px in the usual 12 px box); a settled state keeps the box, label and test id but draws nothing.
-  const ring = Math.max(7, Math.round((size * 2) / 3));
+  // Morphise's mini spinner: a faint ring with one full-colour quarter turning round it, 8 px as in Morphise (smaller only
+  // when the box is); a settled state keeps the box, label and test id but draws nothing.
+  const ring = Math.min(size, 8);
   const circle = { position: "absolute" as const, width: ring, height: ring, borderRadius: ring, borderWidth: 1.5 };
   return <View testID={`botwise-status-${state}`} accessible accessibilityRole="image" accessibilityLabel={label ?? motion.label} style={{ width: size, height: size, flexShrink: 0, alignItems: "center", justifyContent: "center" }}>
     {hasStatusMark(state) ? <>

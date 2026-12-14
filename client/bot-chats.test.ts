@@ -13,10 +13,10 @@ describe("Bot chats section", () => {
   it("restores the avatar, age, preview and workspace metadata expected by Morphise", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");
     const row = source.slice(source.indexOf("function ChatRow("), source.indexOf("export function BotChatsSection"));
-    expect(row).toContain('<BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles}');
-    expect(row.match(/<StatusIndicator\b/g)).toHaveLength(1);
+    expect(row).toContain('<BotAvatar avatar={chat.avatar} size={22} state={indicator} styles={avatarStyles}');
+    // The chat's status sits on the avatar's corner, as Morphise puts a row's status on its source tile; not on the title line.
+    expect(row.match(/<StatusIndicator\b/g)).toBeNull();
     expect(row).toContain('width: 28');
-    expect(row).toContain('size={12}');
     expect(row).toContain('shortAge(chat.updatedAt, now)');
     expect(row).toContain('fontWeight: waitingRow ? "600" : "500"');
     expect(row).toContain('fontSize: font(13)');
@@ -44,7 +44,7 @@ describe("Bot chats section", () => {
     expect(row).toContain('chatTooltip(chat, place, preview, now)');
     expect(row).toContain('opacity: dim ? mutedOpacity / 100 : 1');
     expect(row).toContain('filter: "grayscale(1)"');
-    expect(row).toContain('<StatusIndicator state={indicator} colors={indicatorColors}');
+
   });
   it("keeps the Morphise baseline custom heading and starts hidden with native hooks unconditional", () => {
     const source = readFileSync(new URL("./bot-chats.tsx", import.meta.url), "utf8");

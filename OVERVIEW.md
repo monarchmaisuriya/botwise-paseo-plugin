@@ -67,7 +67,7 @@ Look around uses your agent plan and needs a Claude Code bot in read-only plan m
 
 ## Bots in the sidebar
 
-State indicators are Morphise's mini spinners throughout Botwise: a faint ring with one bright quarter turning round it. Starting, working and waiting are a fixed blue and turn fast; needs-input, failed and unread use the theme's warning, danger and success colours and turn slowly; idle/done shows no mark. They match Morphise without requiring it. Reduced motion stops rotation, and inactive apps pause it. Status text remains alongside indicators; custom Morphise speed/color preferences are separate.
+State indicators are Morphise's mini spinners throughout Botwise: a faint ring with one bright quarter turning round it. Starting, working and waiting are a fixed blue and turn fast; needs-input, failed and unread use the theme's warning, danger and success colours and turn slowly; idle/done shows no mark. Spinners are Morphise's size, and a bot chat's status sits on the corner of its bot's picture, where Morphise puts a workspace's status on its source icon. They match Morphise without requiring it. Reduced motion stops rotation, and inactive apps pause it. Status text remains alongside indicators; custom Morphise speed/color preferences are separate.
 
 A **Bots** section appears in Morphise's desktop/web sidebar view, in its ordered bottom slot when available. Its heading shows how many bot chats are open, with "waiting" and "working" badges, plus buttons for **New bot** and **Open Botwise**. State changes follow Paseo's live agent updates rather than waiting for a polling interval. Each chat row has three lines, like a chat row in Paseo or Morphise:
 

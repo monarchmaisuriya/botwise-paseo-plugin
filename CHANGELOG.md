@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.23.0] - 2026-12-14
+
+- A bot chat's status spinner moves from the title line to the lower-right corner of the bot's picture, cut out of the picture in a small disc, as Morphise shows a workspace's status on its source icon. The title line starts with the title.
+- Every status spinner is Morphise's size: 8 px, or 7 px on a picture under 24 px. Bot pictures on the Bots screen and bot page carry the same corner spinner.
+
 ## [2.22.0] - 2026-12-13
 
 - Status marks are now Morphise's mini spinners: a faint ring with one bright quarter turning, no centre dot. Starting, Working and Waiting are blue and turn fast (0.9 s); Needs input, Failed and Unread turn slowly (2.4 s). Failed now turns too, and Waiting is no longer a still dashed ring.
