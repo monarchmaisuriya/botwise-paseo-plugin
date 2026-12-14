@@ -58,7 +58,6 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
   const focusedComposers = useComposers({ focused: true });
   const current = ownComposers.some((composer) => focusedComposers.includes(composer));
   const dim = muteInactive && inactiveChat(chat) && !current && !focused && !rowHovered && !menuHovered;
-  const indicatorColors = c;
   const font = fontScale(theme.fontSize);
   const mutedStyle = { opacity: dim ? mutedOpacity / 100 : 1, ...(Platform.OS === "web" && dim ? { filter: "grayscale(1)" } : {}) };
   if (dim && Platform.OS !== "web") c = { ...c, foreground: monochromeColor(c.foreground), foregroundMuted: monochromeColor(c.foregroundMuted), statusSuccess: monochromeColor(c.statusSuccess), statusDanger: monochromeColor(c.statusDanger) };
@@ -124,12 +123,11 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
       {/* Provider identity is in the tooltip, not a static mark that resembles activity. */}
       <View style={[{ width: 28, alignItems: "center", gap: 5, paddingTop: 1 }, mutedStyle]}>
         <Pressable ref={botTip as never} accessibilityRole="button" accessibilityLabel={`Open ${chat.botName}'s page`} onPress={onOpenBot} hitSlop={4} style={(state) => ({ borderRadius: 7, opacity: state.pressed ? 0.7 : 1, transform: [{ scale: hovered(state) ? 1.06 : 1 }] })}>
-          <BotAvatar avatar={chat.avatar} size={22} styles={avatarStyles} monochrome={dim && Platform.OS !== "web"} />
+          <BotAvatar avatar={chat.avatar} size={22} state={indicator} styles={avatarStyles} monochrome={dim && Platform.OS !== "web"} />
         </Pressable>
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
-          <StatusIndicator state={indicator} colors={indicatorColors} size={12} label={state.text} />
           <Text testID="botwise-chat-title" style={[{ flex: 1, minWidth: 0, color: c.foreground, fontSize: font(13), fontWeight: waitingRow ? "600" : "500" }, mutedStyle]} numberOfLines={1}>
             {title}
           </Text>
