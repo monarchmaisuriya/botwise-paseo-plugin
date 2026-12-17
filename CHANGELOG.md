@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.26.0] - 2026-12-17
+
+- **Tools**: give a bot MCP servers, by URL or by a command on this computer, or copy one from Claude Code, Claude Desktop or Cursor with one click (copied servers start switched off). Chats you start and their workers get them; automation and webhook runs, delegated chats, chats from Slack, GitHub or Jira and Look around never do. Keys stay in the bot's private folder and are never shown.
+- Workers can be started only from chats you started, not from automation or webhook runs or delegated chats.
+- **Questions in chat**: when a bot asks you something, the question shows in its chat as a card with its options. Answer there; the card turns to Answered wherever you answered.
+- **Pin and rename chats** from a chat row's menu. Pinned chats stay at the top of the Bots list.
+- **Settings** are grouped (Knowledge, Work, Access, Bot) with a search box; searching never closes an open section or drops unsaved text.
+
 ## [2.25.0] - 2026-12-17
 
 - **Always allow** in Needs you remembers a shell command for that bot: exactly that command, with the same tool options, in the folder shown on the card, runs again without asking. Commands that look like they carry a secret are not remembered. Only chats you started use them; automation and webhook runs, workers, delegated chats and chats from Slack, GitHub or Jira always ask. Settings → Remembered commands lists them, with how often each was used, and removes them.

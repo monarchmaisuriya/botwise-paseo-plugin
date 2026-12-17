@@ -25,6 +25,7 @@ import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
 import { deliverRunResult, lastTurnText } from "./server/automation-runs";
 import { MemoryFiles } from "./server/memory-files";
+import { BotMcpServers, mcpServersFor } from "./server/mcp-servers";
 import { WorkerStore } from "./server/workers";
 import { sendWorkerModeNotices } from "./server/worker-mode-notice";
 import { FollowUpLedger, runFollowUp } from "./server/follow-up";
@@ -310,7 +311,7 @@ export default function contribute(server: PluginServerContext) {
       const tools = await toolsFor(source, connectorThread(request.metadata) !== null);
       const capabilities = request.capabilities as typeof request.capabilities | undefined;
       if (capabilities) toolPolicy.record(request.provider, await allToolNames(), capabilities.disabledTools);
-      return instructOnOpen(await getStore(), request, log, () => tools as never);
+      return instructOnOpen(await getStore(), request, log, () => tools as never, async (botId, boundSource, metadata) => mcpServersFor(new BotMcpServers(await getStore()), botId, { source: boundSource }, metadata));
     }),
     server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
       refreshFor(agent, paseo);

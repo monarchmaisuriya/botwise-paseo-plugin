@@ -1,3 +1,4 @@
+import { byPin } from "./chat-prefs";
 import { type Bot, type BotAttention, type BotChat, type Conversation, DEFAULT_AVATAR_COLOR, DEFAULT_MASCOT, MAX_SIDEBAR_CHATS } from "../shared/bots";
 import { chatStatus } from "../shared/chat-state";
 
@@ -57,6 +58,8 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
         model: conversation.model,
         pending: conversation.requests.length,
         waitingOn: conversation.waitingOn,
+        pinned: false,
+        pinnedAt: null,
       });
     }
   }
@@ -65,11 +68,14 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
 
 export function selectChats(chats: readonly BotChat[], options: { sort: "attention" | "recent" }, limit = MAX_SIDEBAR_CHATS): { chats: BotChat[]; total: number } {
   const eligible = [...chats].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  if (options.sort === "recent") return { chats: eligible.slice(0, limit), total: eligible.length };
-  const needsAttention = (chat: BotChat) => ["needs_input", "failed", "attention"].includes(chatStatus(chat));
+  const pinned = eligible.filter((chat) => chat.pinned).sort(byPin);
+  if (options.sort === "recent") {
+    return { chats: [...pinned, ...eligible.filter((chat) => !chat.pinned).slice(0, Math.max(0, limit - pinned.length))], total: eligible.length };
+  }
+  const needsAttention = (chat: BotChat) => !chat.pinned && ["needs_input", "failed", "attention"].includes(chatStatus(chat));
   const waiting = eligible.filter(needsAttention);
-  const rest = eligible.filter((chat) => !needsAttention(chat));
-  return { chats: [...waiting, ...rest.slice(0, Math.max(0, limit - waiting.length))], total: eligible.length };
+  const rest = eligible.filter((chat) => !chat.pinned && !needsAttention(chat));
+  return { chats: [...pinned, ...waiting, ...rest.slice(0, Math.max(0, limit - pinned.length - waiting.length))], total: eligible.length };
 }
 
 type Listener<T> = (value: T) => void;

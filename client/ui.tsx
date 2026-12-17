@@ -95,8 +95,10 @@ export function useStyles(theme: Theme, compact: boolean) {
 }
 export type Styles = ReturnType<typeof useStyles>;
 
-export function Disclosure({ title, summary, children, styles, initiallyOpen = false }: { title: string; summary?: string; children: ReactNode; styles: Styles; initiallyOpen?: boolean }) {
-  const [open, setOpen] = useState(initiallyOpen);
+// Open state is the Disclosure's own unless `open` is passed; `forceOpen` opens it without taking the owner's choice away.
+export function Disclosure({ title, summary, children, styles, initiallyOpen = false, forceOpen = false }: { title: string; summary?: string; children: ReactNode; styles: Styles; initiallyOpen?: boolean; forceOpen?: boolean }) {
+  const [chosen, setOpen] = useState(initiallyOpen);
+  const open = chosen || forceOpen;
   return <View style={{ borderTopWidth: 1, borderColor: styles.colors.border }}>
     <Tip styles={styles} accessibilityRole="button" accessibilityLabel={title} accessibilityState={{ expanded: open }} tooltip={`${open ? "Collapse" : "Expand"} ${title.toLowerCase()}`} onPress={() => setOpen(!open)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: styles.touch ? 56 : 48, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 6 }}>
       <View style={{ flex: 1, gap: 3 }}><Text style={styles.section}>{title}</Text>{summary ? <Text style={styles.small} numberOfLines={2}>{summary}</Text> : null}</View>

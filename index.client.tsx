@@ -8,6 +8,8 @@ import { ComposerBotPicker } from "./client/composer-picker";
 import { NewBotScreen, TemplatesScreen } from "./client/new-bot-screen";
 import { SidebarSettingsScreen } from "./client/sidebar-settings";
 import { WorkspaceBotBadge } from "./client/workspace-badge";
+import { ChatQuestionCard } from "./client/question-card";
+import { QUESTION_CARD, questionCardOf, questionCardSchema } from "./shared/chat-cards";
 
 export default function contribute(client: PluginClientContext) {
   const openScreen = (input: { screenId: string; params?: Record<string, string> }) => client.openScreen(input);
@@ -17,6 +19,12 @@ export default function contribute(client: PluginClientContext) {
     client.addScreen({ id: "new-bot", title: "New bot", Component: (props: PluginScreenProps) => <NewBotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "templates", title: "Bot templates", Component: (props: PluginScreenProps) => <TemplatesScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "open-chat", title: "Bot chat", Component: (props: PluginScreenProps) => <OpenChatScreen {...props} openScreen={openScreen} /> }),
+    // A bot's item question shows as an answerable card where it asked.
+    client.addTimelineTransformer({ id: "item-questions", query: { itemType: "tool_call" }, transform({ item }) {
+      const card = questionCardOf(item);
+      return card ? { items: [{ type: "plugin", ...QUESTION_CARD, data: card }] } : undefined;
+    } }),
+    client.addTimelineRenderer({ ...QUESTION_CARD, schema: questionCardSchema, Component: ChatQuestionCard }),
     client.addSidebarHeaderItem({ id: "bots", title: "Botwise", Component: BotsAttention }),
     client.addSidebarHeaderItem({ id: "chats", title: "Bots", Component: BotChatsSection }),
     client.addSettingsScreen({ id: "sidebar", title: "Sidebar", icon: "PanelLeft", Component: SidebarSettingsScreen }),

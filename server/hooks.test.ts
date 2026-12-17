@@ -103,6 +103,15 @@ const toolSets = () => {
 const names = (result: Awaited<ReturnType<typeof instructOnOpen>>) => result?.tools.map((tool) => tool.name) ?? [];
 
 describe("instructOnOpen", () => {
+  it("adds the bot's MCP servers without replacing one already set, unless the provider takes none", async () => {
+    const bot = await store.save(base);
+    const mcpFor = async () => ({ notion: { type: "http" as const, url: "https://n" }, existing: { type: "http" as const, url: "https://mine" } });
+    const result = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id } }, { mcpServers: { existing: { type: "http", url: "https://theirs" } } }), log, toolSets(), mcpFor);
+    expect(result?.mcpServers).toEqual({ existing: { type: "http", url: "https://theirs" }, notion: { type: "http", url: "https://n" } });
+    const none = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id } }, { capabilities: { tools: true, disabledTools: [], appendSystemPrompt: true, mcpServers: false } }), log, toolSets(), mcpFor);
+    expect(none?.mcpServers).toEqual({});
+  });
+
   it("omits disabled memory and its tools without disturbing another bot", async () => {
     const off = await store.save(base);
     const on = await store.save({ ...base, name: "Other" });

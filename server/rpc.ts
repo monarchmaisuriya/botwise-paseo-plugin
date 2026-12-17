@@ -8,7 +8,11 @@ import { collectConversations } from "./conversations";
 import { boundBotId } from "./hooks";
 import { rememberRequest, respondToRequest } from "./permissions";
 import { ApprovalRules } from "./approvals";
-import { approvalRulesRpc, rememberApprovalRpc } from "../shared/bots";
+import { approvalRulesRpc, chatItemRpc, chatPrefsRpc, mcpServersRpc, rememberApprovalRpc } from "../shared/bots";
+import { BotMcpServers, importable, safeTarget } from "./mcp-servers";
+import { applyChatPrefs, ChatPrefs } from "./chat-prefs";
+import { join } from "node:path";
+import { homedir } from "node:os";
 import { providerOptions, runtimeConfig } from "./providers";
 import { providerControlsRpc } from "../shared/bots";
 import type { BotStore } from "./store";
@@ -103,7 +107,12 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
   });
   const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => {
     const snapshot = await read();
-    return snapshot ? recentChats(snapshot.byBot, snapshot.bots, MAX_SCANNED_AGENTS) : undefined;
+    if (!snapshot) return undefined;
+    const all = recentChats(snapshot.byBot, snapshot.bots, MAX_SCANNED_AGENTS);
+    // Names and pins only change how chats show; a store without them, or a file that cannot be read, lists the chats as they are.
+    const root = (snapshot.stores.bots as Partial<BotStore>).root;
+    const prefs = root ? await new ChatPrefs(snapshot.stores.bots, join(root, "chats.json")).read().catch((error: unknown) => { console.log(`botwise: chat names and pins not read: ${error instanceof Error ? error.message : String(error)}`); return {}; }) : {};
+    return { ...all, chats: applyChatPrefs(all.chats, prefs) };
   });
   const refresh = () => {
     if (feed.size > 0) void feed.refresh();
@@ -262,6 +271,25 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
     return { ok: true as const };
   });
 
+  handle(chatItemRpc, async ({ agentId, item }, { paseo }) => {
+    const found = await paseo.agents.ref(agentId).refresh();
+    const botId = found ? boundBotId(found.agent.metadata) : null;
+    if (!botId) throw new Error("This chat does not belong to a bot.");
+    const { bots, items } = await getStores();
+    return { botId, botName: (await bots.get(botId)).name, item: await items.get(botId, item) };
+  });
+
+  handle(chatPrefsRpc, async ({ agentId, title, pinned }, { paseo }) => {
+    const found = await paseo.agents.ref(agentId).refresh();
+    if (!found || !boundBotId(found.agent.metadata)) throw new Error("This chat does not belong to a bot.");
+    const store = await getStore();
+    const prefs = new ChatPrefs(store, join(store.root, "chats.json"));
+    if (title !== undefined) await prefs.rename(agentId, title);
+    if (pinned !== undefined) await prefs.pin(agentId, pinned);
+    void services.afterAnswer(paseo);
+    return { ok: true as const };
+  });
+
   handle(rememberApprovalRpc, async ({ agentId, requestId }, { paseo }) => {
     await rememberRequest(paseo.agents.ref(agentId), new ApprovalRules(await getStore()), requestId);
     console.log(`botwise: remembered and answered ${requestId} on ${agentId}`);
@@ -273,6 +301,27 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
     const rules = new ApprovalRules(await getStore());
     if (remove) await rules.remove(botId, remove);
     return { rules: await rules.list(botId) };
+  });
+
+  handle(mcpServersRpc, async ({ botId, action }) => {
+    const servers = new BotMcpServers(await getStore());
+    await (await getStore()).get(botId);
+    const others = await importable(homedir());
+    if (action.kind === "save") await servers.save(botId, action.name, action.config);
+    else if (action.kind === "toggle") await servers.setEnabled(botId, action.name, action.enabled);
+    else if (action.kind === "remove") await servers.remove(botId, action.name);
+    else if (action.kind === "import") {
+      // The config is re-read from the other app's file on this host; the client names it, never supplies it.
+      const found = others.find((row) => row.source === action.source && row.name === action.name);
+      if (!found) throw new Error(`${action.source} no longer has a server named "${action.name}".`);
+      // Imported servers start off: a command from another app's config runs only once the owner turns it on here.
+      await servers.save(botId, found.name, found.config, new Date(), false);
+    }
+    const mine = await servers.list(botId);
+    return {
+      servers: mine,
+      importable: others.filter((row) => !mine.some((server) => server.name.toLowerCase() === row.name.toLowerCase())).map((row) => ({ source: row.source, name: row.name, type: row.config.type, target: safeTarget(row.config) })),
+    };
   });
 
   handle(fileHistoryRpc, async ({ botId, file }) => ({ versions: await (await getStore()).history(botId, file) }));

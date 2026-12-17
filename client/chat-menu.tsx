@@ -1,8 +1,8 @@
 import { type PluginPopoverProps, useRpc } from "@getpaseo/plugin/client";
-import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { copyText, Icon, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { archiveChatRpc, type BotChat } from "../shared/bots";
+import { archiveChatRpc, type BotChat, chatPrefsRpc } from "../shared/bots";
 import { type ChatMenuAction as Action, chatMenuActions, chatTitle } from "./bot-chats-model";
 import { useTooltip } from "./tooltip";
 import { fontScale } from "./font-scale";
@@ -37,8 +37,22 @@ function MenuItem({ action, theme, onDone, busy }: { action: Action; theme: Plug
 // Actions are independent of the floating surface so the row owns its anchor and lifetime.
 export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<PluginPopoverProps, "theme" | "close" | "openScreen"> & { chat: BotChat; openChat(): void }) {
     const archiveChat = useRpc(archiveChatRpc);
+    const setPrefs = useRpc(chatPrefsRpc);
     const toast = useToast();
     const [busy, setBusy] = useState(false);
+    const [naming, setNaming] = useState<string | null>(null);
+    const saveName = async () => {
+      setBusy(true);
+      try {
+        await setPrefs({ agentId: chat.agentId, title: naming ?? "" });
+        toast.show(naming?.trim() ? `Renamed to “${naming.trim()}”` : "Original name restored", { variant: "success" });
+        close();
+      } catch (error) {
+        toast.show(`Couldn't rename: ${error instanceof Error ? error.message : String(error)}`, { variant: "error" });
+      } finally {
+        setBusy(false);
+      }
+    };
     const c = theme.colors;
     const font = fontScale(theme.fontSize);
     const actions = chatMenuActions(chat, {
@@ -49,6 +63,15 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
           () => toast.show(`${what} copied`, { variant: "success" }),
           (error: unknown) => toast.show(`Couldn't copy: ${error instanceof Error ? error.message : String(error)}`, { variant: "error" }),
         ),
+      pin: async (pinned) => {
+        try {
+          await setPrefs({ agentId: chat.agentId, pinned });
+        } catch (error) {
+          toast.show(`Couldn't ${pinned ? "pin" : "unpin"}: ${error instanceof Error ? error.message : String(error)}`, { variant: "error" });
+          throw error;
+        }
+      },
+      rename: () => setNaming(chatTitle(chat)),
       archive: async () => {
         setBusy(true);
         try {
@@ -66,6 +89,18 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
     const danger = rest.filter((action) => action.danger);
     const normal = rest.filter((action) => !action.danger);
     const line = <View style={{ height: 1, backgroundColor: c.border, marginVertical: 4, marginHorizontal: 6 }} />;
+    if (naming !== null) {
+      return (
+        <View style={{ minWidth: 260, padding: 8, gap: 8 }}>
+          <Text style={{ color: c.foregroundMuted, fontSize: font(11) }}>Rename · empty restores the original name</Text>
+          <TextInput accessibilityLabel="Chat name" autoFocus value={naming} maxLength={120} onChangeText={setNaming} onSubmitEditing={() => void saveName()} style={{ borderWidth: 1, borderColor: c.border, borderRadius: 6, paddingHorizontal: 8, minHeight: 32, color: c.foreground, fontSize: font(13) }} />
+          <View style={{ flexDirection: "row", gap: 6, justifyContent: "flex-end" }}>
+            <Pressable accessibilityRole="button" onPress={() => setNaming(null)} style={{ paddingHorizontal: 10, minHeight: 28, justifyContent: "center" }}><Text style={{ color: c.foregroundMuted, fontSize: font(13) }}>Cancel</Text></Pressable>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => void saveName()} style={{ paddingHorizontal: 10, minHeight: 28, justifyContent: "center", borderRadius: 6, backgroundColor: c.accent, opacity: busy ? 0.5 : 1 }}><Text style={{ color: c.accentForeground, fontSize: font(13) }}>{busy ? "Saving…" : "Save"}</Text></Pressable>
+          </View>
+        </View>
+      );
+    }
     return (
       <View accessibilityRole="menu" style={{ minWidth: 220, padding: 4 }}>
         <Text style={{ color: c.foregroundMuted, fontSize: font(11), paddingHorizontal: 10, paddingTop: 4, paddingBottom: 6 }} numberOfLines={1}>

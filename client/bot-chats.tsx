@@ -96,7 +96,7 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
     <><Pressable
       ref={(node) => { row.current = node; tip(node); }}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${title}, ${state.text}, ${age === "now" ? "just now" : `${age} ago`}${preview ? `. ${preview}` : ""}`}
+      accessibilityLabel={`Open ${chat.pinned ? "pinned chat " : ""}${title}, ${state.text}, ${age === "now" ? "just now" : `${age} ago`}${preview ? `. ${preview}` : ""}`}
       accessibilityActions={[{ name: "openBot", label: `Open ${chat.botName}` }, { name: "menu", label: "More actions" }]}
       onAccessibilityAction={(event) => (event.nativeEvent.actionName === "openBot" ? onOpenBot() : event.nativeEvent.actionName === "menu" ? onMenu() : undefined)}
       onPress={onOpen}
@@ -128,6 +128,7 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
       </View>
       <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 18 }}>
+          {chat.pinned ? <View accessibilityLabel="Pinned" style={mutedStyle}><Icon name="Pin" size={11} color={c.foregroundMuted} /></View> : null}
           <Text testID="botwise-chat-title" style={[{ flex: 1, minWidth: 0, color: c.foreground, fontSize: font(13), fontWeight: waitingRow ? "600" : "500" }, mutedStyle]} numberOfLines={1}>
             {title}
           </Text>

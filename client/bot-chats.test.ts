@@ -7,7 +7,7 @@ import { providerIcon } from "./provider-icons";
 import { liftOutOfRail, placeFor } from "./rail-lift";
 import { sidebarSettings } from "../shared/bots";
 
-const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, ...fields });
+const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, pinned: false, pinnedAt: null, ...fields });
 
 describe("Bot chats section", () => {
   it("restores the avatar, age, preview and workspace metadata expected by Morphise", () => {
@@ -231,6 +231,16 @@ describe("row menu", () => {
     for (const action of actions) void action.run();
     expect(opened).toEqual(["chat", { screenId: "bot", params: { botId: "scout-aaaaaa" } }, { screenId: "bot", params: { botId: "scout-aaaaaa", tab: "chats" } }, { screenId: "bot", params: { botId: "scout-aaaaaa", tab: "settings" } }, "copy:agent-7", "archive"]);
     expect(actions.at(-1)?.danger).toBe(true);
+  });
+
+  it("offers Pin or Unpin and Rename when the menu can save them", async () => {
+    const calls: unknown[] = [];
+    const deps = { openChat: () => undefined, openScreen: () => undefined, copy: () => undefined, archive: async () => undefined, pin: async (pinned: boolean) => void calls.push(pinned), rename: () => void calls.push("rename") };
+    const labels = (pinned: boolean) => chatMenuActions(chat("a", { pinned }), deps).map((action) => action.label);
+    expect(labels(false).slice(0, 3)).toEqual(["Open chat", "Pin chat", "Rename chat"]);
+    expect(labels(true)[1]).toBe("Unpin chat");
+    await chatMenuActions(chat("a", { pinned: true }), deps).find((action) => action.id === "pin")!.run();
+    expect(calls).toEqual([false]);
   });
 });
 

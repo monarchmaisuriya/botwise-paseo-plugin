@@ -109,6 +109,12 @@ describe("WorkerStore", () => {
     expect((await items.get(botId, 1)).workers![0]).toMatchObject({ phase: "ended", note: "Worker turn ended (failed): test failed" });
   });
 
+  it.each([{ automation: "a1", automationRunAt: "t" }, { delegationId: "d1" }, { deliver: "home" }] as Array<Record<string, string>>)("rejects workers from a chat the owner did not start (%o)", async (fields) => {
+    const host = native();
+    await expect(workers.start(host.paseo, { ...agent, metadata: { [BOT_METADATA_KEY]: { botId, source: "app", ...fields } } }, spec)).rejects.toThrow("owner-started");
+    expect(host.create).not.toHaveBeenCalled();
+  });
+
   it.each(["env", "worker", "look", "tidy"])("rejects %s sources before reserving or calling the host", async (source) => {
     const host = native();
     await expect(workers.start(host.paseo, { ...agent, metadata: { [BOT_METADATA_KEY]: { botId, source } } }, spec)).rejects.toThrow("owner-started");
