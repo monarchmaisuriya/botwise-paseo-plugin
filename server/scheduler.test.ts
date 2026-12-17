@@ -228,3 +228,22 @@ describe("background runs", () => {
     expect(parseTidy("<<<MEMORY>>>\n- A\n<<<MEMORY>>>", "# My notes\n- A\n- A again\n")).toBeNull();
   });
 });
+
+describe("interval schedules", () => {
+  const interval = (fields: Record<string, unknown> = {}) => automationSchema.parse({ id: "i1", name: "Poll", prompt: "p", schedule: { kind: "daily", time: "09:00", day: 1, cron: "", everyMinutes: 30 }, runIn: "background", active: true, createdAt: "2026-12-01T12:00:00.000Z", lastSlot: "2026-12-01T12:00:00.000Z", runs: [], ...fields });
+  it("is due once each interval after the last slot, not before", () => {
+    expect(automationDue(interval(), at("2026-12-01T12:29:00.000Z"))).toBeNull();
+    expect(automationDue(interval(), at("2026-12-01T12:30:10.000Z"))?.toISOString()).toBe("2026-12-01T12:30:00.000Z");
+    expect(automationDue(interval({ lastSlot: "2026-12-01T12:30:00.000Z" }), at("2026-12-01T12:30:40.000Z"))).toBeNull();
+  });
+  it("runs the latest missed slot once instead of every missed one, within the grace period", () => {
+    expect(automationDue(interval(), at("2026-12-01T13:35:00.000Z"))?.toISOString()).toBe("2026-12-01T13:30:00.000Z");
+    // A daily interval missed by more than the grace period is not run late.
+    expect(automationDue(interval({ schedule: { kind: "daily", time: "09:00", day: 1, cron: "", everyMinutes: 1440 } }), at("2026-12-02T13:00:00.000Z"))).toBeNull();
+    expect(automationDue(interval({ schedule: { kind: "daily", time: "09:00", day: 1, cron: "", everyMinutes: 1440 } }), at("2026-12-02T12:10:00.000Z"))?.toISOString()).toBe("2026-12-02T12:00:00.000Z");
+  });
+  it("rejects intervals under 5 minutes or over a day", () => {
+    expect(() => interval({ schedule: { kind: "daily", time: "09:00", day: 1, cron: "", everyMinutes: 4 } })).toThrow();
+    expect(() => interval({ schedule: { kind: "daily", time: "09:00", day: 1, cron: "", everyMinutes: 1441 } })).toThrow();
+  });
+});

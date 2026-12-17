@@ -2,7 +2,7 @@ import { type PluginScreenProps, useRpc, useSubscription } from "@getpaseo/plugi
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { attentionSubscription, type Conversation, type PermissionSummary, respondPermissionRpc } from "../shared/bots";
+import { attentionSubscription, type Conversation, type PermissionSummary, rememberApprovalRpc, respondPermissionRpc } from "../shared/bots";
 import { Button, errorText, FixedIcon, relativeTime, type Styles } from "./ui";
 import { StatusIndicator } from "./status-indicator";
 
@@ -31,11 +31,13 @@ export function needsYouItems(rows: ReadonlyArray<{ botId: string; botName: stri
 
 function RequestBlock({ item, request, styles, navigation }: { item: NeedsYouItem; request: PermissionSummary; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
   const respond = useRpc(respondPermissionRpc);
+  const remember = useRpc(rememberApprovalRpc);
   const queryClient = useQueryClient();
   const [pressed, setPressed] = useState<string | null>(null);
   const answer = useMutation({
     mutationFn: (input: { behavior: "allow" | "deny"; actionId?: string; key: string }) => {
       setPressed(input.key);
+      if (input.key === "always") return remember({ agentId: item.conversation.agentId, requestId: request.id });
       return respond({ agentId: item.conversation.agentId, requestId: request.id, behavior: input.behavior, actionId: input.actionId });
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: ["bots"] }),
@@ -61,6 +63,7 @@ function RequestBlock({ item, request, styles, navigation }: { item: NeedsYouIte
           {request.detail}
         </Text>
       ) : null}
+      {request.rememberable && request.cwd ? <Text style={styles.small} numberOfLines={1}>in {request.cwd}</Text> : null}
       {answer.isSuccess ? (
         <Text style={styles.muted} accessibilityLiveRegion="polite">
           Answered. Updating…
@@ -80,6 +83,16 @@ function RequestBlock({ item, request, styles, navigation }: { item: NeedsYouIte
                 />
               ))
             : null}
+          {request.answerable && request.rememberable ? (
+            <Button
+              kind="secondary"
+              label={busy && pressed === "always" ? "Allowing…" : "Always allow"}
+              tooltip={`Allow now, and let ${item.botName} run exactly this command${request.cwd ? ` in ${request.cwd}` : ""} again without asking. Remove it in the bot's Settings.`}
+              disabled={busy}
+              styles={styles}
+              onPress={() => answer.mutate({ behavior: "allow", key: "always" })}
+            />
+          ) : null}
           {navigation ? <Button kind={request.answerable ? "quiet" : "primary"} label={request.answerable ? "Open chat" : "Answer in chat"} tooltip={request.answerable ? "See the whole request in its chat" : "This request needs the chat: it shows more than fits here"} icon="ArrowUpRight" styles={styles} onPress={() => navigation.openAgent({ agentId: item.conversation.agentId })} /> : null}
           {!request.answerable && !navigation ? <Text style={styles.muted}>Answer it in the chat.</Text> : null}
         </View>

@@ -46,7 +46,9 @@ type PaseoApi = PluginHandlerContext["paseo"];
 
 export function automationView(automation: Automation, now = new Date(), rows: readonly Automation[] = []): AutomationView {
   const after = automation.after ?? [];
-  return { ...automation, next: automation.active && !after.length ? (nextRun(automation.schedule, now)?.toISOString() ?? null) : null, when: after.length ? `After ${after.map((id) => rows.find((row) => row.id === id)?.name ?? id).join(" and ")}` : describeSchedule(automation.schedule) };
+  const interval = automation.schedule.everyMinutes;
+  const nextInterval = interval ? new Date(Math.max(now.getTime(), Date.parse(automation.lastSlot ?? automation.createdAt) + interval * 60_000)) : null;
+  return { ...automation, next: automation.active && !after.length ? (nextInterval ?? nextRun(automation.schedule, now))?.toISOString() ?? null : null, when: after.length ? `After ${after.map((id) => rows.find((row) => row.id === id)?.name ?? id).join(" and ")}` : describeSchedule(automation.schedule) };
 }
 
 function chatConfig(bot: Bot) {
@@ -207,7 +209,7 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
 
   handle(automationActionRpc, async ({ botId, id, action }, { paseo }) => {
     const { bots, automations } = await services.getStores();
-    if (action === "delete") await automations.remove(botId, id);
+    if (action === "delete") { await automations.remove(botId, id); await services.automationDeleted?.(botId, id); }
     else if (action === "pause" || action === "resume") await automations.update(botId, id, { active: action === "resume" });
     else {
       const automation = (await automations.list(botId)).find((candidate) => candidate.id === id);

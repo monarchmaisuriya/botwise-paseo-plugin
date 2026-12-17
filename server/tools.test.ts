@@ -60,6 +60,18 @@ describe("item tools", () => {
 });
 
 describe("memory, instructions and automation tools", () => {
+  it("saves and reads topics only from owner chats while memory is on, and searches the chat log", async () => {
+    const topic = byName(memoryTools(stores), "bot_memory_topic");
+    const search = byName(memoryTools(stores), "bot_search_chats");
+    expect((await call(topic, { action: "save", name: "release", text: "Tuesdays" })).text).toBe("Saved topic release.");
+    expect((await call(topic, { action: "read", name: "release" })).text).toBe("Tuesdays\n");
+    expect(await call(topic, { action: "save", name: "release", text: "x" }, agent(botId, { metadata: { botwise: { botId, source: "env" } } }))).toMatchObject({ isError: true, text: expect.stringContaining("cannot change") });
+    expect((await call(search, { query: "anything" })).text).toBe("Nothing in the chat log matches.");
+    await stores.bots.patch(botId, { memoryEnabled: false } as never);
+    expect(await call(topic, { action: "list" })).toMatchObject({ isError: true, text: expect.stringContaining("off") });
+    expect(await call(search, { query: "x" })).toMatchObject({ isError: true, text: expect.stringContaining("off") });
+  });
+
   it("rejects a stale memory tool after memory is switched off without deleting notes", async () => {
     const [remember] = memoryTools(stores);
     await call(remember, { note: "Keep release notes short" });

@@ -2,6 +2,7 @@ import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 import { type Conversation, MAX_DETAIL_CHARS, MAX_REQUESTS_SHOWN, type PermissionSummary } from "../shared/bots";
+import { ownerStarted } from "./approvals";
 import { binding, boundBotId } from "./hooks";
 import { isOwnBookkeeping, paseoToolName, toolIdentity } from "./tools";
 
@@ -57,6 +58,8 @@ export function summarizeRequest(request: Request): PermissionSummary {
     detail: clip(what),
     actions: (request.actions ?? []).map(({ id, label, behavior }) => ({ id, label, behavior })),
     answerable: isAnswerable(request),
+    rememberable: isAnswerable(request) && detail?.type === "shell" && Boolean(detail.command?.trim()),
+    cwd: detail?.type === "shell" ? (detail.cwd ?? null) : null,
   };
 }
 
@@ -81,7 +84,8 @@ export function toConversation(agent: Agent): Conversation {
     source: binding(agent.metadata)?.source === "env" ? "env" : "app",
     provider: agent.provider ?? "",
     model: agent.model ?? null,
-    requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest),
+    // A request is rememberable only in a chat the owner started, and shows the folder the rule would be saved for.
+    requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest).map((summary) => ({ ...summary, rememberable: summary.rememberable && ownerStarted(binding(agent.metadata) ?? { source: "" }, agent.metadata), cwd: summary.cwd ?? agent.cwd ?? null })),
     lastError: needsYou === "error" ? clip(agent.lastError) : null,
     waitingOn: archived ? 0 : waitingOn(agent),
   };

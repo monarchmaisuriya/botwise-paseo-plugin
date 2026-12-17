@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { PluginHandlerContext, PluginHookAgent, PluginServerContext } from "@getpaseo/plugin/server";
-import { BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot, toolPolicyRpc } from "./shared/bots";
+import { automationWebhookRpc, BOT_ENV, BOT_METADATA_KEY, type BindingSource, type Bot, toolPolicyRpc } from "./shared/bots";
 import { type Automation, isOpen } from "./shared/items";
 import { AutomationStore, dispatchFingerprint } from "./server/automations";
 import { AutomationFolderError, resolveFolder } from "./server/automation-folder";
@@ -23,10 +23,13 @@ import { workflowTools } from "./server/workflow-tools";
 import { registerWorkflowRpcs } from "./server/workflow-rpc";
 import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
-import { deliverRunResult } from "./server/automation-runs";
+import { deliverRunResult, lastTurnText } from "./server/automation-runs";
+import { MemoryFiles } from "./server/memory-files";
 import { WorkerStore } from "./server/workers";
 import { sendWorkerModeNotices } from "./server/worker-mode-notice";
 import { FollowUpLedger, runFollowUp } from "./server/follow-up";
+import { ApprovalRules, ownerStarted, rememberedApproval } from "./server/approvals";
+import { WEBHOOK_PORT, WebhookListener, WebhookSecrets, webhookPrompt } from "./server/webhooks";
 import { startWeekRun } from "./server/week-workspace";
 import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
 import { PipelineStore } from "./server/pipeline-store";
@@ -127,11 +130,11 @@ export default function contribute(server: PluginServerContext) {
 
   // One automation run: the prompt goes to the Home Chat or a new chat, and the run is recorded. The slot is
   // claimed before anything starts, so a reload never runs it twice.
-  async function runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date, manual = false): Promise<void> {
+  async function runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date, manual = false, webhookBody: string | null = null): Promise<void> {
     const { automations } = await getStores();
     let at = new Date().toISOString();
     const childId = automation.runIn !== "home" ? randomUUID() : null;
-    const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: manual ? "Run now" : null };
+    const run = { at, status: "running" as const, agentId: childId, outcome: "running" as const, turnId: null, note: webhookBody !== null ? "Started by webhook" : manual ? "Run now" : null };
     const admission = await automations.admit(bot.id, automation.id, manual ? null : slot.toISOString(), { ...run, phase: automation.runIn === "home" ? "dispatching" : "creating" }, automation.after ?? [], dispatchFingerprint(automation));
     if (!admission.admitted || !admission.run) {
       if (manual) throw new Error(admission.reason ?? "Run was not admitted.");
@@ -139,7 +142,7 @@ export default function contribute(server: PluginServerContext) {
       return;
     }
     at = admission.run.at;
-    const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${automation.prompt}`;
+    const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${webhookBody !== null ? webhookPrompt(automation.prompt, webhookBody) : automation.prompt}`;
     let cwd = bot.cwd;
     try {
       if (automation.runIn !== "home") cwd = await resolveFolder((await (await getStore()).get(bot.id)).cwd, automation.folder);
@@ -214,12 +217,39 @@ export default function contribute(server: PluginServerContext) {
   });
 
   let workerModeNotices: Promise<void> | null = null;
+  // Webhooks: a listener on 127.0.0.1, started when the first webhook exists. A call starts the automation through
+  // the same admission as Run now, so pause, overlap and run limits apply.
+  let livePaseo: PaseoApi | null = null;
+  let webhooksStarted: Promise<void> | null = null;
+  let secrets: WebhookSecrets | null = null;
+  let listener: WebhookListener | null = null;
+  const webhookSecrets = (bots: BotStore) => (secrets ??= new WebhookSecrets(join(bots.root, "webhooks.json"), bots));
+  const webhookListener = (bots: BotStore) => (listener ??= new WebhookListener(webhookSecrets(bots), async (botId, automationId, body) => {
+    const paseo = livePaseo;
+    if (!paseo) return { started: false, reason: "Botwise is not connected to Paseo yet." };
+    const { automations } = await getStores();
+    const bot = await bots.get(botId).catch(() => null);
+    const automation = bot ? (await automations.list(botId)).find((row) => row.id === automationId) : undefined;
+    // A hook whose bot or automation was deleted (by any route) is dropped, so its address answers like any unknown one.
+    if (!bot || !automation) { await webhookSecrets(bots).remove(botId, automationId); return { started: false, reason: null, gone: true }; }
+    // A webhook body is outside text: it never runs in the owner's Home Chat, and a paused automation stays paused.
+    if (automation.runIn === "home") return { started: false, reason: "Webhooks cannot start Home Chat automations. Choose another Runs in option." };
+    if (!automation.active) return { started: false, reason: "This automation is paused." };
+    try {
+      await runAutomation(paseo, bot, automation, new Date(), true, body);
+      return { started: true, reason: null };
+    } catch (error) {
+      return { started: false, reason: error instanceof Error ? error.message : String(error) };
+    }
+  }, { preferredPort: WEBHOOK_PORT, log }));
   const services: Services = {
     getStore,
     getStores,
     scheduler,
     connect: (paseo) => {
       if (stopping) return;
+      livePaseo = paseo;
+      webhooksStarted ??= getStores().then(async ({ bots }) => { if ((await webhookSecrets(bots).list()).length) await webhookListener(bots).start(); }).catch((error: unknown) => log(`botwise: webhooks not started: ${error instanceof Error ? error.message : String(error)}`));
       void sweepDeletedBots(paseo).catch((error: unknown) => log(`botwise: cleanup notification failed: ${error instanceof Error ? error.message : String(error)}`));
       scheduler.connect(paseo);
       void getPipelineRuntime().then((runtime) => { if (!stopping) { runtime.connect(paseo); runtime.wake(); } }).catch((error: unknown) => log(`botwise: workflows not started: ${error instanceof Error ? error.message : String(error)}`));
@@ -230,7 +260,20 @@ export default function contribute(server: PluginServerContext) {
     deliver,
     // A manual run is its own slot; it never takes the place of a scheduled one.
     runAutomationNow: async (paseo, bot, automation) => { await runAutomation(paseo, bot, automation, new Date(), true); return true; },
+    automationDeleted: async (botId, id) => webhookSecrets(await getStore()).remove(botId, id),
   };
+  server.handle(automationWebhookRpc, async ({ botId, id, action }, { paseo }) => {
+    services.connect(paseo);
+    const { bots, automations } = await getStores();
+    if (!(await automations.list(botId)).some((row) => row.id === id)) throw new Error("That automation no longer exists.");
+    const store = webhookSecrets(bots);
+    if (action === "remove") { await store.remove(botId, id); return { url: null }; }
+    if (action === "create" && (await automations.list(botId)).find((row) => row.id === id)?.runIn === "home") throw new Error("Webhooks cannot start Home Chat automations, because a webhook body is outside text. Choose another Runs in option first.");
+    const found = action === "create" ? await store.create(botId, id) : await store.find(botId, id);
+    if (!found) return { url: null };
+    const port = await webhookListener(bots).start();
+    return { url: `http://127.0.0.1:${port}${found.path}` };
+  });
   registerRpcs(server, services);
   server.handle(toolPolicyRpc, () => ({ blocked: toolPolicy.list() }));
   registerHomeRpcs(server, services);
@@ -285,6 +328,11 @@ export default function contribute(server: PluginServerContext) {
         await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } }).catch((error: unknown) => log(`botwise: could not approve ${request.name}: ${error instanceof Error ? error.message : String(error)}`));
         return;
       }
+      if (bound && await rememberedApproval(new ApprovalRules(await getStore()), bound, request, agent.cwd, agent.metadata)) {
+        await paseo.agents.ref(agent.id).respondToPermission({ requestId: request.id, response: { behavior: "allow" } }).catch((error: unknown) => log(`botwise: could not apply remembered approval: ${error instanceof Error ? error.message : String(error)}`));
+        log(`botwise: remembered approval used on ${agent.id}`);
+        return;
+      }
       if (bound && (bound.source === "look" || bound.source === "tidy")) return;
       const bot = bound ? await (await getStore()).get(bound.botId).catch(() => null) : null;
       if (bot && !bot.notifications.needsPermission) return;
@@ -331,6 +379,10 @@ export default function contribute(server: PluginServerContext) {
       const bot = await bots.get(bound.botId).catch(() => null);
       if (!bot) return;
       if (!deliversHome && bound.source === "app" && outcome.kind !== "canceled") await bots.recordResult(bot.id, agent.id, outcome.kind === "failed");
+      // One line per finished owner-chat turn in the bot's daily log, for bot_search_chats. Never fails the turn.
+      if (ownerStarted(bound, agent.metadata) && bot.memoryEnabled && outcome.kind === "completed") {
+        void lastTurnText(paseo, agent.id, turnId).then((text) => new MemoryFiles(bots).logTurn(bot.id, { at: new Date(), chat: agent.title ?? "Chat", text })).catch((error: unknown) => log(`botwise: daily log not written: ${error instanceof Error ? error.message : String(error)}`));
+      }
       // A chat with the bot happened today (memory upkeep runs after such a day), and its first run is over.
       if (bound.source === "app" || bound.source === "env") await bots.mark(bot.id, { lastChatAt: new Date().toISOString(), ...(bot.firstRun && bound.source === "app" && outcome.kind === "completed" ? { firstRun: false } : {}) });
       if (!deliversHome && outcome.kind === "failed" && bot.notifications.couldNotFinish) await notifyIfBackground(server.notifications, agent, "error", log);
@@ -347,6 +399,7 @@ export default function contribute(server: PluginServerContext) {
   return () => {
     stopping = true;
     scheduler.stop();
+    void listener?.stop();
     attention.dispose();
     for (const remove of removers) remove();
     return stopPluginServices(pipelineRuntime, stores);

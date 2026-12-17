@@ -6,7 +6,9 @@ import type { ItemStore } from "./items";
 import { AttentionFeed, attentionFromConversations, recentChats, selectChats } from "./attention";
 import { collectConversations } from "./conversations";
 import { boundBotId } from "./hooks";
-import { respondToRequest } from "./permissions";
+import { rememberRequest, respondToRequest } from "./permissions";
+import { ApprovalRules } from "./approvals";
+import { approvalRulesRpc, rememberApprovalRpc } from "../shared/bots";
 import { providerOptions, runtimeConfig } from "./providers";
 import { providerControlsRpc } from "../shared/bots";
 import type { BotStore } from "./store";
@@ -171,6 +173,8 @@ export type Services = {
   deliver(paseo: PaseoApi, agentId: string, text: string): Promise<boolean>;
   // False when a run of it is already going.
   runAutomationNow(paseo: PaseoApi, bot: Bot, automation: Automation): Promise<boolean>;
+  // Called after an automation is deleted, so its webhook secret goes with it.
+  automationDeleted?(botId: string, id: string): Promise<void>;
 };
 
 // server.handle, passing each call's daemon connection to `connect` first (the scheduler needs one).
@@ -256,6 +260,19 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
     console.log(`botwise: answered ${input.requestId} on ${agentId} (${input.behavior})`);
     void services.afterAnswer(paseo);
     return { ok: true as const };
+  });
+
+  handle(rememberApprovalRpc, async ({ agentId, requestId }, { paseo }) => {
+    await rememberRequest(paseo.agents.ref(agentId), new ApprovalRules(await getStore()), requestId);
+    console.log(`botwise: remembered and answered ${requestId} on ${agentId}`);
+    void services.afterAnswer(paseo);
+    return { ok: true as const };
+  });
+
+  handle(approvalRulesRpc, async ({ botId, remove }) => {
+    const rules = new ApprovalRules(await getStore());
+    if (remove) await rules.remove(botId, remove);
+    return { rules: await rules.list(botId) };
   });
 
   handle(fileHistoryRpc, async ({ botId, file }) => ({ versions: await (await getStore()).history(botId, file) }));

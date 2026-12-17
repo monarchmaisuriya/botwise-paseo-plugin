@@ -191,9 +191,9 @@ export class BotStore {
     });
   }
 
-  async writeAtomic(path: string, text: string): Promise<void> {
+  async writeAtomic(path: string, text: string, mode?: number): Promise<void> {
     const temp = `${path}.${randomBytes(4).toString("hex")}.tmp`;
-    await writeFile(temp, text, "utf8");
+    await writeFile(temp, text, mode === undefined ? "utf8" : { encoding: "utf8", mode });
     await rename(temp, path);
   }
 
