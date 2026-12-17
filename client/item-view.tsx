@@ -35,7 +35,7 @@ function time(iso: string): string {
   return new Date(iso).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-function QuestionCard({ question, botName, styles, busy, onAnswer }: { question: ItemQuestion; botName: string; styles: Styles; busy: boolean; onAnswer(answer: string): void }) {
+export function QuestionCard({ question, botName, styles, busy, onAnswer }: { question: ItemQuestion; botName: string; styles: Styles; busy: boolean; onAnswer(answer: string): void }) {
   const [other, setOther] = useState<string | null>(null);
   const c = styles.colors;
   return (

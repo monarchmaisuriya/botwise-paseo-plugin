@@ -68,6 +68,8 @@ export async function bindOnCreate(store: BotStore, request: CreateRequest, log:
 // Conversations started from outside (PASEO_BOT, such as Hub reading Slack or GitHub text) get no
 // memory tool, so other people's text cannot write what every later conversation reads.
 export type ToolsFor = (source: BindingSource, agentId: string, connector: boolean) => OpenRequest["tools"];
+// The bot's MCP servers for this session (empty for sources that may not reach other services).
+export type McpFor = (botId: string, source: BindingSource, metadata: OpenRequest["metadata"]) => Promise<OpenRequest["mcpServers"]>;
 
 // Botwise's tools that provider tool policy blocked at the latest open, per provider: sorted names, replaced on each
 // open that reports capabilities. Kept in memory for the settings screen; a daemon restart starts it empty.
@@ -85,7 +87,7 @@ export class ToolPolicyNotes {
 
 // What each kind of bot agent is told and given. Workers do code work under a bot but are not the bot: they get
 // nothing. Look-around and tidy-up runs carry their own task in their first message.
-export async function instructOnOpen(store: BotStore, request: OpenRequest, log: Log, toolsFor: ToolsFor): Promise<PluginHookResult<"agent.open.before">> {
+export async function instructOnOpen(store: BotStore, request: OpenRequest, log: Log, toolsFor: ToolsFor, mcpFor: McpFor = async () => ({})): Promise<PluginHookResult<"agent.open.before">> {
   if (request.purpose !== "interactive") return undefined;
   const bound = binding(request.metadata);
   if (!bound) return undefined;
@@ -117,9 +119,15 @@ export async function instructOnOpen(store: BotStore, request: OpenRequest, log:
   const given = new Set(tools.map((tool) => tool.name));
   const has = (name: string) => given.has(name);
   const instructions = capabilities?.appendSystemPrompt === false ? null : bound.source === "app" || bound.source === "env" ? composeInstructions(bot, soul.text, memory.text, bound.source, connector, has) : backgroundInstructions(bot, soul.text, memory.text, bound.source, has);
+  // The bot's servers never replace one the provider or another plugin already set under the same name.
+  const servers = capabilities?.mcpServers === false ? {} : await mcpFor(botId, bound.source, request.metadata);
+  const taken = Object.keys(servers).filter((name) => name in (request.mcpServers ?? {}));
+  if (taken.length) log(`botwise: ${bot.name}'s MCP servers ${taken.join(", ")} not added to ${request.agentId}: the session already has servers with those names`);
+  const added = Object.fromEntries(Object.entries(servers).filter(([name]) => !taken.includes(name)));
   return {
     ...request,
     appendSystemPrompt: instructions ? [...(request.appendSystemPrompt ?? []), instructions] : request.appendSystemPrompt,
     tools: [...request.tools, ...tools],
+    mcpServers: { ...(request.mcpServers ?? {}), ...added },
   };
 }

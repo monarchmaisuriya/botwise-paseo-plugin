@@ -1,7 +1,7 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Text, View } from "react-native";
 import { approvalRulesRpc, type Bot, type BotPatch, type FollowUp, getBotRpc, homeRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
@@ -10,6 +10,8 @@ import { memoryContextRpc } from "../shared/bots";
 import { deleteBotAndReturnHome } from "./delete-bot-flow";
 import { Button, Chip, Disclosure, errorText, relativeTime, type Styles } from "./ui";
 import { followUpLine, workerModeChoices, workerModeHint, workerModeSummary } from "./autonomy-settings-model";
+import { filterSettings, SETTINGS_GROUPS, type SettingsSectionId } from "./settings-groups";
+import { ToolsSettings } from "./tools-settings";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
@@ -201,7 +203,7 @@ function WorkersAndFollowUp({ bot, styles, save }: { bot: Bot; styles: Styles; s
   const follow = (patch: Partial<FollowUp>) => save.mutate({ followUp: { ...bot.followUp, ...patch } });
   const rows = home.data?.followUps ?? [];
   return (
-    <Disclosure title="Workers & follow-up" summary={workerModeSummary(bot)} styles={styles}>
+    <>
       <SettingsCard>
         <SettingsSelect label="Worker mode" value={bot.workerMode.kind} options={workerModeChoices(bot.provider)} onValueChange={(kind) => save.mutate({ workerMode: { kind: kind as "fast" | "chat" } })} />
         <Text style={styles.small}>{workerModeHint(bot)}</Text>
@@ -219,7 +221,7 @@ function WorkersAndFollowUp({ bot, styles, save }: { bot: Bot; styles: Styles; s
           {rows.map((row) => <Text key={row.at} style={styles.small}>{relativeTime(row.at)} · {followUpLine(row)}</Text>)}
         </View>
       ) : bot.followUp.on && !home.isPending ? <Text style={styles.small}>No follow-up has run yet.</Text> : null}
-    </Disclosure>
+    </>
   );
 }
 
@@ -229,6 +231,7 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
   const toast = useToast();
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [query, setQuery] = useState("");
   const remove = useMutation({
     mutationFn: () => deleteBotAndReturnHome({
       remove: async () => {
@@ -243,81 +246,93 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
   const tidy = (patch: Partial<TidyUp>) => save.mutate({ tidyUp: { ...bot.tidyUp, ...patch } });
   const background = bot.provider.startsWith("claude");
 
-  return (
-    <View style={{ gap: 28 }}>
-      <SettingsSection title="Bot">
-        <BotForm key={bot.id} bot={bot} styles={styles} onSaved={() => undefined} />
-      </SettingsSection>
-
-      <Disclosure title="Notifications" summary="Approvals, completed work and failures" styles={styles}>
-        <SettingsCard>
-          <SettingsSwitch label="Needs you" hint="An item needs your decision, or a background chat waits for approval." value={bot.notifications.needsPermission} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, needsPermission: value } })} />
-          <SettingsSwitch label="Task complete" hint="An item is done." value={bot.notifications.taskComplete} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, taskComplete: value } })} />
-          <SettingsSwitch label="Couldn't finish" hint="An automation run or a chat fails." value={bot.notifications.couldNotFinish} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, couldNotFinish: value } })} />
-        </SettingsCard>
-      </Disclosure>
-
-      <WorkersAndFollowUp bot={bot} styles={styles} save={save} />
-
-      <Disclosure title="Look around" summary={bot.lookAround.on ? LOOK_AROUND_LABELS[bot.lookAround.every] : "Off · suggest next steps without changing files"} styles={styles}>
+  const sections: Record<SettingsSectionId, { title: string; summary: string; body: ReactNode }> = {
+    notifications: { title: "Notifications", summary: "Approvals, completed work and failures", body: (
+      <SettingsCard>
+        <SettingsSwitch label="Needs you" hint="An item needs your decision, or a background chat waits for approval." value={bot.notifications.needsPermission} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, needsPermission: value } })} />
+        <SettingsSwitch label="Task complete" hint="An item is done." value={bot.notifications.taskComplete} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, taskComplete: value } })} />
+        <SettingsSwitch label="Couldn't finish" hint="An automation run or a chat fails." value={bot.notifications.couldNotFinish} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, couldNotFinish: value } })} />
+      </SettingsCard>
+    ) },
+    instructions: { title: "Instructions & memory", summary: `Role instructions · bot memory ${bot.memoryEnabled ? "on" : "off"}`, body: <SoulAndMemory bot={bot} styles={styles} /> },
+    "skills-tools": { title: "Tools", summary: "MCP servers for this bot's chats and workers", body: <ToolsSettings bot={bot} styles={styles} /> },
+    tidy: { title: "Tidy memory", summary: !bot.memoryEnabled ? "Paused · bot memory is off" : bot.tidyUp.on ? TIDY_UP_LABELS[bot.tidyUp.every] : "Off", body: (
+      <SettingsCard>
+        <SettingsSwitch label="Tidy memory" hint={!bot.memoryEnabled ? "Paused while bot-specific memory is off. Your cleanup preference is kept." : "Removes only exact duplicate fact lines overnight. Distinct notes stay unchanged. No model call; each change has Undo."} disabled={!bot.memoryEnabled} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
+        <SettingsSelect label="When" disabled={!bot.tidyUp.on || !bot.memoryEnabled} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
+      </SettingsCard>
+    ) },
+    workers: { title: "Workers & follow-up", summary: workerModeSummary(bot), body: <WorkersAndFollowUp bot={bot} styles={styles} save={save} /> },
+    look: { title: "Look around", summary: bot.lookAround.on ? LOOK_AROUND_LABELS[bot.lookAround.every] : "Off · suggest next steps without changing files", body: (
+      <>
         <SettingsCard>
           <SettingsSwitch label="Look around" hint={background ? "A few times a day it reads what's waiting for you and lists next steps under Suggestions. Read-only: anything that would write, run or send is refused. Uses your agent plan." : "Needs Claude Code."} disabled={!background} value={bot.lookAround.on} onValueChange={(on) => look({ on })} />
           <SettingsSelect label="How often" disabled={!bot.lookAround.on} value={bot.lookAround.every} options={(Object.keys(LOOK_AROUND_LABELS) as Array<keyof typeof LOOK_AROUND_LABELS>).map((value) => ({ value, label: LOOK_AROUND_LABELS[value] }))} onValueChange={(every) => look({ every })} />
           <SettingsSwitch label="Weekdays only" disabled={!bot.lookAround.on} value={bot.lookAround.weekdaysOnly} onValueChange={(weekdaysOnly) => look({ weekdaysOnly })} />
         </SettingsCard>
         <LookFor value={bot.lookAround.focus} disabled={!bot.lookAround.on} styles={styles} onSave={(focus) => look({ focus })} />
-      </Disclosure>
-
-      <Disclosure title="Tidy memory" summary={!bot.memoryEnabled ? "Paused · bot memory is off" : bot.tidyUp.on ? TIDY_UP_LABELS[bot.tidyUp.every] : "Off"} styles={styles}>
-        <SettingsCard>
-          <SettingsSwitch label="Tidy memory" hint={!bot.memoryEnabled ? "Paused while bot-specific memory is off. Your cleanup preference is kept." : "Removes only exact duplicate fact lines overnight. Distinct notes stay unchanged. No model call; each change has Undo."} disabled={!bot.memoryEnabled} value={bot.tidyUp.on} onValueChange={(on) => tidy({ on })} />
-          <SettingsSelect label="When" disabled={!bot.tidyUp.on || !bot.memoryEnabled} value={bot.tidyUp.every} options={(Object.keys(TIDY_UP_LABELS) as Array<keyof typeof TIDY_UP_LABELS>).map((value) => ({ value, label: TIDY_UP_LABELS[value] }))} onValueChange={(every) => tidy({ every })} />
-        </SettingsCard>
-      </Disclosure>
-
-      <Disclosure title="Items" summary={bot.itemsStaleDays === null ? "No stale-item reminders" : `Flag quiet work after ${bot.itemsStaleDays} days`} styles={styles}>
-        <SettingsCard>
-          <SettingsSelect label="Mark items stale after" value={bot.itemsStaleDays === null ? "never" : String(bot.itemsStaleDays)} options={[...STALE_CHOICES.map((days) => ({ value: String(days), label: `${days} days` })), { value: "never", label: "Never" }]} onValueChange={(value) => save.mutate({ itemsStaleDays: value === "never" ? null : Number(value) })} />
-        </SettingsCard>
-      </Disclosure>
-
-      <Disclosure title="Instructions & memory" summary={`Role instructions · bot memory ${bot.memoryEnabled ? "on" : "off"}`} styles={styles}>
-        <SoulAndMemory bot={bot} styles={styles} />
-      </Disclosure>
-
-      <Disclosure title="Remembered commands" summary="Commands this bot may run again without asking" styles={styles}>
-        <RememberedCommands bot={bot} styles={styles} />
-      </Disclosure>
-
-      <Disclosure title="Who can ask" summary={bot.whoCanAsk.length ? `You and ${bot.whoCanAsk.length} approved ${bot.whoCanAsk.length === 1 ? "person" : "people"}` : "Only you · Slack, GitHub and Jira access"} styles={styles}>
-        <WhoCanAsk bot={bot} styles={styles} />
-      </Disclosure>
-
-      <SettingsSection title={bot.enabled ? "Pause" : "Paused"}>
-        <View style={{ gap: 8 }}>
-          <Text style={styles.muted}>{bot.enabled ? "Pausing stops new chats, automations, look around and memory upkeep. Chats already open keep working." : "Nothing runs for you until you turn it back on."}</Text>
-          <View style={styles.row}>
-            <Button kind={bot.enabled ? "secondary" : "primary"} label={save.isPending ? "Saving…" : bot.enabled ? "Pause bot" : "Resume bot"} disabled={save.isPending} styles={styles} onPress={() => save.mutate({ enabled: !bot.enabled })} />
-          </View>
+      </>
+    ) },
+    items: { title: "Items", summary: bot.itemsStaleDays === null ? "No stale-item reminders" : `Flag quiet work after ${bot.itemsStaleDays} days`, body: (
+      <SettingsCard>
+        <SettingsSelect label="Mark items stale after" value={bot.itemsStaleDays === null ? "never" : String(bot.itemsStaleDays)} options={[...STALE_CHOICES.map((days) => ({ value: String(days), label: `${days} days` })), { value: "never", label: "Never" }]} onValueChange={(value) => save.mutate({ itemsStaleDays: value === "never" ? null : Number(value) })} />
+      </SettingsCard>
+    ) },
+    remembered: { title: "Remembered commands", summary: "Commands this bot may run again without asking", body: <RememberedCommands bot={bot} styles={styles} /> },
+    who: { title: "Who can ask", summary: bot.whoCanAsk.length ? `You and ${bot.whoCanAsk.length} approved ${bot.whoCanAsk.length === 1 ? "person" : "people"}` : "Only you · Slack, GitHub and Jira access", body: <WhoCanAsk bot={bot} styles={styles} /> },
+    pause: { title: bot.enabled ? "Pause" : "Paused", summary: bot.enabled ? "Stop new chats, automations and background runs" : "Nothing runs until you resume", body: (
+      <View style={{ gap: 8 }}>
+        <Text style={styles.muted}>{bot.enabled ? "Pausing stops new chats, automations, look around and memory upkeep. Chats already open keep working." : "Nothing runs for you until you turn it back on."}</Text>
+        <View style={styles.row}>
+          <Button kind={bot.enabled ? "secondary" : "primary"} label={save.isPending ? "Saving…" : bot.enabled ? "Pause bot" : "Resume bot"} disabled={save.isPending} styles={styles} onPress={() => save.mutate({ enabled: !bot.enabled })} />
         </View>
+      </View>
+    ) },
+    delete: { title: "Delete bot", summary: "Move saved files to trash and archive its chats", body: (
+      <View style={{ gap: 8 }}>
+        <Text style={styles.muted}>Moves {bot.name}'s folder (instructions, memory, items, automations) to Botwise's trash folder and archives its chats, interrupting any running work. Bot-only plain-folder workspaces are archived too. Shared workspaces, workspaces with terminals, and git checkouts or worktrees stay open. Chat history is kept.</Text>
+        <View style={styles.row}>
+          {confirmDelete ? (
+            <>
+              <Button kind="danger" label={remove.isPending ? "Deleting…" : `Delete ${bot.name}`} disabled={remove.isPending} styles={styles} onPress={() => remove.mutate()} />
+              <Button kind="quiet" label="Keep it" styles={styles} onPress={() => setConfirmDelete(false)} />
+            </>
+          ) : (
+            <Button kind="danger" label="Delete bot…" styles={styles} onPress={() => setConfirmDelete(true)} />
+          )}
+        </View>
+        {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
+      </View>
+    ) },
+  };
+  const titles = Object.fromEntries(Object.entries(sections).map(([id, section]) => [id, `${section.title} ${section.summary}`])) as Record<SettingsSectionId, string>;
+  const groups = filterSettings(query, titles);
+
+  return (
+    <View style={{ gap: 28 }}>
+      <SettingsSection title="Bot">
+        <BotForm key={bot.id} bot={bot} styles={styles} onSaved={() => undefined} />
       </SettingsSection>
 
-      <Disclosure title="Delete bot" summary="Move saved files to trash and archive its chats" styles={styles}>
-        <View style={{ gap: 8 }}>
-          <Text style={styles.muted}>Moves {bot.name}'s folder (instructions, memory, items, automations) to Botwise's trash folder and archives its chats, interrupting any running work. Bot-only plain-folder workspaces are archived too. Shared workspaces, workspaces with terminals, and git checkouts or worktrees stay open. Chat history is kept.</Text>
-          <View style={styles.row}>
-            {confirmDelete ? (
-              <>
-                <Button kind="danger" label={remove.isPending ? "Deleting…" : `Delete ${bot.name}`} disabled={remove.isPending} styles={styles} onPress={() => remove.mutate()} />
-                <Button kind="quiet" label="Keep it" styles={styles} onPress={() => setConfirmDelete(false)} />
-              </>
-            ) : (
-              <Button kind="danger" label="Delete bot…" styles={styles} onPress={() => setConfirmDelete(true)} />
-            )}
+      <TextInput accessibilityLabel="Search settings" style={styles.input} value={query} onChangeText={setQuery} placeholder="Search settings" autoCapitalize="none" autoCorrect={false} />
+      {groups.length === 0 ? <Text style={styles.muted}>No setting matches "{query.trim()}". Try words like tools, memory, workers or approvals.</Text> : null}
+      {/* Every section stays mounted, so a search never closes an open section or drops an unsaved draft; ones it does not match are only hidden. */}
+      {SETTINGS_GROUPS.map((group) => {
+        const shown = new Set(groups.find((row) => row.title === group.title)?.sections.map((section) => section.id) ?? []);
+        const single = query.trim().length > 0 && groups.flatMap((row) => row.sections).length === 1;
+        return (
+          <View key={group.title} style={shown.size ? undefined : { display: "none" }}>
+            <Text style={[styles.label, { paddingHorizontal: 4, paddingBottom: 4 }]} accessibilityRole="header">{group.title}</Text>
+            {group.sections.map((entry) => (
+              <View key={entry.id} style={shown.has(entry.id) ? undefined : { display: "none" }}>
+                <Disclosure title={sections[entry.id].title} summary={sections[entry.id].summary} styles={styles} forceOpen={single && shown.has(entry.id)}>
+                  {sections[entry.id].body}
+                </Disclosure>
+              </View>
+            ))}
           </View>
-          {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
-        </View>
-      </Disclosure>
+        );
+      })}
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
     </View>
   );

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { BOT_METADATA_KEY, type Bot } from "../shared/bots";
 import { isOpen, isProtectedWorker, type Item, type WorkerAttempt } from "../shared/items";
+import { ownerStarted } from "./approvals";
 import { binding } from "./hooks";
 import type { ItemStore } from "./items";
 import { workerConfig } from "./providers";
@@ -64,7 +65,9 @@ export class WorkerStore {
 
   async start(paseo: Paseo, agent: PluginHookAgent, input: WorkerInput): Promise<WorkerAttempt> {
     const bound = binding(agent.metadata);
-    if (!bound || bound.source !== "app") throw new Error("Only an owner-started bot chat can start workers.");
+    // Automation and webhook runs and delegated chats run on text the owner did not write; their workers would get the
+    // bot's tools and a mode that does not ask, so only chats the owner started may start workers.
+    if (!bound || !ownerStarted(bound, agent.metadata)) throw new Error("Only an owner-started bot chat can start workers.");
     const spec = inputSchema.parse(input);
     const bot = await this.bots.get(bound.botId);
     const provider = bot.provider.split("/")[0];

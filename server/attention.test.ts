@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { botsToShow, needingYou, sidebarState } from "../shared/bots";
-import { attentionFromConversations, AttentionFeed, recentChats } from "./attention";
+import { attentionFromConversations, AttentionFeed, recentChats, selectChats } from "./attention";
 
 const avatar = { mascot: "spark" as const, color: "#b3dbf4" };
 
@@ -199,5 +199,14 @@ describe("AttentionFeed", () => {
     release();
     await Promise.all([second, third]);
     expect(calls).toBe(2);
+  });
+});
+
+describe("pinned chats", () => {
+  const row = (agentId: string, updatedAt: string, fields: Record<string, unknown> = {}) => ({ agentId, botId: "b", botName: "Scout", avatar: { mascot: "spark", color: "#aabbcc" }, title: null, status: "idle", needsYou: null, updatedAt, source: "app", workspaceId: null, provider: "", model: null, pending: 0, waitingOn: 0, pinned: false, pinnedAt: null, ...fields }) as never;
+  it("come first in both orders and are never cut by the limit", () => {
+    const chats = [row("new", "2026-12-05"), row("pin", "2026-12-01", { pinned: true, pinnedAt: "2026-12-01T00:00:00Z" }), row("ask", "2026-12-03", { needsYou: "permission" }), row("mid", "2026-12-04")];
+    expect(selectChats(chats, { sort: "attention" }, 2).chats.map((chat: { agentId: string }) => chat.agentId)).toEqual(["pin", "ask"]);
+    expect(selectChats(chats, { sort: "recent" }, 2).chats.map((chat: { agentId: string }) => chat.agentId)).toEqual(["pin", "new"]);
   });
 });

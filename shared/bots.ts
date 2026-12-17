@@ -343,6 +343,37 @@ export const approvalRulesRpc = defineRpc({
   output: z.object({ rules: z.array(approvalRuleViewSchema) }),
 });
 
+// A bot's MCP servers: list, save, toggle, remove, and the servers other apps on this computer already have.
+const mcpRecord = z.record(z.string().max(200), z.string().max(8_000));
+export const mcpConfigInputSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("stdio"), command: z.string().min(1).max(1_000), args: z.array(z.string().max(2_000)).max(100).optional(), env: mcpRecord.optional() }),
+  z.object({ type: z.literal("http"), url: z.string().url(), headers: mcpRecord.optional() }),
+  z.object({ type: z.literal("sse"), url: z.string().url(), headers: mcpRecord.optional() }),
+]);
+export const mcpServerViewSchema = z.object({ name: z.string(), enabled: z.boolean(), type: z.enum(["stdio", "http", "sse"]), target: z.string(), secretKeys: z.array(z.string()), addedAt: z.string() });
+export type McpServerViewData = z.infer<typeof mcpServerViewSchema>;
+export const mcpServersRpc = defineRpc({
+  name: "botwise.mcp",
+  input: z.object({
+    botId: botIdSchema,
+    action: z.discriminatedUnion("kind", [
+      z.object({ kind: z.literal("list") }),
+      z.object({ kind: z.literal("save"), name: z.string().min(1).max(64), config: mcpConfigInputSchema }),
+      z.object({ kind: z.literal("toggle"), name: z.string().min(1).max(64), enabled: z.boolean() }),
+      z.object({ kind: z.literal("remove"), name: z.string().min(1).max(64) }),
+      z.object({ kind: z.literal("import"), source: z.string(), name: z.string().min(1).max(64) }),
+    ]),
+  }),
+  output: z.object({ servers: z.array(mcpServerViewSchema), importable: z.array(z.object({ source: z.string(), name: z.string(), type: z.enum(["stdio", "http", "sse"]), target: z.string() })) }),
+});
+
+// A question card: the item, read for the bot bound to the chat the card is in (never a bot the client names).
+export const chatItemRpc = defineRpc({
+  name: "botwise.chat.item",
+  input: z.object({ agentId: z.string().min(1), item: z.number().int().positive() }),
+  output: z.object({ botId: z.string(), botName: z.string(), item: itemSchema }),
+});
+
 export const MAX_HISTORY_VERSIONS = 20;
 export const historyIdSchema = z.string().regex(/^(soul|memory)-[0-9TZ-]+(-[a-z0-9]{4})?$/, "Unknown version");
 
@@ -493,8 +524,18 @@ export const botChatSchema = z.object({
   model: z.string().nullable().default(null),
   pending: z.number().int().nonnegative().default(0),
   waitingOn: z.number().int().nonnegative().default(0),
+  // The owner pinned this chat; pinned chats come first, newest pin first, and are never cut from the list.
+  pinned: z.boolean().default(false),
+  pinnedAt: z.string().nullable().default(null),
 });
 export type BotChat = z.infer<typeof botChatSchema>;
+
+// Rename (empty restores the original name) or pin a bot chat in Botwise's lists.
+export const chatPrefsRpc = defineRpc({
+  name: "botwise.chat.prefs",
+  input: z.object({ agentId: z.string().min(1), title: z.string().max(120).optional(), pinned: z.boolean().optional() }),
+  output: z.object({ ok: z.literal(true) }),
+});
 export const MAX_SIDEBAR_CHATS = 30;
 
 // Every turned-on bot with its conversation counts, bots that need the owner first. The daemon sees pending
