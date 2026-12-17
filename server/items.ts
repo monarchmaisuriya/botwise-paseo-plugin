@@ -214,7 +214,7 @@ export class ItemStore {
         const escalate = apply(item);
         if (!escalate) continue;
         item.questions = item.questions.filter((question) => question.answer !== null);
-        item.questions.push({ id: id(), text: escalate.ask, options: [{ label: "Keep waiting", detail: null }, { label: "Cancel it", detail: null }], recommended: null, answer: null, answeredAt: null });
+        item.questions.push({ id: id(), text: escalate.ask, options: [{ label: "Keep working on it", detail: "Back to In progress" }, { label: "Cancel it", detail: "Tell the bot to cancel the item" }], recommended: null, answer: null, answeredAt: null });
         item.events.push(event("botwise", "asked", escalate.ask, now));
         item.status = "needs_you";
         item.wait = null;

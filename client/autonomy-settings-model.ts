@@ -30,6 +30,7 @@ export function workerModeSummary(bot: Pick<Bot, "provider" | "workerMode" | "wa
 const RESULT_WORDS: Record<FollowUpRow["result"], string> = {
   sent: "Sent",
   nothing: "Nothing to follow up",
+  escalated: "Nothing sent",
   "skipped-permission": "Skipped: Home Chat was waiting on your approval",
   "skipped-paused": "Skipped: bot paused",
   failed: "Not sent",

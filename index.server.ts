@@ -204,6 +204,10 @@ export default function contribute(server: PluginServerContext) {
         homeChat: (current) => ensureHomeChat(services, paseo, current),
         pendingPermissions: async (agentId) => (await paseo.agents.ref(agentId).refresh())?.agent.pendingPermissions.length ?? 0,
         send: (agentId, text, messageId) => paseo.agents.ref(agentId).send(text, { messageId, activeTurnBehavior: "queue" }).then(() => undefined),
+        escalated: async (current, moved) => {
+          if (!current.notifications.needsPermission) return;
+          for (const item of moved) await notifyItem(server.notifications, current, "needs you", `#${item.number} ${item.title}: no progress after follow-ups`, `item:${item.number}:needs`, log);
+        },
       }, bot.id, slot);
     },
     log,

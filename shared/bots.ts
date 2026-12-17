@@ -353,7 +353,7 @@ export const homeSchema = z.object({
     suggestions: z.array(suggestionSchema),
     upNext: z.object({ lookAround: z.object({ supported: z.boolean(), next: z.string().nullable(), last: z.string().nullable(), running: z.boolean() }), tidyUp: z.object({ supported: z.boolean(), next: z.string().nullable(), last: z.string().nullable() }) }),
     // The latest follow-up passes, newest first.
-    followUps: z.array(z.object({ at: z.string(), result: z.enum(["sent", "nothing", "skipped-permission", "skipped-paused", "failed", "uncertain"]), items: z.array(z.number()), escalated: z.array(z.number()), note: z.string().nullable() })).default([]),
+    followUps: z.array(z.object({ at: z.string(), result: z.enum(["sent", "nothing", "escalated", "skipped-permission", "skipped-paused", "failed", "uncertain"]), items: z.array(z.number()), escalated: z.array(z.number()), note: z.string().nullable() })).default([]),
 });
 export type HomeData = z.infer<typeof homeSchema>;
 
