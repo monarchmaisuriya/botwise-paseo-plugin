@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.24.0] - 2026-12-17
+
+- When a worker's first turn ends, its outcome, branch and item are posted to the bot's Home Chat, so the bot can pick the work up without you nudging it. Turn this off per bot with **Tell the bot when a worker ends**.
+- New **Worker mode** per bot. **Fast**, the default for new and existing bots, starts Claude workers in auto mode, Codex workers in auto-review and OpenCode workers with auto-accept. Claude and Codex still check risky actions; OpenCode auto-accept has no safety check. **Same as chat** keeps the previous behaviour. Each bot's Home Chat is told once which mode applies.
+- New **Follow up**, off by default: at the hours you pick, the bot gets its Waiting, Planned and stale items in Home Chat. After 3 follow-ups with no progress an item moves to Needs you. Passes are skipped while Home Chat waits on your approval; recent results show in Settings.
+- A background automation can name the item it works on; its report in Home Chat names the item.
+- Settings has a new **Workers & follow-up** section.
+
 ## [2.23.0] - 2026-12-14
 
 - A bot chat's status spinner moves from the title line to the lower-right corner of the bot's picture, cut out of the picture in a small disc, as Morphise shows a workspace's status on its source icon. The title line starts with the title.
