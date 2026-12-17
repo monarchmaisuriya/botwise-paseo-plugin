@@ -20,7 +20,7 @@ it("returns a committed acknowledgement receipt when closed-item history expires
     await items.add(bot.id, { title: "Old", chatId: "parent" });
     const workers = new WorkerStore(bots, items);
     const parent = { id: "parent", provider: "claude", cwd: root, title: "Fixture", workspaceId: null, parentAgentId: null, background: false, metadata: { botwise: { botId: bot.id, source: "app" } } };
-    const paseo = { agents: { create: async (input: { agentId: string }) => ({ id: input.agentId }) } };
+    const paseo = { agents: { create: async (input: { agentId: string }) => ({ id: input.agentId }) }, providers: { waitForReady: async () => ({ entries: [{ provider: "claude", modes: [{ id: "auto" }] }] }) } };
     const attempt = await workers.start(paseo as never, parent as never, { item: 1, title: "Work", prompt: "Check", branch: "fixture" });
     await items.set(bot.id, 1, { status: "done" }, "owner", new Date("2020-01-01"));
     const old = await items.get(bot.id, 1);

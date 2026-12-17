@@ -25,7 +25,8 @@ function native(create = vi.fn(async (input: CreateInput) => ({ id: input.agentI
   const reload = vi.fn();
   const send = vi.fn();
   const ref = vi.fn((_id: string) => ({ refresh, archive, reload, send }));
-  return { paseo: { agents: { create, ref } } as unknown as Paseo, create, ref, refresh, archive, reload, send };
+  const waitForReady = vi.fn(async () => ({ entries: [{ provider: "codex", modes: [{ id: "auto" }, { id: "auto-review" }] }, { provider: "claude", modes: [{ id: "default" }, { id: "auto" }] }] }));
+  return { paseo: { agents: { create, ref }, providers: { waitForReady } } as unknown as Paseo, create, ref, refresh, archive, reload, send };
 }
 
 function child(input: CreateInput): PluginHookAgent {
@@ -57,7 +58,7 @@ describe("WorkerStore", () => {
       await items.comment(botId, 1, "Creation is outside the queue", "owner");
       return { id: input.agentId! };
     });
-    const result = await workers.start({ agents: { create } } as unknown as Paseo, agent, spec);
+    const result = await workers.start({ agents: { create }, providers: native().paseo.providers } as unknown as Paseo, agent, spec);
     expect(result.phase).toBe("linked");
     expect(await items.get(botId, 1)).toMatchObject({ status: "working", links: [{ kind: "worker", ref: result.agentId, title: "Fix tap" }], workers: [{ id: result.id, phase: "linked" }] });
     expect(create).toHaveBeenCalledTimes(1);
@@ -319,5 +320,119 @@ describe("WorkerStore", () => {
     expect(await readFile(path, "utf8")).toBe(before);
     const evidence = { summary: "Self report", checks: [], source: "owner", recordedAt: "claimed" };
     expect((await items.set(botId, 1, { evidence }, "bot")).evidence).toMatchObject({ source: "bot", recordedAt: "2026-12-05T00:00:00.000Z" });
+  });
+});
+
+describe("worker-ended notice", () => {
+  type Sent = { agentId: string; text: string; messageId: string };
+  let sent: Sent[];
+  let send: (agentId: string, text: string, messageId: string) => Promise<void>;
+  let noticed: WorkerStore;
+
+  beforeEach(() => {
+    sent = [];
+    send = vi.fn(async (agentId: string, text: string, messageId: string) => { sent.push({ agentId, text, messageId }); });
+    // homeChat writes bot.json through the bot lock, as ensureHomeChat does, so a send inside the lock would hang.
+    noticed = new WorkerStore(bots, items, { homeChat: async (bot) => { await bots.mark(bot.id, { homeChatId: "home-chat" }); return "home-chat"; }, send: (agentId, text, messageId) => send(agentId, text, messageId) });
+  });
+
+  async function started() {
+    const host = native();
+    const row = await noticed.start(host.paseo, agent, spec);
+    return { row, worker: child(host.create.mock.calls[0][0]) };
+  }
+
+  it("sends one worker-ended notice to Home Chat", async () => {
+    const { row, worker } = await started();
+    await noticed.finish(worker, { kind: "completed" });
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ agentId: "home-chat", messageId: `botwise-worker:${row.id}` });
+    expect(sent[0].text).toContain("#1 Fix tap");
+    expect(sent[0].text).toContain("fix-tap");
+    expect(sent[0].text).toContain("parent-agent");
+    expect(sent[0].text).toContain("Deliverable not verified");
+    expect((await items.get(botId, 1)).workers![0].notice).toEqual({ delivery: "sent", note: null });
+  });
+
+  it("does not resend when the finish hook repeats", async () => {
+    const { worker } = await started();
+    await noticed.finish(worker, { kind: "completed" });
+    await noticed.finish(worker, { kind: "failed", error: { message: "late" } });
+    expect(sent).toHaveLength(1);
+  });
+
+  it("notice names a failed outcome", async () => {
+    const { worker } = await started();
+    await noticed.finish(worker, { kind: "failed", error: { message: "tests broke" } });
+    expect(sent[0].text).toContain("failed: tests broke");
+  });
+
+  it("skips when wakeOnEvents is off", async () => {
+    await bots.patch(botId, { wakeOnEvents: false });
+    const { worker } = await started();
+    await noticed.finish(worker, { kind: "completed" });
+    expect(sent).toHaveLength(0);
+    expect((await items.get(botId, 1)).workers![0].notice).toBeUndefined();
+  });
+
+  it("skips a paused bot", async () => {
+    const { worker } = await started();
+    await bots.patch(botId, { enabled: false });
+    await noticed.finish(worker, { kind: "completed" });
+    expect(sent).toHaveLength(0);
+    expect((await items.get(botId, 1)).workers![0].notice).toEqual({ delivery: "failed", note: "Bot paused; notice not sent." });
+  });
+
+  it("records failed delivery without retry", async () => {
+    const { worker } = await started();
+    send = vi.fn(async () => { throw new Error("socket closed"); });
+    await noticed.finish(worker, { kind: "completed" });
+    await noticed.finish(worker, { kind: "completed" });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((await items.get(botId, 1)).workers![0].notice).toEqual({ delivery: "uncertain", note: "Notice delivery uncertain: socket closed" });
+  });
+
+  it("recover marks sending notices uncertain", async () => {
+    const { row } = await started();
+    await items.changeWorker(botId, 1, (item) => { const saved = item.workers!.find((entry) => entry.id === row.id)!; saved.phase = "ended"; saved.notice = { delivery: "sending", note: null }; });
+    await noticed.recover(botId);
+    expect((await items.get(botId, 1)).workers![0].notice).toEqual({ delivery: "uncertain", note: "Notice delivery was interrupted; it has not been resent." });
+  });
+
+  it("old bot file defaults wakeOnEvents on", async () => {
+    const path = join(bots.dir(botId), "bot.json");
+    const raw = JSON.parse(await readFile(path, "utf8"));
+    delete raw.wakeOnEvents;
+    await writeFile(path, JSON.stringify(raw));
+    expect((await bots.get(botId)).wakeOnEvents).toBe(true);
+  });
+
+  it("sends nothing for an unrelated agent's end", async () => {
+    const { worker } = await started();
+    await noticed.finish({ ...worker, id: "unrelated-agent" }, { kind: "completed" });
+    expect(sent).toHaveLength(0);
+  });
+});
+
+describe("worker mode", () => {
+  it("starts workers of a fast bot in the provider's fast mode", async () => {
+    const host = native();
+    await workers.start(host.paseo, agent, spec);
+    expect(host.create.mock.calls[0][0].config).toMatchObject({ provider: "codex/gpt-6-luna", modeId: "auto-review" });
+  });
+
+  it("starts workers with the chat settings when worker mode is chat", async () => {
+    await bots.patch(botId, { workerMode: { kind: "chat" } });
+    const host = native();
+    await workers.start(host.paseo, agent, spec);
+    expect(host.create.mock.calls[0][0].config).toEqual({ provider: "codex/gpt-6-luna" });
+  });
+
+  it("fails before reserving a worker when the host lacks the fast mode", async () => {
+    const host = native();
+    (host.paseo.providers.waitForReady as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ entries: [{ provider: "codex", modes: [{ id: "auto" }] }] });
+    await expect(workers.start(host.paseo, agent, spec)).rejects.toThrow("Worker mode");
+    expect(host.create).not.toHaveBeenCalled();
+    expect((await items.get(botId, 1)).workers).toBeUndefined();
   });
 });

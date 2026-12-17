@@ -11,7 +11,7 @@ import { ItemStore } from "./server/items";
 import { notifyIfBackground, notifyItem } from "./server/notify";
 import { resolveDataRoot } from "./server/paseo-home";
 import { createAttentionFeed, registerRpcs, type Services } from "./server/rpc";
-import { ensureHomeChat, registerHomeRpcs, sendWhenIdle } from "./server/rpc-home";
+import { ensureHomeChat, queueHomePrompt, registerHomeRpcs, sendWhenIdle } from "./server/rpc-home";
 import { Scheduler } from "./server/scheduler";
 import { BotStore } from "./server/store";
 import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, replyTool, type Stores, suggestTool, workerTool } from "./server/tools";
@@ -25,6 +25,8 @@ import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
 import { deliverRunResult } from "./server/automation-runs";
 import { WorkerStore } from "./server/workers";
+import { sendWorkerModeNotices } from "./server/worker-mode-notice";
+import { FollowUpLedger, runFollowUp } from "./server/follow-up";
 import { startWeekRun } from "./server/week-workspace";
 import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
 import { PipelineStore } from "./server/pipeline-store";
@@ -196,9 +198,22 @@ export default function contribute(server: PluginServerContext) {
       return lookAround(paseo, bots, automations, bot, new Date(), (await items.list(bot.id)).filter((item) => isOpen(item.status)));
     },
     tidyUp: async (paseo, bot) => tidyUp(paseo, await getStore(), bot),
+    followUp: async (paseo, bot, slot) => {
+      const { bots, items } = await getStores();
+      return runFollowUp(bots, items, new FollowUpLedger(bots), {
+        homeChat: (current) => ensureHomeChat(services, paseo, current),
+        pendingPermissions: async (agentId) => (await paseo.agents.ref(agentId).refresh())?.agent.pendingPermissions.length ?? 0,
+        send: (agentId, text, messageId) => paseo.agents.ref(agentId).send(text, { messageId, activeTurnBehavior: "queue" }).then(() => undefined),
+        escalated: async (current, moved) => {
+          if (!current.notifications.needsPermission) return;
+          for (const item of moved) await notifyItem(server.notifications, current, "needs you", `#${item.number} ${item.title}: no progress after follow-ups`, `item:${item.number}:needs`, log);
+        },
+      }, bot.id, slot);
+    },
     log,
   });
 
+  let workerModeNotices: Promise<void> | null = null;
   const services: Services = {
     getStore,
     getStores,
@@ -209,6 +224,7 @@ export default function contribute(server: PluginServerContext) {
       scheduler.connect(paseo);
       void getPipelineRuntime().then((runtime) => { if (!stopping) { runtime.connect(paseo); runtime.wake(); } }).catch((error: unknown) => log(`botwise: workflows not started: ${error instanceof Error ? error.message : String(error)}`));
       getStores().then(({ connectors }) => { if (!stopping) connectors.connect(paseo); }).catch((error: unknown) => log(`botwise: connectors not started: ${error instanceof Error ? error.message : String(error)}`));
+      workerModeNotices ??= getStore().then((bots) => sendWorkerModeNotices(bots, async (bot, text) => { await queueHomePrompt(paseo, bot.homeChatId!, text); }, log)).catch((error: unknown) => log(`botwise: worker mode notices failed: ${error instanceof Error ? error.message : String(error)}`));
     },
     afterAnswer: (paseo) => attention.refresh(paseo),
     deliver,
@@ -292,7 +308,10 @@ export default function contribute(server: PluginServerContext) {
       const bound = binding(agent.metadata);
       if (!bound || bound.source === "look" || bound.source === "tidy") return;
       const bots = await getStore();
-      await new WorkerStore(bots, (await getStores()).items).finish(agent, outcome, turnId);
+      await new WorkerStore(bots, (await getStores()).items, {
+        homeChat: (bot) => ensureHomeChat(services, paseo, bot),
+        send: (agentId, text, messageId) => paseo.agents.ref(agentId).send(text, { sourceAgentId: agent.id, messageId, activeTurnBehavior: "queue" }).then(() => undefined),
+      }).finish(agent, outcome, turnId);
       await new DelegationStore(bots).finish(paseo, agent, outcome, turnId);
       const runMetadata = agent.metadata[BOT_METADATA_KEY];
       const deliversHome = runMetadata !== null && typeof runMetadata === "object" && !Array.isArray(runMetadata) && Reflect.get(runMetadata, "deliver") === "home";
@@ -305,7 +324,7 @@ export default function contribute(server: PluginServerContext) {
           const claimed = await automations.completeTurn(bound.botId, automationId, runAt, agent.id, turnId, result, outcome.kind === "failed" ? outcome.error.message : null, deliversHome);
           if (claimed && deliversHome) {
             const automation = (await automations.list(bound.botId)).find((row) => row.id === automationId);
-            await deliverRunResult({ paseo, bots, automations, ensureHomeChat: (bot) => ensureHomeChat(services, paseo, bot), notify: (bot, title, body) => notifyItem(server.notifications, bot, title, body, `run-delivery:${automationId}:${runAt}`, log), log }, { botId: bound.botId, automationId, automationName: automation?.name ?? agent.title ?? "Automation", runAt, agentId: agent.id, turnId, outcome: result });
+            await deliverRunResult({ paseo, bots, automations, ensureHomeChat: (bot) => ensureHomeChat(services, paseo, bot), notify: (bot, title, body) => notifyItem(server.notifications, bot, title, body, `run-delivery:${automationId}:${runAt}`, log), log, itemTitle: async (botId, number) => (await (await getStores()).items.list(botId)).find((item) => item.number === number)?.title ?? null }, { botId: bound.botId, automationId, automationName: automation?.name ?? agent.title ?? "Automation", runAt, agentId: agent.id, turnId, outcome: result });
           }
         }
       }

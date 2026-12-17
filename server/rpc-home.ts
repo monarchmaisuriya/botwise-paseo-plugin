@@ -32,6 +32,7 @@ import { backgroundSupported, lookAround } from "./background";
 import { collectConversations } from "./conversations";
 import { describeSchedule, nextRun, scheduleFromCron } from "./cron";
 import { ItemStore } from "./items";
+import { FollowUpLedger } from "./follow-up";
 import { answerMessage } from "./prompt";
 import { type Services, withConnection, validateBot } from "./rpc";
 import { nextLookAround, nextTidy } from "./scheduler";
@@ -156,6 +157,7 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
         lookAround: { supported, next: bot.enabled ? (nextLookAround(bot, now)?.toISOString() ?? null) : null, last: bot.lastLookAt, running: services.scheduler.isRunning(`look:${botId}`) },
         tidyUp: { supported: true, next: bot.enabled ? (nextTidy(bot, now)?.toISOString() ?? null) : null, last: bot.lastTidyAt },
       },
+      followUps: (await new FollowUpLedger(bots).list(botId)).slice(0, 5),
     };
   });
 

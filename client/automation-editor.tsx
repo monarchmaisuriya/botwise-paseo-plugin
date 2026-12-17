@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { automationActionRpc, automationSaveRpc, homeRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
+import { isOpen } from "../shared/items";
 import { SettingsSelect, SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { compileRecurrence, defaultRecurrence, parseRecurrence, recurrenceError, RECURRENCE_DAYS, RECURRENCE_MONTHS, summarizeRecurrence, type Recurrence, type RecurrenceKind } from "../shared/automation-recurrence";
@@ -35,6 +36,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const [overlapPolicy, setOverlapPolicy] = useState(automation?.overlapPolicy ?? "allow");
   const [after, setAfter] = useState<string[]>(automation?.after ?? []);
   const [folder, setFolder] = useState(automation?.folder ?? "");
+  const [item, setItem] = useState<number | null>(automation?.item ?? null);
   const readHome = useRpc(homeRpc);
   const choices = useQuery({ queryKey: ["bots", "run-after-options", botId], queryFn: () => readHome({ botId }) });
   const [timezone, setTimezone] = useState(automation?.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -50,7 +52,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
   };
-  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, after, folder: runIn !== "home" && folder.trim() ? folder.trim() : null, runtime: runIn !== "home" ? runtime : null, active: automation?.active ?? true }), onSuccess: done });
+  const submit = useMutation({ mutationFn: () => save({ botId, ...(automation ? { id: automation.id } : {}), name, prompt, schedule: { ...compileRecurrence(recurrence), timezone }, runIn, overlapPolicy, after, folder: runIn !== "home" && folder.trim() ? folder.trim() : null, runtime: runIn !== "home" ? runtime : null, item, active: automation?.active ?? true }), onSuccess: done });
   const remove = useMutation({ mutationFn: () => act({ botId, id: automation!.id, action: "delete" }), onSuccess: done });
   const scheduleError = recurrenceError(recurrence);
   const missing = !name.trim() ? "Add a name." : !prompt.trim() ? "Say what it should do." : scheduleError;
@@ -111,6 +113,9 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
       </Field>
       {runIn !== "home" ? <Field label="Folder" styles={styles} help="Optional subfolder of this bot's working folder, for example jobs/research. It must already exist and stay inside that folder, including symlinks. The run starts there; configure complete provider rules there yourself. This is not a sandbox. Weekly runs use a separate workspace per folder.">
         <TextInput accessibilityLabel="Automation folder" style={styles.input} value={folder} onChangeText={setFolder} maxLength={200} autoCapitalize="none" autoCorrect={false} placeholder="Use bot working folder" />
+      </Field> : null}
+      {runIn === "background" ? <Field label="Works on item" styles={styles} help="The report posted to Home Chat names this item, so the bot can update it.">
+        <SettingsSelect label="Item" value={item === null ? "none" : String(item)} options={[{ value: "none", label: "No item" }, ...(choices.data?.items ?? []).filter((row) => isOpen(row.status) || row.number === item).map((row) => ({ value: String(row.number), label: `#${row.number} ${row.title}` }))]} onValueChange={(value) => setItem(value === "none" ? null : Number(value))} />
       </Field> : null}
       <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not. Manual runs do not trigger it. The clock schedule is then only a saved fallback; timezone still selects the weekly workspace. Unknown runs block the chain. Weekly-workspace chains require the same timezone and week for all prerequisites.">
         {choices.isPending ? <Text style={styles.small}>Loading this bot's automations…</Text> : null}

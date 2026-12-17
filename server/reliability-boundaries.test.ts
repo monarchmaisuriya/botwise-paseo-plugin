@@ -49,9 +49,12 @@ function hostBoundary(effect?: (input: CreateInput) => Promise<void>) {
     send: async (_text: string, options: { messageId?: string }) => { receipts.push({ kind: "send", agentId: id, messageId: options.messageId }); },
     archive: async () => { throw new Error("unsupported archive invoked"); },
     reload: async () => { throw new Error("unsupported reload invoked"); },
-  }) } } as unknown as Paseo;
+  }) }, providers: { waitForReady: async () => ({ entries: HOST_PROVIDERS }) } } as unknown as Paseo;
   return { paseo, receipts, agents };
 }
+
+// The modes Paseo 0.21 lists for each supported provider.
+const HOST_PROVIDERS = [{ provider: "claude", modes: [{ id: "plan" }, { id: "default" }, { id: "auto" }] }, { provider: "codex", modes: [{ id: "auto" }, { id: "auto-review" }, { id: "full-access" }] }, { provider: "opencode", modes: [{ id: "build" }, { id: "plan" }] }];
 
 let root: string;
 let bots: FaultStore;

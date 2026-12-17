@@ -104,7 +104,7 @@ export class AutomationStore {
     });
   }
 
-  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"]; after?: string[]; folder?: string | null }, now = new Date()): Promise<Automation> {
+  create(botId: string, input: { name: string; prompt: string; schedule: Schedule; runIn: Automation["runIn"]; active: boolean; runtime?: Automation["runtime"]; overlapPolicy?: Automation["overlapPolicy"]; after?: string[]; folder?: string | null; item?: number | null }, now = new Date()): Promise<Automation> {
     parseCron(scheduleToCron(input.schedule));
     this.validate(input);
     return this.change(botId, (automations) => {
@@ -117,7 +117,7 @@ export class AutomationStore {
     });
   }
 
-  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy" | "after" | "folder">>, now = new Date()): Promise<Automation> {
+  update(botId: string, id: string, patch: Partial<Pick<Automation, "name" | "prompt" | "schedule" | "runIn" | "active" | "runtime" | "overlapPolicy" | "after" | "folder" | "item">>, now = new Date()): Promise<Automation> {
     if (patch.schedule) parseCron(scheduleToCron(patch.schedule));
     return this.change(botId, (automations) => {
       const automation = automations.find((candidate) => candidate.id === id);

@@ -1,10 +1,19 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 
 type PaseoApi = PluginHandlerContext["paseo"];
-import { isSupportedProvider, type ProviderOption, UNTESTED_PROVIDERS, type Bot } from "../shared/bots";
+import { isSupportedProvider, type ProviderOption, UNTESTED_PROVIDERS, type Bot, WORKER_FAST_MODES } from "../shared/bots";
 
 export function runtimeConfig(bot: Pick<Bot, "provider" | "model" | "modeId" | "thinkingOptionId" | "providerOptions">) {
   return { provider: `${bot.provider}/${bot.model}`, ...(bot.modeId ? { modeId: bot.modeId } : {}), ...(bot.thinkingOptionId ? { thinkingOptionId: bot.thinkingOptionId } : {}), ...(Object.keys(bot.providerOptions).length ? { options: bot.providerOptions } : {}) };
+}
+
+// The config a worker starts with. "fast" swaps in the provider's fast mode (and its options over the bot's own);
+// a mode missing from the host's live list fails the start instead of silently asking at every step.
+export function workerConfig(bot: Pick<Bot, "provider" | "model" | "modeId" | "thinkingOptionId" | "providerOptions" | "workerMode">, availableModes: readonly string[]) {
+  const fast = bot.workerMode.kind === "fast" ? WORKER_FAST_MODES[bot.provider.split("/")[0]] : undefined;
+  if (!fast) return runtimeConfig(bot);
+  if (!availableModes.includes(fast.modeId)) throw new Error(`${bot.provider} on this host has no ${fast.modeId} mode for workers. Set Worker mode to "Same as chat" in the bot's settings.`);
+  return runtimeConfig({ ...bot, modeId: fast.modeId, providerOptions: { ...bot.providerOptions, ...fast.options } });
 }
 
 type Snapshot = Awaited<ReturnType<PaseoApi["providers"]["snapshot"]>>;

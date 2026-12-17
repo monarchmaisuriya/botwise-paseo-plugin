@@ -75,6 +75,9 @@ export const workerAttemptSchema = z.object({
   note: z.string().max(2_000).nullable(),
   acknowledgedAt: z.string().datetime().nullable(),
   acknowledgementNote: z.string().trim().min(1).max(2_000).nullable(),
+  // The message telling the bot's Home Chat that this worker ended. Claimed as "sending" in the same write that
+  // records the end, so a repeated end hook never sends twice; an interrupted send becomes "uncertain", never resent.
+  notice: z.object({ delivery: z.enum(["sending", "sent", "failed", "uncertain"]), note: z.string().max(2_000).nullable() }).optional(),
 });
 export type WorkerAttempt = z.infer<typeof workerAttemptSchema>;
 export const isProtectedWorker = (worker: WorkerAttempt): boolean => worker.phase !== "ended" && worker.acknowledgedAt === null;
@@ -101,6 +104,8 @@ export const itemSchema = z.object({
   questions: z.array(questionSchema),
   links: z.array(linkSchema),
   workers: z.array(workerAttemptSchema).optional(),
+  // Follow-up passes in a row that found no progress (a status change, a link or an owner event since lastEventId).
+  followUps: z.object({ passes: z.number().int().nonnegative(), lastPassAt: z.string(), lastEventId: z.string().nullable() }).optional(),
   events: z.array(itemEventSchema),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -156,6 +161,8 @@ export const automationSchema = z.object({
   after: z.array(z.string().min(1)).max(5).optional(),
   folder: automationFolderSchema,
   overlapPolicy: z.enum(["allow", "skip"]).optional(),
+  // The item this automation works on; its Home Chat report names it.
+  item: z.number().int().positive().nullable().optional(),
   createdAt: z.string(),
   // Set before a run starts, so a reload never starts the same slot twice.
   lastSlot: z.string().nullable(),

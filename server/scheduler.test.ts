@@ -101,6 +101,27 @@ describe("automations", () => {
     expect(scheduler.start("look:scout-aaaaaa", async () => undefined)).toBe(false);
     scheduler.stop();
   });
+
+  it("starts a due follow-up even while background runs are busy", async () => {
+    const followUp = vi.fn(async () => undefined);
+    const scheduler = new Scheduler({
+      listBots: async () => [bot({ followUp: { on: true, every: "every-4h", weekdaysOnly: true } })],
+      automations: { list: async () => [] } as never,
+      runAutomation: vi.fn(),
+      lookAround: vi.fn(),
+      tidyUp: vi.fn(),
+      followUp,
+      log: () => undefined,
+    });
+    scheduler.connect({} as never);
+    scheduler.start("look:a", () => new Promise(() => undefined));
+    scheduler.start("look:b", () => new Promise(() => undefined));
+    expect(scheduler.backgroundBusy()).toBe(true);
+    await scheduler.tick(at("2026-12-01T12:05:00"));
+    expect(followUp).toHaveBeenCalledTimes(1);
+    expect(scheduler.isRunning("followup:scout-aaaaaa")).toBe(true);
+    scheduler.stop();
+  });
 });
 
 describe("background runs", () => {

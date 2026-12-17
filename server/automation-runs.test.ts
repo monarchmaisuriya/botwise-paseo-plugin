@@ -74,3 +74,19 @@ it("respects a pause completed while the destination was being resolved", async 
   expect(archive).not.toHaveBeenCalled();
   expect((await automations.list(botId))[0].runs[0].delivery).toBe("failed");
 });
+
+it("names the linked item in the report", async () => {
+  await automations.update(botId, automationId, { item: 5 });
+  const send = vi.fn(async (_text: string) => {}), archive = vi.fn(async () => {});
+  const paseo = { agents: { ref: () => ({ timeline: { refetch: async () => ({ entries: [{ turnId: "turn", item: { type: "assistant_message", text: "Report body" } }] }) }, send, archive }) } };
+  await deliverRunResult({ paseo: paseo as never, bots, automations, ensureHomeChat: async () => "home", notify: async () => {}, log: () => {}, itemTitle: async (_bot, number) => number === 5 ? "Release v2.4" : null }, { botId, automationId, automationName: "Report", runAt: "run", agentId: "child", turnId: "turn", outcome: "succeeded" });
+  expect(send.mock.calls[0][0]).toContain('[Botwise automation "Report" for item #5 Release v2.4: turn finished');
+});
+
+it("still names the item number when the linked item is gone", async () => {
+  await automations.update(botId, automationId, { item: 9 });
+  const send = vi.fn(async (_text: string) => {}), archive = vi.fn(async () => {});
+  const paseo = { agents: { ref: () => ({ timeline: { refetch: async () => ({ entries: [{ turnId: "turn", item: { type: "assistant_message", text: "Body" } }] }) }, send, archive }) } };
+  await deliverRunResult({ paseo: paseo as never, bots, automations, ensureHomeChat: async () => "home", notify: async () => {}, log: () => {}, itemTitle: async () => null }, { botId, automationId, automationName: "Report", runAt: "run", agentId: "child", turnId: "turn", outcome: "succeeded" });
+  expect(send.mock.calls[0][0]).toContain('[Botwise automation "Report" for item #9: turn finished');
+});

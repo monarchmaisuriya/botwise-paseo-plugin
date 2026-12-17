@@ -19,6 +19,23 @@ afterEach(async () => {
 });
 
 describe("BotStore", () => {
+  it("reads a bot file from before 2.24 with fast workers, worker-ended notices on, follow-up off and the notice due", async () => {
+    const bot = await store.save(input);
+    const path = join(store.dir(bot.id), "bot.json");
+    const raw = JSON.parse(await readFile(path, "utf8"));
+    for (const key of ["workerMode", "wakeOnEvents", "followUp", "lastFollowUpAt"]) delete raw[key];
+    raw.workerModeNoticeAt = "2026-12-01T00:00:00.000Z";
+    await writeFile(path, JSON.stringify(raw));
+    expect(await store.get(bot.id)).toMatchObject({ workerMode: { kind: "fast" }, wakeOnEvents: true, followUp: { on: false }, lastFollowUpAt: null, workerModeNoticeAt: null });
+  });
+
+  it("keeps the notice marker and an owner's Same as chat choice when the file has them", async () => {
+    const bot = await store.save(input);
+    await store.patch(bot.id, { workerMode: { kind: "chat" } });
+    await store.mark(bot.id, { workerModeNoticeAt: "2026-12-17T00:00:00.000Z" });
+    expect(await store.get(bot.id)).toMatchObject({ workerMode: { kind: "chat" }, workerModeNoticeAt: "2026-12-17T00:00:00.000Z" });
+  });
+
   it("keeps the Home creation intent through schema-checked marks", async () => {
     const bot = await store.save(input);
     const homeCreation = { agentId: "00000000-0000-4000-8000-000000000001", state: "creating" as const, at: "2026-12-01T10:00:00Z" };
