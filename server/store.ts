@@ -219,7 +219,11 @@ export class BotStore {
       throw error;
     }
     try {
-      return botSchema.parse(JSON.parse(text));
+      const raw = JSON.parse(text);
+      // A file without workerMode gets the fast default; the owner is told again, even if an older version
+      // stripped a "Same as chat" choice on its last write.
+      if (raw && typeof raw === "object" && !("workerMode" in raw)) raw.workerModeNoticeAt = null;
+      return botSchema.parse(raw);
     } catch (error) {
       throw new Error(`Cannot read ${path}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -302,7 +306,7 @@ export class BotStore {
     });
   }
 
-  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "weekWorkspaces" | "folderWeekWorkspaces" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt">>): Promise<Bot> {
+  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "weekWorkspaces" | "folderWeekWorkspaces" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt" | "workerModeNoticeAt" | "lastFollowUpAt">>): Promise<Bot> {
     return this.serialize(async () => {
       const bot = botSchema.parse({ ...(await this.get(id)), ...patch });
       await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);

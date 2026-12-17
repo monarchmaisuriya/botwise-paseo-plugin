@@ -1,11 +1,11 @@
 import type { PluginHandlerContext, PluginHookAgent } from "@getpaseo/plugin/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { BOT_METADATA_KEY } from "../shared/bots";
+import { BOT_METADATA_KEY, type Bot } from "../shared/bots";
 import { isOpen, isProtectedWorker, type Item, type WorkerAttempt } from "../shared/items";
 import { binding } from "./hooks";
 import type { ItemStore } from "./items";
-import { runtimeConfig } from "./providers";
+import { workerConfig } from "./providers";
 import { type BotStore, revisionOf } from "./store";
 
 type Paseo = PluginHandlerContext["paseo"];
@@ -13,6 +13,17 @@ export type WorkerInput = { item: number; title: string; prompt: string; branch:
 const inputSchema = z.object({ item: z.number().int().positive(), title: z.string().trim().min(1).max(120), prompt: z.string().trim().min(1).max(8_000), branch: z.string().regex(/^[A-Za-z0-9._/-]{1,80}$/), base: z.string().trim().min(1).max(120).optional() });
 const UNKNOWN_NOTE = "Worker creation or tracking could not be confirmed. Inspect the exact linked agent; it has not been relaunched and may still be running.";
 export const workerRevision = (row: WorkerAttempt): string => revisionOf(JSON.stringify(row));
+// Where a worker-ended notice goes. homeChat may create the Home Chat, which writes bot.json, so it is called
+// outside the bot lock; send queues the message, and messageId makes a repeated send a no-op on the host.
+export type NoticeSender = { homeChat(bot: Bot): Promise<string>; send(agentId: string, text: string, messageId: string): Promise<void> };
+
+function outcomeText(outcome: { kind: string; error?: { message: string } }): string {
+  return outcome.kind === "completed" ? "completed" : outcome.kind === "failed" ? `failed: ${outcome.error?.message ?? "no error message"}` : outcome.kind;
+}
+
+export function workerNotice(item: Item, row: WorkerAttempt, outcome: { kind: string; error?: { message: string } }): string {
+  return `[Botwise: worker "${row.title}" for item #${item.number} ${item.title}, started from chat ${row.parentAgentId}, ended (${outcomeText(outcome)}). Deliverable not verified. This worker may run again; later turns are not reported. Check its branch ${row.branch} and update the item.]`;
+}
 
 function stamp(item: Item, row: WorkerAttempt, now: string): void {
   row.updatedAt = now;
@@ -49,13 +60,16 @@ function link(item: Item, row: WorkerAttempt, now: string): void {
 }
 
 export class WorkerStore {
-  constructor(private readonly bots: BotStore, private readonly items: ItemStore) {}
+  constructor(private readonly bots: BotStore, private readonly items: ItemStore, private readonly sendNotice: NoticeSender | null = null) {}
 
   async start(paseo: Paseo, agent: PluginHookAgent, input: WorkerInput): Promise<WorkerAttempt> {
     const bound = binding(agent.metadata);
     if (!bound || bound.source !== "app") throw new Error("Only an owner-started bot chat can start workers.");
     const spec = inputSchema.parse(input);
     const bot = await this.bots.get(bound.botId);
+    const provider = bot.provider.split("/")[0];
+    const modes = bot.workerMode.kind === "fast" ? ((await paseo.providers.waitForReady()).entries.find((entry) => entry.provider === provider)?.modes ?? []).map((mode) => mode.id) : [];
+    const config = workerConfig(bot, modes);
     const now = new Date().toISOString();
     const row: WorkerAttempt = { id: randomUUID(), agentId: randomUUID(), botId: bot.id, item: spec.item, parentAgentId: agent.id, title: spec.title, prompt: spec.prompt, branch: spec.branch, base: spec.base ?? null, cwd: agent.cwd, phase: "creating", createdAt: now, updatedAt: now, linkedAt: null, endedAt: null, note: null, acknowledgedAt: null, acknowledgementNote: null };
     await this.items.changeWorker(bot.id, spec.item, (item, file, currentBot) => {
@@ -67,7 +81,7 @@ export class WorkerStore {
       item.updatedAt = now;
     });
     try {
-      const child = await paseo.agents.create({ agentId: row.agentId, idempotencyKey: `botwise-worker:${row.id}`, clientMessageId: `botwise-worker:${row.id}:initial`, config: runtimeConfig(bot), cwd: row.cwd, parent: row.parentAgentId, title: row.title, prompt: row.prompt, worktree: { mode: "branch-off", newBranch: row.branch, ...(row.base ? { base: row.base } : {}) }, metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "worker", item: row.item, workerAttemptId: row.id, workerParentAgentId: row.parentAgentId } } });
+      const child = await paseo.agents.create({ agentId: row.agentId, idempotencyKey: `botwise-worker:${row.id}`, clientMessageId: `botwise-worker:${row.id}:initial`, config, cwd: row.cwd, parent: row.parentAgentId, title: row.title, prompt: row.prompt, worktree: { mode: "branch-off", newBranch: row.branch, ...(row.base ? { base: row.base } : {}) }, metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "worker", item: row.item, workerAttemptId: row.id, workerParentAgentId: row.parentAgentId } } });
       if (child.id !== row.agentId) throw new Error("The host returned a different worker identity; the reserved identity remains unknown.");
       return await this.items.changeWorker(bot.id, row.item, (item) => {
         const saved = attempt(item, row.id);
@@ -98,6 +112,12 @@ export class WorkerStore {
         }
       });
     }
+    for (const item of await this.items.list(botId)) {
+      if (!item.workers?.some((row) => row.notice?.delivery === "sending")) continue;
+      await this.items.changeWorker(botId, item.number, (current) => {
+        for (const row of current.workers ?? []) if (row.notice?.delivery === "sending") row.notice = { delivery: "uncertain", note: "Notice delivery was interrupted; it has not been resent." };
+      });
+    }
   }
 
   async finish(agent: PluginHookAgent, outcome: { kind: string; error?: { message: string } }, _turnId: string | null = null): Promise<void> {
@@ -110,15 +130,42 @@ export class WorkerStore {
     const item = (await this.items.list(bound.botId)).find((entry) => entry.number === number);
     const row = item?.workers?.find((entry) => entry.id === id);
     if (!row || !matches(row, agent)) return;
-    await this.items.changeWorker(bound.botId, number, (current) => {
+    const claim = await this.items.changeWorker(bound.botId, number, (current, _file, bot) => {
       const saved = attempt(current, id);
-      if (saved.phase === "ended" || saved.acknowledgedAt !== null || !matches(saved, agent)) return;
+      if (saved.phase === "ended" || saved.acknowledgedAt !== null || !matches(saved, agent)) return null;
       const now = new Date().toISOString();
       link(current, saved, now);
       saved.phase = "ended";
       saved.endedAt = now;
       saved.note = (outcome.kind === "completed" ? "Worker turn finished; deliverable not verified. The native agent may run again." : `Worker turn ended (${outcome.kind}): ${outcome.error?.message ?? "Inspect the native agent for details."}`).slice(0, 2_000);
+      if (!this.sendNotice || !bot.wakeOnEvents) return null;
+      saved.notice = { delivery: "sending", note: null };
+      return { text: workerNotice(current, saved, outcome), messageId: `botwise-worker:${saved.id}` };
     });
+    if (claim) await this.deliverNotice(bound.botId, number, id, claim.text, claim.messageId);
+  }
+
+  // Pause and send have one order, as for automation reports: a completed pause prevents the send.
+  private async deliverNotice(botId: string, number: number, id: string, text: string, messageId: string): Promise<void> {
+    let sending = false;
+    let result: NonNullable<WorkerAttempt["notice"]>;
+    try {
+      const initial = await this.bots.get(botId);
+      if (!initial.enabled) throw new Error("Bot paused; notice not sent.");
+      const homeId = await this.sendNotice!.homeChat(initial);
+      await this.bots.serialize(async () => {
+        if (!(await this.bots.get(botId)).enabled) throw new Error("Bot paused; notice not sent.");
+        sending = true;
+        await this.sendNotice!.send(homeId, text, messageId);
+      });
+      result = { delivery: "sent", note: null };
+      console.log(`botwise: worker ${id} notice -> sent`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      result = sending ? { delivery: "uncertain", note: `Notice delivery uncertain: ${message}`.slice(0, 2_000) } : { delivery: "failed", note: message.slice(0, 2_000) };
+      console.log(`botwise: worker ${id} notice -> ${result.delivery}: ${message}`);
+    }
+    await this.items.changeWorker(botId, number, (item) => { attempt(item, id).notice = result; });
   }
 
   async reconcile(paseo: Paseo, botId: string, number: number, id: string): Promise<WorkerAttempt> {

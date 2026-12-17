@@ -79,6 +79,22 @@ export type TidyUp = z.infer<typeof tidyUpSchema>;
 export const TIDY_UP_DEFAULTS: TidyUp = { on: true, every: "night" };
 export const STALE_CHOICES = [3, 5, 7, 14] as const;
 
+export const workerModeSchema = z.object({ kind: z.enum(["fast", "chat"]) });
+export type WorkerMode = z.infer<typeof workerModeSchema>;
+// The mode, and any provider option, a "fast" worker starts with. Claude auto has a classifier that blocks risky
+// actions; Codex auto-review routes approvals to a reviewer; OpenCode auto_accept approves everything, with no check.
+export const WORKER_FAST_MODES: Record<string, { modeId: string; options: Record<string, boolean>; label: string; checked: boolean }> = {
+  claude: { modeId: "auto", options: {}, label: "Claude auto mode", checked: true },
+  codex: { modeId: "auto-review", options: {}, label: "Codex auto-review", checked: true },
+  opencode: { modeId: "build", options: { auto_accept: true }, label: "OpenCode auto-accept", checked: false },
+};
+
+// Follow-up: a few times a day, the bot's open Waiting, Planned and stale items go to its Home Chat.
+export const followUpSchema = z.object({ on: z.boolean(), every: z.enum(["every-4h", "every-2h", "twice-daily", "mornings"]), weekdaysOnly: z.boolean() });
+export type FollowUp = z.infer<typeof followUpSchema>;
+export const FOLLOW_UP_DEFAULTS: FollowUp = { on: false, every: "every-4h", weekdaysOnly: true };
+export const FOLLOW_UP_STOP_AFTER = 3;
+
 export const botSchema = z.object({
   id: botIdSchema,
   name: z.string().trim().min(1, "Name is required").max(MAX_NAME_CHARS),
@@ -107,6 +123,16 @@ export const botSchema = z.object({
   whoCanAsk: z.array(z.string().min(1).max(100)).max(50).default([]),
   // Where people reach the bot through Botwise's own connectors (Slack, GitHub, Jira). Off by default.
   connectors: botConnectorsSchema.default({}),
+  // Tell the bot's Home Chat when one of its workers ends. Messages only; no new permissions.
+  wakeOnEvents: z.boolean().default(true),
+  // How workers start: "fast" uses the provider's least-asking mode that has a check where one exists (see
+  // WORKER_FAST_MODES); "chat" uses the bot's own chat settings.
+  workerMode: workerModeSchema.default({ kind: "fast" }),
+  // When the owner was last told which worker mode applies; null sends the notice again.
+  workerModeNoticeAt: z.string().nullable().default(null),
+  // A scheduled message to Home Chat listing open items to follow up. Off by default.
+  followUp: followUpSchema.default(FOLLOW_UP_DEFAULTS),
+  lastFollowUpAt: z.string().nullable().default(null),
   // The agent id of the bot's Home Chat, null until it is first opened or after it was archived.
   homeChatId: z.string().nullable().default(null),
   weekWorkspaces: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().min(1)).optional(),
@@ -238,6 +264,9 @@ export const botPatchSchema = z.object({
   itemsStaleDays: z.number().int().positive().nullable(),
   whoCanAsk: z.array(z.string().min(1).max(100)).max(50),
   connectors: botConnectorsSchema,
+  wakeOnEvents: z.boolean(),
+  workerMode: workerModeSchema,
+  followUp: followUpSchema,
 }).partial();
 export type BotPatch = z.infer<typeof botPatchSchema>;
 
@@ -323,6 +352,8 @@ export const homeSchema = z.object({
     automations: z.array(automationViewSchema),
     suggestions: z.array(suggestionSchema),
     upNext: z.object({ lookAround: z.object({ supported: z.boolean(), next: z.string().nullable(), last: z.string().nullable(), running: z.boolean() }), tidyUp: z.object({ supported: z.boolean(), next: z.string().nullable(), last: z.string().nullable() }) }),
+    // The latest follow-up passes, newest first.
+    followUps: z.array(z.object({ at: z.string(), result: z.enum(["sent", "nothing", "skipped-permission", "skipped-paused", "failed", "uncertain"]), items: z.array(z.number()), escalated: z.array(z.number()), note: z.string().nullable() })).default([]),
 });
 export type HomeData = z.infer<typeof homeSchema>;
 
@@ -352,7 +383,7 @@ export const workerAcknowledgeRpc = defineRpc({ name: "botwise.worker.acknowledg
 
 export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
-  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional(), after: z.array(z.string().min(1)).max(5).optional(), folder: automationSchema.shape.folder }),
+  input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional(), after: z.array(z.string().min(1)).max(5).optional(), folder: automationSchema.shape.folder, item: automationSchema.shape.item }),
   output: z.object({ automation: automationViewSchema }),
 });
 

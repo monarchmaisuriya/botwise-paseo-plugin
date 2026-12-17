@@ -103,11 +103,12 @@ describe("memory, instructions and automation tools", () => {
   });
 
   it("starts a worker in a new worktree under the chat and links it to the item", async () => {
+    const HOST_PROVIDERS = { waitForReady: async () => ({ entries: [{ provider: "claude", modes: [{ id: "auto" }] }, { provider: "codex", modes: [{ id: "auto-review" }] }, { provider: "opencode", modes: [{ id: "build" }] }] }) };
     await stores.items.add(botId, { title: "Fix tap", chatId: "chat-1" });
     const create = vi.fn(async (input: { agentId: string }) => ({ id: input.agentId }));
-    expect(await call(workerTool(stores), { item: 1, title: "x", prompt: "Spec", branch: "fix/x" }, agent(botId, { cwd: root }), { agents: { create } })).toMatchObject({ isError: true, text: expect.stringContaining("not a git repository") });
+    expect(await call(workerTool(stores), { item: 1, title: "x", prompt: "Spec", branch: "fix/x" }, agent(botId, { cwd: root }), { agents: { create }, providers: HOST_PROVIDERS })).toMatchObject({ isError: true, text: expect.stringContaining("not a git repository") });
     await mkdir(join(root, "repo", ".git"), { recursive: true });
-    const result = await call(workerTool(stores), { item: 1, title: "Fix Safari tap", prompt: "Spec", branch: "fix/safari-tap" }, agent(botId, { cwd: join(root, "repo") }), { agents: { create } });
+    const result = await call(workerTool(stores), { item: 1, title: "Fix Safari tap", prompt: "Spec", branch: "fix/safari-tap" }, agent(botId, { cwd: join(root, "repo") }), { agents: { create }, providers: HOST_PROVIDERS });
     expect(result.text).toBe(`Started worker ${create.mock.calls[0][0].agentId} on branch fix/safari-tap, linked to #1.`);
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ parent: "chat-1", cwd: join(root, "repo"), worktree: { mode: "branch-off", newBranch: "fix/safari-tap" }, metadata: { botwise: expect.objectContaining({ botId, source: "worker", item: 1 }) } }));
     const item = await stores.items.get(botId, 1);
