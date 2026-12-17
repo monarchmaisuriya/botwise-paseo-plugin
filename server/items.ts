@@ -203,6 +203,29 @@ export class ItemStore {
     });
   }
 
+  // Follow-up bookkeeping on many items at once. It never touches updatedAt, so a pass is not activity and an
+  // item it counts still looks as quiet as it is. Items the callback returns a question for move to Needs you.
+  followUpPass(botId: string, numbers: readonly number[], apply: (item: Item) => { ask: string } | null, now = new Date()): Promise<number[]> {
+    return this.change(botId, (file) => {
+      const escalated: number[] = [];
+      for (const number of numbers) {
+        const item = file.items.find((candidate) => candidate.number === number);
+        if (!item || !isOpen(item.status) || item.status === "needs_you") continue;
+        const escalate = apply(item);
+        if (!escalate) continue;
+        item.questions = item.questions.filter((question) => question.answer !== null);
+        item.questions.push({ id: id(), text: escalate.ask, options: [{ label: "Keep waiting", detail: null }, { label: "Cancel it", detail: null }], recommended: null, answer: null, answeredAt: null });
+        item.events.push(event("botwise", "asked", escalate.ask, now));
+        item.status = "needs_you";
+        item.wait = null;
+        item.events.push(event("botwise", "status", STATUS_NAMES.needs_you, now, "needs_you"));
+        item.updatedAt = now.toISOString();
+        escalated.push(number);
+      }
+      return escalated;
+    });
+  }
+
   // Items open longer than `days` without activity, for the Stale group.
   static stale(items: readonly Item[], days: number | null, now = Date.now()): Set<number> {
     if (days === null) return new Set();

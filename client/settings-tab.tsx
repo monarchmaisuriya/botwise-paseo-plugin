@@ -3,12 +3,13 @@ import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, TextInpu
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { type Bot, type BotPatch, getBotRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
+import { type Bot, type BotPatch, type FollowUp, getBotRpc, homeRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
 import { memoryContextRpc } from "../shared/bots";
 import { deleteBotAndReturnHome } from "./delete-bot-flow";
 import { Button, Chip, Disclosure, errorText, relativeTime, type Styles } from "./ui";
+import { followUpLine, workerModeChoices, workerModeHint, workerModeSummary } from "./autonomy-settings-model";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 
@@ -165,6 +166,35 @@ function LookFor({ value, disabled, styles, onSave }: { value: string; disabled:
   );
 }
 
+// Workers and follow-up: how far a bot carries its work without the owner nudging it.
+function WorkersAndFollowUp({ bot, styles, save }: { bot: Bot; styles: Styles; save: ReturnType<typeof useSave> }) {
+  const readHome = useRpc(homeRpc);
+  const home = useQuery({ queryKey: ["bots", "home", bot.id, "follow-ups"], queryFn: () => readHome({ botId: bot.id }) });
+  const follow = (patch: Partial<FollowUp>) => save.mutate({ followUp: { ...bot.followUp, ...patch } });
+  const rows = home.data?.followUps ?? [];
+  return (
+    <Disclosure title="Workers & follow-up" summary={workerModeSummary(bot)} styles={styles}>
+      <SettingsCard>
+        <SettingsSelect label="Worker mode" value={bot.workerMode.kind} options={workerModeChoices(bot.provider)} onValueChange={(kind) => save.mutate({ workerMode: { kind: kind as "fast" | "chat" } })} />
+        <Text style={styles.small}>{workerModeHint(bot)}</Text>
+        <SettingsSwitch label="Tell the bot when a worker ends" hint="Posts the outcome and branch to Home Chat, naming the item, so the bot can pick the work up." value={bot.wakeOnEvents} onValueChange={(wakeOnEvents) => save.mutate({ wakeOnEvents })} />
+      </SettingsCard>
+      <SettingsCard>
+        <SettingsSwitch label="Follow up on open items" hint="Sends Waiting, Planned and stale items to Home Chat so the bot checks them. After 3 follow-ups with no progress an item moves to Needs you. Skipped while Home Chat waits on your approval. Uses your agent plan." value={bot.followUp.on} onValueChange={(on) => follow({ on })} />
+        <SettingsSelect label="How often" disabled={!bot.followUp.on} value={bot.followUp.every} options={(Object.keys(LOOK_AROUND_LABELS) as Array<keyof typeof LOOK_AROUND_LABELS>).map((value) => ({ value, label: LOOK_AROUND_LABELS[value] }))} onValueChange={(every) => follow({ every: every as FollowUp["every"] })} />
+        <SettingsSwitch label="Weekdays only" disabled={!bot.followUp.on} value={bot.followUp.weekdaysOnly} onValueChange={(weekdaysOnly) => follow({ weekdaysOnly })} />
+      </SettingsCard>
+      {home.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load recent follow-ups: {errorText(home.error)}</Text> : null}
+      {rows.length ? (
+        <View style={{ gap: 4 }}>
+          <Text style={styles.section}>Recent follow-ups</Text>
+          {rows.map((row) => <Text key={row.at} style={styles.small}>{relativeTime(row.at)} · {followUpLine(row)}</Text>)}
+        </View>
+      ) : bot.followUp.on && !home.isPending ? <Text style={styles.small}>No follow-up has run yet.</Text> : null}
+    </Disclosure>
+  );
+}
+
 export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Styles; openScreen: OpenScreen }) {
   const save = useSave(bot);
   const removeBot = useRpc(removeBotRpc);
@@ -198,6 +228,8 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
           <SettingsSwitch label="Couldn't finish" hint="An automation run or a chat fails." value={bot.notifications.couldNotFinish} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, couldNotFinish: value } })} />
         </SettingsCard>
       </Disclosure>
+
+      <WorkersAndFollowUp bot={bot} styles={styles} save={save} />
 
       <Disclosure title="Look around" summary={bot.lookAround.on ? LOOK_AROUND_LABELS[bot.lookAround.every] : "Off · suggest next steps without changing files"} styles={styles}>
         <SettingsCard>

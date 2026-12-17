@@ -4,6 +4,7 @@ import type { Automation } from "../shared/items";
 import { afterDue, type AutomationStore } from "./automations";
 import { backgroundSupported } from "./background";
 import { dueSlot } from "./cron";
+import { followUpDue } from "./follow-up";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -79,6 +80,7 @@ export type SchedulerDeps = {
   runAutomation(paseo: PaseoApi, bot: Bot, automation: Automation, slot: Date): Promise<void>;
   lookAround(paseo: PaseoApi, bot: Bot): Promise<unknown>;
   tidyUp(paseo: PaseoApi, bot: Bot): Promise<unknown>;
+  followUp?(paseo: PaseoApi, bot: Bot, slot: Date): Promise<unknown>;
   log(line: string): void;
 };
 
@@ -133,6 +135,9 @@ export class Scheduler {
           const slot = automationDue(automation, now, rows);
           if (slot) this.start(`automation:${bot.id}:${automation.id}`, () => this.deps.runAutomation(paseo, bot, automation, slot));
         }
+        // Follow-up only queues a message in Home Chat; it starts no background run, so busy look-arounds never starve it.
+        const followUpSlot = this.deps.followUp ? followUpDue(bot, now) : null;
+        if (followUpSlot) this.start(`followup:${bot.id}`, () => this.deps.followUp!(paseo, bot, followUpSlot));
         if (this.backgroundBusy()) continue;
         if (lookAroundDue(bot, now)) this.start(`look:${bot.id}`, () => this.deps.lookAround(paseo, bot));
         else if (tidyDue(bot, now)) this.start(`tidy:${bot.id}`, () => this.deps.tidyUp(paseo, bot));
