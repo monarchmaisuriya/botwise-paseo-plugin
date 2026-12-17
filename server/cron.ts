@@ -160,6 +160,7 @@ function clock(time: string): string {
 
 // Human-readable wording for when an automation runs.
 export function describeSchedule(schedule: Schedule): string {
+  if (schedule.everyMinutes) return schedule.everyMinutes % 60 === 0 ? `Every ${schedule.everyMinutes / 60 === 1 ? "hour" : `${schedule.everyMinutes / 60} hours`} after the last run` : `Every ${schedule.everyMinutes} minutes`;
   switch (schedule.kind) {
     case "hourly":
       return `Every hour at :${schedule.time.slice(3)}`;

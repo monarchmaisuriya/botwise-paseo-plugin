@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { compileRecurrence, defaultRecurrence, parseRecurrence, recurrenceError, summarizeRecurrence, type Recurrence } from "./automation-recurrence";
 
 it("compiles clock-anchored hourly intervals and minutes to cron", () => {
@@ -113,4 +113,19 @@ it("explains monthly skipped dates", () => {
 
 it("explains leap year skipping", () => {
   expect(summarizeRecurrence({ ...defaultRecurrence("yearly"), month: "2", monthDay: "29" })).toBe("February 29 each year at 09:00. Non-leap years are skipped.");
+});
+
+describe("interval recurrence", () => {
+  it("compiles, reads back and summarizes every N minutes", () => {
+    const recurrence = { ...defaultRecurrence("interval"), everyMinutes: "45" };
+    const schedule = compileRecurrence(recurrence);
+    expect(schedule.everyMinutes).toBe(45);
+    expect(parseRecurrence(schedule)).toMatchObject({ kind: "interval", everyMinutes: "45" });
+    expect(summarizeRecurrence(recurrence)).toContain("Every 45 minutes");
+  });
+  it("rejects intervals outside 5 to 1440 minutes", () => {
+    expect(recurrenceError({ ...defaultRecurrence("interval"), everyMinutes: "4" })).toContain("5 to 1440");
+    expect(recurrenceError({ ...defaultRecurrence("interval"), everyMinutes: "1441" })).toContain("5 to 1440");
+    expect(recurrenceError({ ...defaultRecurrence("interval"), everyMinutes: "1.5" })).toContain("5 to 1440");
+  });
 });

@@ -71,7 +71,18 @@ export function automationDue(automation: Automation, now: Date, rows: Automatio
   if (!automation.active) return null;
   if (automation.after?.length) return afterDue(automation, rows);
   const after = new Date(automation.lastSlot ?? automation.createdAt);
+  if (automation.schedule.everyMinutes) return intervalSlot(automation.schedule.everyMinutes, after, now);
   return dueSlot(automation.schedule, after, now, GRACE_MS);
+}
+
+// The newest whole interval after the last slot that has passed, within the grace period; earlier missed ones are
+// skipped, as for clock schedules.
+export function intervalSlot(everyMinutes: number, after: Date, now: Date): Date | null {
+  const step = everyMinutes * 60_000;
+  const elapsed = Math.floor((now.getTime() - after.getTime()) / step);
+  if (elapsed < 1) return null;
+  const slot = new Date(after.getTime() + elapsed * step);
+  return now.getTime() - slot.getTime() > GRACE_MS ? null : slot;
 }
 
 export type SchedulerDeps = {

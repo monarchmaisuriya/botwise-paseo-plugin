@@ -2,14 +2,15 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { automationActionRpc, automationSaveRpc, homeRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
+import { automationActionRpc, automationSaveRpc, automationWebhookRpc, homeRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
 import { isOpen } from "../shared/items";
-import { SettingsSelect, SettingsSwitch, TextInput } from "@getpaseo/plugin/client/ui";
+import { copyText, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { compileRecurrence, defaultRecurrence, parseRecurrence, recurrenceError, RECURRENCE_DAYS, RECURRENCE_MONTHS, summarizeRecurrence, type Recurrence, type RecurrenceKind } from "../shared/automation-recurrence";
 import { Button, Chip, errorText, Field, type Styles } from "./ui";
 
 const KINDS: Array<{ id: RecurrenceKind; label: string }> = [
+  { id: "interval", label: "Every N minutes" },
   { id: "hourly", label: "Hourly" },
   { id: "daily", label: "Daily" },
   { id: "weekdays", label: "Weekdays" },
@@ -18,6 +19,30 @@ const KINDS: Array<{ id: RecurrenceKind; label: string }> = [
   { id: "yearly", label: "Yearly" },
   { id: "cron", label: "Custom cron" },
 ];
+
+// A saved automation's webhook URL: anything on this computer that knows it can start a run.
+function WebhookField({ botId, id, styles }: { botId: string; id: string; styles: Styles }) {
+  const call = useRpc(automationWebhookRpc);
+  const toast = useToast();
+  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  const current = useQuery({ queryKey: ["bots", "webhook", botId, id], queryFn: () => call({ botId, id, action: "get" }) });
+  const shown = url === undefined ? current.data?.url ?? null : url;
+  const change = useMutation({ mutationFn: (action: "create" | "remove") => call({ botId, id, action }), onSuccess: (data) => setUrl(data.url) });
+  return (
+    <Field label="Webhook" styles={styles} help="POST to this address from a script or tool on this computer to start a run. The request body reaches the bot as data, at most 256 KB and 10 calls a minute. The address is the password: keep it private, and use New address if it leaks.">
+      {current.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not read the webhook: {errorText(current.error)}</Text> : null}
+      {shown ? <Text selectable style={styles.code}>{shown}</Text> : <Text style={styles.small}>No webhook. Runs start only on the schedule above or with Run now.</Text>}
+      <View style={styles.row}>
+        {shown ? <>
+          <Button kind="secondary" size="small" label="Copy" icon="Copy" styles={styles} onPress={() => void copyText(shown).then(() => toast.show("Webhook address copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+          <Button kind="quiet" size="small" label="New address" tooltip="The old address stops working" disabled={change.isPending} styles={styles} onPress={() => change.mutate("create")} />
+          <Button kind="quiet" size="small" label="Remove webhook" disabled={change.isPending} styles={styles} onPress={() => change.mutate("remove")} />
+        </> : <Button kind="secondary" size="small" label={change.isPending ? "Creating…" : "Create webhook"} disabled={change.isPending || current.isPending} styles={styles} onPress={() => change.mutate("create")} />}
+      </View>
+      {change.error ? <Text style={styles.danger}>{errorText(change.error)}</Text> : null}
+    </Field>
+  );
+}
 
 export function AutomationEditor({ botId, automation, styles, onDone }: { botId: string; automation: AutomationView | null; styles: Styles; onDone(): void }) {
   const save = useRpc(automationSaveRpc);
@@ -74,7 +99,9 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           ))}
         </View>
         <Text style={styles.small}>New presets start at 09:00; hourly starts every hour at minute 0. Switching back restores your edits, including custom cron.</Text>
-        {recurrence.kind === "cron" ? <Field label="Cron expression" styles={styles} help="Five fields: minute (0-59), hour (0-23), day of month (1-31), month (1-12), weekday (0-7; Sunday is 0 or 7). Use * for any value, commas for lists, hyphens for ranges, and / for steps. Example: 0 9 * * 1-5 runs weekdays at 09:00. Full validation happens when saved.">
+        {recurrence.kind === "interval" ? <Field label="Every (minutes)" styles={styles} help="5 to 1440 minutes, counted from the last run rather than the clock.">
+          <TextInput accessibilityLabel="Every how many minutes" style={[styles.input, { width: 90 }]} value={recurrence.everyMinutes} onChangeText={(everyMinutes) => setRecurrence({ ...recurrence, everyMinutes })} keyboardType="number-pad" />
+        </Field> : recurrence.kind === "cron" ? <Field label="Cron expression" styles={styles} help="Five fields: minute (0-59), hour (0-23), day of month (1-31), month (1-12), weekday (0-7; Sunday is 0 or 7). Use * for any value, commas for lists, hyphens for ranges, and / for steps. Example: 0 9 * * 1-5 runs weekdays at 09:00. Full validation happens when saved.">
           <TextInput accessibilityLabel="Cron schedule" style={styles.input} value={recurrence.cron} onChangeText={(cron) => setRecurrence({ ...recurrence, cron })} placeholder="0 9 * * 1-5" autoCapitalize="none" autoCorrect={false} />
         </Field> : recurrence.kind === "hourly" ? <>
           <Field label="Every (hours)" styles={styles} help="1 to 23 hours. Clock hours start at midnight each day, not from the last run. With 5 hours, runs are at 00, 05, 10, 15, and 20; the overnight gap is 4 hours.">
@@ -117,6 +144,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
       {runIn === "background" ? <Field label="Works on item" styles={styles} help="The report posted to Home Chat names this item, so the bot can update it.">
         <SettingsSelect label="Item" value={item === null ? "none" : String(item)} options={[{ value: "none", label: "No item" }, ...(choices.data?.items ?? []).filter((row) => isOpen(row.status) || row.number === item).map((row) => ({ value: String(row.number), label: `#${row.number} ${row.title}` }))]} onValueChange={(value) => setItem(value === "none" ? null : Number(value))} />
       </Field> : null}
+      {automation ? <WebhookField botId={botId} id={automation.id} styles={styles} /> : null}
       <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not. Manual runs do not trigger it. The clock schedule is then only a saved fallback; timezone still selects the weekly workspace. Unknown runs block the chain. Weekly-workspace chains require the same timezone and week for all prerequisites.">
         {choices.isPending ? <Text style={styles.small}>Loading this bot's automations…</Text> : null}
         {choices.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load automations: {errorText(choices.error)}. Existing selections are kept.</Text> : null}

@@ -132,6 +132,8 @@ export const scheduleSchema = z.object({
   // Five-field cron, for kind "cron".
   cron: z.string().max(100),
   timezone: z.string().min(1).max(100).optional(),
+  // Every N minutes after the last slot, instead of the clock schedule above. 5 to 1440.
+  everyMinutes: z.number().int().min(5).max(1440).optional(),
 });
 export type Schedule = z.infer<typeof scheduleSchema>;
 

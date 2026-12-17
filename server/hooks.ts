@@ -112,7 +112,7 @@ export async function instructOnOpen(store: BotStore, request: OpenRequest, log:
   // What this session can take. A host that predates capabilities sends none: everything, as before.
   const capabilities = request.capabilities as OpenRequest["capabilities"] | undefined;
   const blocked = new Set(capabilities?.disabledTools ?? []);
-  const offered = toolsFor(bound.source, request.agentId, connector).filter((tool) => bot.memoryEnabled || !["bot_remember", "bot_forget"].includes(tool.name));
+  const offered = toolsFor(bound.source, request.agentId, connector).filter((tool) => bot.memoryEnabled || !["bot_remember", "bot_forget", "bot_memory_topic", "bot_search_chats"].includes(tool.name));
   const tools = capabilities?.tools === false ? [] : offered.filter((tool) => !blocked.has(tool.name));
   const given = new Set(tools.map((tool) => tool.name));
   const has = (name: string) => given.has(name);

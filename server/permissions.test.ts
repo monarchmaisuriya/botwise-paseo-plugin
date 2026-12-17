@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { respondToRequest } from "./permissions";
+import { rememberRequest, respondToRequest } from "./permissions";
 
 function handle(fields: { bound?: boolean; requests?: unknown[]; snapshot?: unknown } = {}) {
   const respond = vi.fn(async () => undefined);
@@ -74,5 +74,30 @@ describe("respondToRequest", () => {
   it("refuses when the conversation cannot be read", async () => {
     const { value } = handle({ snapshot: null });
     await expect(respondToRequest(value, { requestId: "r1", behavior: "allow" })).rejects.toThrow("Could not read");
+  });
+});
+
+describe("rememberRequest", () => {
+  const rulesStub = () => ({ add: vi.fn(async () => ({})) });
+  const owned = (source: string, requests?: unknown[]) => {
+    const made = handle({ requests });
+    Object.assign(made.value as object, { metadata: { botwise: { botId: "scout-aaaaaa", source } }, cwd: "/repo" });
+    return made;
+  };
+  it("saves the live request's exact command and folder, then allows it", async () => {
+    const rules = rulesStub();
+    const { value, respond } = owned("app");
+    await rememberRequest(value, rules as never, "r1");
+    expect(rules.add).toHaveBeenCalledWith("scout-aaaaaa", "npm test", "/repo", expect.any(Date), { tool: "Bash", input: "null" });
+    expect(respond).toHaveBeenCalledWith({ requestId: "r1", response: { behavior: "allow" } });
+  });
+  it("refuses chats from outside and non-shell requests without saving", async () => {
+    const rules = rulesStub();
+    await expect(rememberRequest(owned("env").value, rules as never, "r1")).rejects.toThrow("Only chats you started");
+    const automation = owned("app");
+    Object.assign(automation.value as object, { metadata: { botwise: { botId: "scout-aaaaaa", source: "app", automation: "a1" } } });
+    await expect(rememberRequest(automation.value, rules as never, "r1")).rejects.toThrow("Only chats you started");
+    await expect(rememberRequest(owned("app", [{ id: "r1", kind: "tool", name: "WebFetch", detail: { type: "fetch", url: "https://a" } }]).value, rules as never, "r1")).rejects.toThrow("Only shell");
+    expect(rules.add).not.toHaveBeenCalled();
   });
 });

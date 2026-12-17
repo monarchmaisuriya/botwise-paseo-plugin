@@ -187,6 +187,10 @@ export const permissionSummarySchema = z.object({
   actions: z.array(z.object({ id: z.string(), label: z.string(), behavior: z.enum(["allow", "deny"]) })),
   // True only when the card shows everything the approval covers; otherwise the owner answers in the chat.
   answerable: z.boolean(),
+  // True for a shell command that can be remembered (exact command and folder) with Always allow.
+  rememberable: z.boolean().default(false),
+  // The folder a shell command runs in, when the request names it; otherwise the chat's folder is used.
+  cwd: z.string().nullable().default(null),
 });
 export type PermissionSummary = z.infer<typeof permissionSummarySchema>;
 
@@ -326,6 +330,19 @@ export const respondPermissionRpc = defineRpc({
   output: z.object({ ok: z.literal(true) }),
 });
 
+// Remember an approved shell request: the exact command in the exact folder, for the bot that asked.
+export const rememberApprovalRpc = defineRpc({
+  name: "botwise.permission.remember",
+  input: z.object({ agentId: z.string().min(1), requestId: z.string().min(1) }),
+  output: z.object({ ok: z.literal(true) }),
+});
+export const approvalRuleViewSchema = z.object({ id: z.string(), command: z.string(), cwd: z.string(), createdAt: z.string(), uses: z.number(), lastUsedAt: z.string().nullable() });
+export const approvalRulesRpc = defineRpc({
+  name: "botwise.approvals",
+  input: z.object({ botId: botIdSchema, remove: z.string().optional() }),
+  output: z.object({ rules: z.array(approvalRuleViewSchema) }),
+});
+
 export const MAX_HISTORY_VERSIONS = 20;
 export const historyIdSchema = z.string().regex(/^(soul|memory)-[0-9TZ-]+(-[a-z0-9]{4})?$/, "Unknown version");
 
@@ -385,6 +402,13 @@ export const automationSaveRpc = defineRpc({
   name: "botwise.automation.save",
   input: z.object({ botId: botIdSchema, id: z.string().optional(), name: z.string().min(1).max(120), prompt: z.string().min(1).max(8_000), schedule: scheduleSchema, runIn: automationSchema.shape.runIn, active: z.boolean(), runtime: automationSchema.shape.runtime.optional(), overlapPolicy: z.enum(["allow", "skip"]).optional(), after: z.array(z.string().min(1)).max(5).optional(), folder: automationSchema.shape.folder, item: automationSchema.shape.item }),
   output: z.object({ automation: automationViewSchema }),
+});
+
+// An automation's webhook: read its URL, create or rotate the secret, or remove it.
+export const automationWebhookRpc = defineRpc({
+  name: "botwise.automation.webhook",
+  input: z.object({ botId: botIdSchema, id: z.string().min(1), action: z.enum(["get", "create", "remove"]) }),
+  output: z.object({ url: z.string().nullable() }),
 });
 
 export const automationActionRpc = defineRpc({

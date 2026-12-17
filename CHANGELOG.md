@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.25.0] - 2026-12-17
+
+- **Always allow** in Needs you remembers a shell command for that bot: exactly that command, with the same tool options, in the folder shown on the card, runs again without asking. Commands that look like they carry a secret are not remembered. Only chats you started use them; automation and webhook runs, workers, delegated chats and chats from Slack, GitHub or Jira always ask. Settings → Remembered commands lists them, with how often each was used, and removes them.
+- Automations can run **every N minutes** (5 to 1440), counted from the last run.
+- An automation can have a **webhook**: a private address on this computer (port 47821) that starts a run when something POSTs to it, with the body passed to the bot as data. Paused automations stay paused, and Home Chat automations cannot have one. Copy, replace or remove it in the automation editor.
+- Memory: chats see the top 200 lines (or 24,000 characters) of MEMORY.md with a note when the rest is cut; bots keep longer detail in topic files; each finished owner-chat turn adds a line to a daily log the bot can search.
+
 ## [2.24.0] - 2026-12-17
 
 - When a worker's first turn ends, its outcome, branch and item are posted to the bot's Home Chat, so the bot can pick the work up without you nudging it. Turn this off per bot with **Tell the bot when a worker ends**.

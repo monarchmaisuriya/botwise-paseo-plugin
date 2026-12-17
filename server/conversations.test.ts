@@ -44,14 +44,19 @@ describe("toConversation", () => {
     const conversation = toConversation(agent("a", { pendingPermissions: requests, metadata: { botwise: { botId: "scout-aaaaaa", source: "env" } } }) as never);
     expect(conversation.source).toBe("env");
     expect(conversation.requests).toHaveLength(3);
-    expect(conversation.requests[0]).toEqual({ id: "p1", kind: "tool", title: "Bash", detail: "npm test", actions: [], answerable: true });
-    expect(conversation.requests[1]).toMatchObject({ title: "Edit a file", detail: "/repo/a.ts", answerable: false });
+    // A chat from outside never offers Always allow.
+    expect(conversation.requests[0]).toMatchObject({ id: "p1", kind: "tool", title: "Bash", detail: "npm test", actions: [], answerable: true, rememberable: false });
+    const owner = toConversation(agent("b", { cwd: "/repo", pendingPermissions: requests, metadata: { botwise: { botId: "scout-aaaaaa", source: "app" } } }) as never);
+    expect(owner.requests[0]).toMatchObject({ rememberable: true, cwd: "/repo" });
+    const run = toConversation(agent("c", { pendingPermissions: requests, metadata: { botwise: { botId: "scout-aaaaaa", automation: "a1" } } }) as never);
+    expect(run.requests[0].rememberable).toBe(false);
+    expect(conversation.requests[1]).toMatchObject({ title: "Edit a file", detail: "/repo/a.ts", answerable: false, rememberable: false });
     expect(conversation.requests[2]).toMatchObject({ kind: "question", detail: "Which branch?", answerable: false });
   });
 
   it("shows a memory note the bot wants to save, and lets the owner answer it", () => {
     const request = { id: "m", kind: "tool", name: "mcp__paseo__bot_remember", input: { note: "main is the default branch" }, detail: { type: "unknown" } };
-    expect(toConversation(agent("a", { pendingPermissions: [request] }) as never).requests[0]).toMatchObject({ title: "Save to memory", detail: "main is the default branch", answerable: true });
+    expect(toConversation(agent("a", { pendingPermissions: [request] }) as never).requests[0]).toMatchObject({ title: "Save to memory", detail: "main is the default branch", answerable: true, rememberable: false });
   });
 
   it("reads the memory tool from the structured MCP identity, and never from another server", () => {

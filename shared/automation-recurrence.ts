@@ -1,10 +1,10 @@
 import type { Schedule } from "./items";
 
-export type RecurrenceKind = "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "cron";
-export type Recurrence = { kind: RecurrenceKind; time: string; everyHours: string; minute: string; weekdays: number[]; monthDay: string; month: string; cron: string };
+export type RecurrenceKind = "interval" | "hourly" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "cron";
+export type Recurrence = { kind: RecurrenceKind; time: string; everyHours: string; everyMinutes: string; minute: string; weekdays: number[]; monthDay: string; month: string; cron: string };
 
 export function defaultRecurrence(kind: RecurrenceKind = "weekdays"): Recurrence {
-  return { kind, time: "09:00", everyHours: "1", minute: "0", weekdays: [1], monthDay: "1", month: "1", cron: "0 9 * * 1-5" };
+  return { kind, time: "09:00", everyHours: "1", everyMinutes: "30", minute: "0", weekdays: [1], monthDay: "1", month: "1", cron: "0 9 * * 1-5" };
 }
 
 export function compileRecurrence(recurrence: Recurrence): Schedule {
@@ -13,6 +13,7 @@ export function compileRecurrence(recurrence: Recurrence): Schedule {
   const base = { time: recurrence.kind === "cron" ? "09:00" : recurrence.time, day: recurrence.weekdays[0] ?? 1, cron: "" };
   const [hour, minute] = recurrence.time.split(":").map(Number);
   switch (recurrence.kind) {
+    case "interval": return { kind: "daily", time: "09:00", day: 1, cron: "", everyMinutes: Number(recurrence.everyMinutes) };
     case "cron": return { kind: "cron", time: "09:00", day: 1, cron: recurrence.cron };
     case "hourly": return { kind: "cron", time: `00:${String(Number(recurrence.minute)).padStart(2, "0")}`, day: 1, cron: `${Number(recurrence.minute)} ${Number(recurrence.everyHours) === 1 ? "*" : `*/${Number(recurrence.everyHours)}`} * * *` };
     case "daily": return { ...base, kind: "daily" };
@@ -27,6 +28,7 @@ const integerIn = (value: string, min: number, max: number): boolean => /^\d+$/.
 const timeValid = (time: string): boolean => /^\d{2}:\d{2}$/.test(time) && integerIn(time.slice(0, 2), 0, 23) && integerIn(time.slice(3), 0, 59);
 
 export function recurrenceError(recurrence: Recurrence): string | null {
+  if (recurrence.kind === "interval") return integerIn(recurrence.everyMinutes, 5, 1440) ? null : "Use a whole number of minutes from 5 to 1440.";
   if (recurrence.kind === "cron") {
     if (!recurrence.cron.trim()) return "Add a cron schedule.";
     if (recurrence.cron.length > 100) return "Use at most 100 characters for cron.";
@@ -52,6 +54,7 @@ export function recurrenceError(recurrence: Recurrence): string | null {
 }
 
 export function parseRecurrence(schedule: Schedule): Recurrence {
+  if (schedule.everyMinutes) return { ...defaultRecurrence("interval"), everyMinutes: String(schedule.everyMinutes) };
   const fallback = { ...defaultRecurrence("cron"), cron: schedule.cron };
   if (schedule.kind !== "cron") {
     const recurrence = { ...defaultRecurrence(schedule.kind), time: schedule.time, ...(schedule.kind === "hourly" ? { minute: schedule.time.slice(3) } : {}), weekdays: [schedule.day] };
@@ -88,6 +91,7 @@ export function summarizeRecurrence(recurrence: Recurrence): string {
   const error = recurrenceError(recurrence);
   if (error) return error;
   switch (recurrence.kind) {
+    case "interval": return `Every ${Number(recurrence.everyMinutes)} minutes, counted from the last run. A run missed by more than 30 minutes is skipped.`;
     case "hourly": return Number(recurrence.everyHours) === 1 ? `Every hour at minute ${Number(recurrence.minute)}.` : `At ${Array.from({ length: Math.ceil(24 / Number(recurrence.everyHours)) }, (_, index) => `${String(index * Number(recurrence.everyHours)).padStart(2, "0")}:${String(Number(recurrence.minute)).padStart(2, "0")}`).join(", ")} each day. Resets at midnight, not an elapsed interval.`;
     case "daily": return `Every day at ${recurrence.time}.`;
     case "weekdays": return `Monday to Friday at ${recurrence.time}.`;

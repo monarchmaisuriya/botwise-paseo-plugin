@@ -3,7 +3,7 @@ import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, TextInpu
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
-import { type Bot, type BotPatch, type FollowUp, getBotRpc, homeRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
+import { approvalRulesRpc, type Bot, type BotPatch, type FollowUp, getBotRpc, homeRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
 import { memoryContextRpc } from "../shared/bots";
@@ -153,6 +153,34 @@ function WhoCanAsk({ bot, styles }: { bot: Bot; styles: Styles }) {
   );
 }
 
+// Commands the owner chose Always allow for. Each runs again without asking only as exactly this text in exactly
+// this folder; removing one makes the bot ask again.
+function RememberedCommands({ bot, styles }: { bot: Bot; styles: Styles }) {
+  const read = useRpc(approvalRulesRpc);
+  const queryClient = useQueryClient();
+  const rules = useQuery({ queryKey: ["bots", "approvals", bot.id], queryFn: () => read({ botId: bot.id }) });
+  const remove = useMutation({ mutationFn: (id: string) => read({ botId: bot.id, remove: id }), onSuccess: (data) => queryClient.setQueryData(["bots", "approvals", bot.id], data) });
+  const rows = rules.data?.rules ?? [];
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={styles.muted}>Commands you chose Always allow for in Needs you. {bot.name} runs each again without asking, but only exactly this command in exactly this folder. Chats from Slack, GitHub or Jira never use them.</Text>
+      {rules.isPending ? <Text style={styles.small}>Loading…</Text> : null}
+      {rules.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load remembered commands: {errorText(rules.error)}</Text> : null}
+      {!rules.isPending && !rules.error && rows.length === 0 ? <Text style={styles.small}>None yet. Choose Always allow on a command in Needs you to add one.</Text> : null}
+      {rows.map((rule) => (
+        <View key={rule.id} style={[styles.listRow, { flexDirection: "row", alignItems: "center", gap: 12 }]}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+            <Text selectable style={styles.code} numberOfLines={2}>{rule.command}</Text>
+            <Text style={styles.small} numberOfLines={1}>in {rule.cwd} · {rule.uses ? `used ${rule.uses} ${rule.uses === 1 ? "time" : "times"}, last ${relativeTime(rule.lastUsedAt!)}` : "not used yet"}</Text>
+          </View>
+          <Button kind="quiet" size="small" label="Remove" tooltip={`${bot.name} asks again before running this`} disabled={remove.isPending} styles={styles} onPress={() => remove.mutate(rule.id)} />
+        </View>
+      ))}
+      {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
+    </View>
+  );
+}
+
 function LookFor({ value, disabled, styles, onSave }: { value: string; disabled: boolean; styles: Styles; onSave(text: string): void }) {
   const [text, setText] = useState(value);
   return (
@@ -255,6 +283,10 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
 
       <Disclosure title="Instructions & memory" summary={`Role instructions · bot memory ${bot.memoryEnabled ? "on" : "off"}`} styles={styles}>
         <SoulAndMemory bot={bot} styles={styles} />
+      </Disclosure>
+
+      <Disclosure title="Remembered commands" summary="Commands this bot may run again without asking" styles={styles}>
+        <RememberedCommands bot={bot} styles={styles} />
       </Disclosure>
 
       <Disclosure title="Who can ask" summary={bot.whoCanAsk.length ? `You and ${bot.whoCanAsk.length} approved ${bot.whoCanAsk.length === 1 ? "person" : "people"}` : "Only you · Slack, GitHub and Jira access"} styles={styles}>
