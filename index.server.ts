@@ -20,6 +20,7 @@ import { Vault } from "./server/connectors/vault";
 import { registerConnectorRpcs } from "./server/connectors/rpc";
 import { runtimeConfig } from "./server/providers";
 import { workflowTools } from "./server/workflow-tools";
+import { statusTool } from "./server/slack-tools";
 import { registerWorkflowRpcs } from "./server/workflow-rpc";
 import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
@@ -101,7 +102,7 @@ export default function contribute(server: PluginServerContext) {
       toolSets = {
         app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved), ...workflowTools(resolved), ...delegationTools(resolved.bots)] as never,
         env: items as never,
-        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, ask, agentId, text, botName) => resolved.connectors.reply(thread, ask, agentId, text, botName))] as never,
+        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, ask, agentId, text, botName) => resolved.connectors.reply(thread, ask, agentId, text, botName)), statusTool(resolved, resolved.connectors)] as never,
         look: [suggestTool(resolved, perRunSuggestions)] as never,
         tidy: [],
         worker: [],

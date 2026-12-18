@@ -56,13 +56,13 @@ export function isOwnBookkeeping(request: ToolRequest): boolean {
 
 // Every tool acts on the bot of the agent that calls it, read from that agent's own metadata; a bot can never
 // reach another bot's items, memory or automations.
-function bound(agent: PluginHookAgent) {
+export function bound(agent: PluginHookAgent) {
   const value = binding(agent.metadata);
   if (!value) throw new Error("This agent is not one of your bots' chats.");
   return value;
 }
 
-function safe(run: (context: Context) => Promise<string>) {
+export function safe(run: (context: Context) => Promise<string>) {
   return async (context: Context): Promise<Result> => {
     try {
       return { text: await run(context) };

@@ -32,7 +32,7 @@ function serialize<T>(action: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function allAgents(paseo: Paseo) {
+export async function allAgents(paseo: Paseo) {
   const agents: Awaited<ReturnType<Paseo["agents"]["list"]>>["entries"][number]["agent"][] = [];
   let cursor: string | undefined;
   const cursors = new Set<string>();
@@ -42,6 +42,20 @@ async function allAgents(paseo: Paseo) {
     if (!page.pageInfo.hasMore) return agents;
     const next = page.pageInfo.nextCursor;
     if (!next || cursors.has(next)) throw new Error("Agent scan did not return a new page cursor; cleanup stopped before archiving.");
+    cursors.add(next); cursor = next;
+  }
+}
+
+export async function allWorkspaces(paseo: Paseo) {
+  const workspaces: Awaited<ReturnType<Paseo["workspaces"]["list"]>>["entries"] = [];
+  let cursor: string | undefined;
+  const cursors = new Set<string>();
+  for (;;) {
+    const page = await paseo.workspaces.list({ filter: { includeBackground: true }, page: { limit: 200, cursor } });
+    workspaces.push(...page.entries);
+    if (!page.pageInfo.hasMore) return workspaces;
+    const next = page.pageInfo.nextCursor;
+    if (!next || cursors.has(next)) throw new Error("Workspace scan did not return a new page cursor.");
     cursors.add(next); cursor = next;
   }
 }
@@ -74,17 +88,7 @@ async function archive(paseo: Paseo, botIds: string[], stopOnFailure: boolean): 
     try { await paseo.agents.ref(agent.id).archive(); result.archivedAgentIds.push(agent.id); console.log(`botwise: archived chat ${agent.id} for deleted bot ${boundBotId(agent.metadata)}`); }
     catch (error) { fail(`Chat ${agent.id}: ${error instanceof Error ? error.message : String(error)}`); }
   }
-  const workspaces: Awaited<ReturnType<Paseo["workspaces"]["list"]>>["entries"] = [];
-  let cursor: string | undefined;
-  const cursors = new Set<string>();
-  for (;;) {
-    const page = await paseo.workspaces.list({ filter: { includeBackground: true }, page: { limit: 200, cursor } });
-    workspaces.push(...page.entries);
-    if (!page.pageInfo.hasMore) break;
-    const next = page.pageInfo.nextCursor;
-    if (!next || cursors.has(next)) throw new Error("Workspace scan did not return a new page cursor.");
-    cursors.add(next); cursor = next;
-  }
+  const workspaces = await allWorkspaces(paseo);
   for (const workspace of workspaces) {
     const members = agents.filter((agent) => agent.workspaceId === workspace.id);
     const metadata = workspace.metadata?.botwise;
