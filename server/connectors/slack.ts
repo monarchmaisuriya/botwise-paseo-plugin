@@ -85,9 +85,13 @@ export async function slackUpdate(fetcher: Fetch, botToken: string, channel: str
 }
 
 // A message with one section of text and buttons whose values Botwise reads back when one is clicked.
+// Slack refuses section text over 3,000 characters. A message asking for a decision is never cut short: it throws.
+export const BUTTON_TEXT_MAX = 2_990;
 export function buttonBlocks(text: string, buttons: Array<{ label: string; value: string; style?: "primary" | "danger" }>): unknown[] {
+  const shown = neutralizeSlack(text);
+  if (shown.length > BUTTON_TEXT_MAX) throw new Error(`Too long to show in full in Slack (${shown.length} of ${BUTTON_TEXT_MAX} characters).`);
   return [
-    { type: "section", text: { type: "mrkdwn", text: neutralizeSlack(text).slice(0, 2_990) } },
+    { type: "section", text: { type: "mrkdwn", text: shown } },
     { type: "actions", elements: buttons.map((button) => ({ type: "button", text: { type: "plain_text", text: button.label }, value: button.value, action_id: button.value.slice(0, 255), ...(button.style ? { style: button.style } : {}) })) },
   ];
 }

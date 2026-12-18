@@ -33,7 +33,8 @@ export function isSupportedProvider(provider: string): boolean {
 //        memory read-only, no automations or workers.
 // "look": a look-around run (read-only mode, bot_suggest only). "tidy": a memory upkeep run (no tools).
 // "worker": code work a bot handed to a new agent in its own worktree: no bot tools or rules.
-export const BINDING_SOURCES = ["app", "env", "look", "tidy", "worker"] as const;
+// "slack-workspace": an agent in a workspace the owner approved from a Slack request: no bot tools, rules or servers.
+export const BINDING_SOURCES = ["app", "env", "look", "tidy", "worker", "slack-workspace"] as const;
 export type BindingSource = (typeof BINDING_SOURCES)[number];
 
 export const botIdSchema = z.string().regex(/^[a-z0-9-]{1,40}-[a-z2-7]{6}$/, "Expected a bot id such as scout-k3m2xq");

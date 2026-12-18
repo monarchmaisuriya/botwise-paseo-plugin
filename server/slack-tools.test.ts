@@ -1,12 +1,13 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AutomationStore } from "./automations";
 import type { Connectors } from "./connectors/manager";
 import type { Ask } from "./connectors/vault";
 import { ItemStore } from "./items";
-import { statusTool } from "./slack-tools";
+import { ProposalStore } from "./proposals";
+import { offerApprovalsTool, requestWorkspaceTool, statusTool } from "./slack-tools";
 import { BotStore } from "./store";
 
 const ASK = "6f1c2a8e-3b4d-4e5f-8a9b-0c1d2e3f4a5b";
@@ -16,7 +17,8 @@ let stores: { bots: BotStore; items: ItemStore; automations: AutomationStore };
 let botId: string;
 let asks: Record<string, Ask>;
 
-const connectors = { askFor: async (thread: string, askId: string, agentId: string) => {
+const dmOwner = vi.fn(async (_text: string, _buttons?: unknown) => ({ channel: "D1", ts: "1.1" }));
+const connectors = { dmOwner: (text: string, buttons?: unknown) => dmOwner(text, buttons), askFor: async (thread: string, askId: string, agentId: string) => {
   const ask = asks[askId];
   if (!ask || ask.thread !== thread || ask.agentId !== agentId) throw new Error("That ask id is not one of this chat's messages.");
   return ask;
@@ -38,6 +40,8 @@ beforeEach(async () => {
   stores = { bots, items: new ItemStore(bots), automations: new AutomationStore(bots) };
   botId = (await bots.save({ name: "Scout", purpose: "Triage bugs", provider: "codex", model: "gpt-6-luna", modeId: null, cwd: "/tmp", enabled: true })).id;
   asks = {};
+  dmOwner.mockClear();
+  dmOwner.mockImplementation(async () => ({ channel: "D1", ts: "1.1" }));
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -90,5 +94,84 @@ describe("bot_paseo_status", () => {
     const refused = await run({ ask: ASK, what: "projects" }, paseoWith());
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain("not one of this chat's messages");
+  });
+});
+
+const request = (args: Record<string, unknown>, paseo: unknown = paseoWith()) => requestWorkspaceTool(stores, connectors).execute({ ask: ASK, project: "web-app", isolation: "worktree", branch: "fix-login", title: "Fix login", prompt: "Fix the Safari redirect.", ...args } as never, { agent: chat(botId), paseo, signal: new AbortController().signal } as never) as Promise<{ text?: string; isError?: boolean }>;
+
+describe("bot_request_workspace", () => {
+  it("creates one pending request and sends the owner the whole prompt with Approve and Deny", async () => {
+    seed();
+    const prompt = `${"Fix the Safari redirect. ".repeat(90)}END-OF-PROMPT`;
+    const done = await request({ prompt, base: "main" });
+    expect(done.isError).toBeFalsy();
+    expect(done.text).toContain("Asked the owner to approve a workspace in web-app");
+    const [row] = await new ProposalStore(stores.bots).list(botId);
+    expect(row).toMatchObject({ state: "pending", change: { kind: "workspace", projectId: "p1", projectName: "web-app", isolation: "worktree", branch: "fix-login", base: "main", prompt, thread: THREAD, requestedBy: "U1" } });
+    const [text, buttons] = dmOwner.mock.calls[0]!;
+    expect(text).toContain("END-OF-PROMPT");
+    expect(buttons).toEqual([expect.objectContaining({ label: "Approve", value: `ws:approve:${botId}:${row!.id}` }), expect.objectContaining({ label: "Deny", value: `ws:deny:${botId}:${row!.id}` })]);
+  });
+
+  it("refuses a request whose ask is not the owner's, and creates nothing", async () => {
+    seed({ fromOwner: false });
+    const refused = await request({});
+    expect(refused.text).toContain("Only the owner can request workspaces from Slack.");
+    expect(await new ProposalStore(stores.bots).list(botId)).toEqual([]);
+    expect(dmOwner).not.toHaveBeenCalled();
+  });
+
+  it("refuses a prompt over 2,500 characters, an unknown project and unusable branch names", async () => {
+    seed();
+    expect((await request({ prompt: "x".repeat(2_501) })).text).toContain("shorten it to 2500 characters");
+    expect((await request({ project: "web" })).text).toContain("Close matches: web-app");
+    expect((await request({ branch: "../main" })).text).toContain("not a usable branch name");
+    expect((await request({ branch: undefined })).text).toContain("A worktree needs a branch name");
+    expect((await request({ base: "a b" })).text).toContain("not a usable branch name");
+    expect(await new ProposalStore(stores.bots).list(botId)).toEqual([]);
+  });
+
+  it("takes a project by id or by exact name, and ignores the branch for the project's own folder", async () => {
+    seed();
+    await request({ project: "p1", isolation: "directory", branch: "ignored" });
+    expect((await new ProposalStore(stores.bots).list(botId))[0]!.change).toMatchObject({ isolation: "directory", branch: null, base: null });
+  });
+
+  it("allows 3 waiting requests per bot", async () => {
+    seed();
+    for (let index = 0; index < 3; index++) expect((await request({ branch: `b${index}` })).isError).toBeFalsy();
+    expect((await request({ branch: "b4" })).text).toContain("3 workspace requests are already waiting");
+  });
+
+  it("keeps the request in Paseo when the direct message fails, and says so", async () => {
+    seed();
+    dmOwner.mockImplementation(async () => { throw new Error("missing im:write"); });
+    expect((await request({})).text).toContain("Posted to Paseo only: missing im:write");
+    expect((await new ProposalStore(stores.bots).list(botId))[0]!.state).toBe("pending");
+  });
+});
+
+describe("bot_offer_approvals", () => {
+  const offer = (paseo: unknown) => offerApprovalsTool(connectors).execute({ ask: ASK } as never, { agent: chat(botId), paseo, signal: new AbortController().signal } as never) as Promise<{ text?: string; isError?: boolean }>;
+  const shell = { id: "r1", kind: "tool", name: "Bash", detail: { type: "shell", command: "npm test" } };
+  const plan = { id: "r2", kind: "plan", name: "Plan" };
+
+  it("sends the owner one direct message per request it can show in full, with Allow and Deny", async () => {
+    seed();
+    const asking = chat(botId, { id: "c2", title: "Deploy chat", pendingPermissions: [shell, plan] });
+    const foreign = chat("other-bot", { id: "c3", pendingPermissions: [{ ...shell, id: "r9" }] });
+    const done = await offer(paseoWith([asking, foreign]));
+    expect(dmOwner).toHaveBeenCalledTimes(1);
+    const [text, buttons] = dmOwner.mock.calls[0]!;
+    expect(text).toContain("npm test");
+    expect(buttons).toEqual([expect.objectContaining({ value: "perm:allow:c2:r1" }), expect.objectContaining({ value: "perm:deny:c2:r1" })]);
+    expect(done.text).toContain("Sent the owner 1 request");
+    expect(done.text).toContain("1 more must be answered in Paseo");
+  });
+
+  it("refuses an ask that is not the owner's", async () => {
+    seed({ fromOwner: false });
+    expect((await offer(paseoWith([chat(botId, { pendingPermissions: [shell] })]))).text).toContain("Only the owner can answer permission requests.");
+    expect(dmOwner).not.toHaveBeenCalled();
   });
 });

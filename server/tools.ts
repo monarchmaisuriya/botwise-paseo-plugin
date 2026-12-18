@@ -46,8 +46,9 @@ export function paseoToolName(request: ToolRequest): string | null {
 }
 
 // Tools a provider may ask permission for that only touch the calling bot's own items, listings and suggestions.
-// bot_reply is not: a post outside Paseo waits for the owner, since a reply could carry what the bot read.
-const BOOKKEEPING = new Set(["bot_item_add", "bot_item_set", "bot_item_comment", "bot_item_done", "bot_item_cancel", "bot_item_list", "bot_item_show", "bot_automation_list", "bot_suggest"]);
+// The Slack tools that only read Paseo or message the owner directly are too; a workspace request still waits for the
+// owner's Approve. bot_reply is not: a post outside Paseo waits for the owner, since a reply could carry what the bot read.
+const BOOKKEEPING = new Set(["bot_item_add", "bot_item_set", "bot_item_comment", "bot_item_done", "bot_item_cancel", "bot_item_list", "bot_item_show", "bot_automation_list", "bot_suggest", "bot_paseo_status", "bot_request_workspace", "bot_offer_approvals"]);
 
 export function isOwnBookkeeping(request: ToolRequest): boolean {
   const name = paseoToolName(request);

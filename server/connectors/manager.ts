@@ -5,7 +5,7 @@ import type { BotStore } from "../store";
 import { type GithubComment, githubReply, githubRequest, githubToEvent } from "./github";
 import { type JiraAuth, type JiraComment, jiraReply, jiraRequest, jiraToEvent } from "./jira";
 import { drainInbox, type InboundEvent, route } from "./router";
-import { SLACK_MANIFEST_VERSION, type SlackAction, SlackSocket, slackDm, slackIdentity, slackReply, slackToAction, slackToEvent } from "./slack";
+import { BUTTON_TEXT_MAX, buttonBlocks, neutralizeSlack, SLACK_MANIFEST_VERSION, type SlackAction, SlackSocket, slackDm, slackUpdate, slackIdentity, slackReply, slackToAction, slackToEvent } from "./slack";
 import { accountIdentity, type Ask, type Credentials, hint, Vault } from "./vault";
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -36,7 +36,8 @@ export class Connectors {
       log(line: string): void;
       fetcher?: Fetch;
       // Handles a button click, already checked to come from the connected Slack team. Set by the plugin entry.
-      onAction?(action: SlackAction): Promise<void>;
+      // fromOwner compares Slack's own user field with the connected owner; the plugin entry passes its Paseo handle.
+      onAction?(action: SlackAction & { fromOwner: boolean }, paseo: PaseoApi | null): Promise<void>;
       openSocket?: (url: string) => ConstructorParameters<typeof SlackSocket>[0] extends { open(url: string): infer S } ? S : never;
     },
   ) {}
@@ -160,7 +161,7 @@ export class Connectors {
       return;
     }
     if (!this.deps.onAction) return;
-    await this.deps.onAction(action);
+    await this.deps.onAction({ ...action, fromOwner: action.userId === config.ownerId }, this.paseoApi);
   }
 
   // --- GitHub and Jira polling ---------------------------------------------------------------------------------------
@@ -327,6 +328,31 @@ export class Connectors {
       if (!credentials.jira) throw new Error("Jira is not connected any more.");
       await this.markPosted(`jira:${await jiraReply(this.fetcher, credentials.jira, thread, signed)}`);
     } else throw new Error("This chat has no place to reply to.");
+  }
+
+  // --- Slack messages for the owner's decisions ----------------------------------------------------------------------
+
+  private async slackConfig(): Promise<NonNullable<Credentials["slack"]>> {
+    const slack = (await this.deps.vault.credentials()).slack;
+    if (!slack) throw new Error("Slack is not connected.");
+    return slack;
+  }
+
+  // A direct message to the connected owner, with buttons when given. Decisions are never posted in a channel.
+  async dmOwner(text: string, buttons?: Parameters<typeof buttonBlocks>[1]): Promise<{ channel: string; ts: string }> {
+    const slack = await this.slackConfig();
+    return slackDm(this.fetcher, slack.botToken, slack.ownerId, text, buttons ? buttonBlocks(text, buttons) : undefined);
+  }
+
+  async dmUser(userId: string, text: string): Promise<void> {
+    const slack = await this.slackConfig();
+    await slackDm(this.fetcher, slack.botToken, userId, text);
+  }
+
+  // Replaces a message's text and removes its buttons.
+  async settle(channel: string, ts: string, text: string): Promise<void> {
+    const slack = await this.slackConfig();
+    await slackUpdate(this.fetcher, slack.botToken, channel, ts, text, [{ type: "section", text: { type: "mrkdwn", text: neutralizeSlack(text).slice(0, BUTTON_TEXT_MAX) } }]);
   }
 
   // Botwise's own comments are posted as the owner, so they are marked seen (in memory and on disk) to never wake a bot.

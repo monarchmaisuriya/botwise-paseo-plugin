@@ -80,9 +80,9 @@ export function composeInstructions(bot: Bot, soul: string, memory: string, sour
 }
 
 // Look-around and tidy-up runs get their task in their first message; this frames them. Workers get nothing:
-// they do code work to a spec and are not the bot.
+// they do code work to a spec and are not the bot, and neither is an agent in a workspace approved from Slack.
 export function backgroundInstructions(bot: Bot, soul: string, memory: string, source: Exclude<BindingSource, "app" | "env">, has: HasTool = everyTool): string | null {
-  if (source === "worker") return null;
+  if (source === "worker" || source === "slack-workspace") return null;
   if (source === "tidy") return `You are tidying the memory of ${bot.name}, a bot in Paseo. You only reply; you cannot and must not run commands or tools.`;
   return [
     `You are ${bot.name}, a bot in Paseo, on a read-only look around. Purpose: ${bot.purpose || "not set yet"}.`,

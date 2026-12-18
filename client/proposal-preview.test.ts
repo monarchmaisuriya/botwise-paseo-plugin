@@ -16,6 +16,12 @@ it("shows availability changes and scheduled task destination", () => {
   expect(proposalPreview({ kind: "automation-save", id: null, name: "Daily", prompt: "Full prompt", schedule: { kind: "daily", time: "09:00", day: 1, cron: "", timezone: "Asia/Kolkata" }, runIn: "new", runtime: null, expected: null })).toContainEqual({ label: "Task", value: "Full prompt" });
 });
 
+it("shows a workspace request's whole prompt and where it will run", () => {
+  const fields = proposalPreview({ kind: "workspace", projectId: "p1", projectName: "web-app", isolation: "worktree", branch: "fix-login", base: "main", title: "Fix login", prompt: "Fix the Safari redirect, then run the tests.", thread: "slack:T1:C1:1.1", requestedBy: "U1" });
+  expect(fields).toContainEqual({ label: "Where", value: "New branch fix-login from main" });
+  expect(fields).toContainEqual({ label: "First prompt", value: "Fix the Safari redirect, then run the tests." });
+});
+
 it("shows new bot runtime and working folder without hiding the full name", () => {
   const fields = proposalPreview({ kind: "create-bot", input: { name: "Release reviewer", purpose: "Review releases", provider: "claude", model: "test-model", modeId: "plan", cwd: "/example/project", enabled: true } });
   expect(fields).toContainEqual({ label: "Name", value: "Release reviewer" });

@@ -663,7 +663,8 @@ describe("private or public answers", () => {
     await manager.onSlackAction(config, { type: "block_actions", user: { id: "U1" }, team: { id: "T9" }, actions: [{ value: "x" }] });
     expect(handled).toHaveLength(0);
     await manager.onSlackAction(config, { type: "block_actions", user: { id: "U1" }, team: { id: "T1" }, actions: [{ value: "x" }] });
-    expect(handled).toHaveLength(1);
+    await manager.onSlackAction(config, { type: "block_actions", user: { id: config.ownerId }, team: { id: "T1" }, actions: [{ value: "x" }] });
+    expect(handled).toMatchObject([{ userId: "U1", fromOwner: config.ownerId === "U1" }, { userId: config.ownerId, fromOwner: true }]);
   });
 
   it("asks to update the Slack app until the owner confirms, and older and newer vault files both read", async () => {

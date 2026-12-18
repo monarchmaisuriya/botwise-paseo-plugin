@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { type Bot, type BotPatch, type Conversation, patchBotRpc } from "../shared/bots";
+import { prepareDowngradeRpc } from "../shared/workflows";
 import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc, slackManifestUpdatedRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
 import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles, Tip } from "./ui";
@@ -174,6 +175,23 @@ function ManifestUpdate({ styles, onDone }: { styles: Styles; onDone(): void }) 
   );
 }
 
+// Botwise 2.27.0 and older cannot read workspace requests; this removes them before going back to such a version.
+function PrepareDowngrade({ styles }: { styles: Styles }) {
+  const prepare = useRpc(prepareDowngradeRpc);
+  const run = useMutation({ mutationFn: () => prepare({}) });
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.groupTitle}>Going back to an older Botwise</Text>
+      <Text style={styles.small}>Before installing Botwise 2.27.0 or older, remove workspace requests from Changes to review for every bot: older versions cannot read them. Workspaces already started are not touched.</Text>
+      <View style={styles.row}>
+        <Button kind="quiet" size="small" label={run.isPending ? "Removing…" : "Prepare to downgrade"} tooltip="Remove every bot's workspace requests" disabled={run.isPending} styles={styles} onPress={() => run.mutate()} />
+        {run.data ? <Text style={styles.small}>{run.data.removed === 0 ? "No workspace requests to remove." : `Removed ${run.data.removed} workspace request${run.data.removed === 1 ? "" : "s"}.`}</Text> : null}
+      </View>
+      {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
+    </View>
+  );
+}
+
 function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: ConnectionStatus; styles: Styles; onChange(): void }) {
   const disconnect = useRpc(connectorsDisconnectRpc);
   const [open, setOpen] = useState(false);
@@ -242,10 +260,13 @@ export function ConnectorsTab({ bot, conversations, styles, navigation, active =
       <View style={{ gap: 6 }}>
         <Text style={styles.groupTitle}>What Botwise enforces for these chats</Text>
         <Text style={styles.body}>Only you, and people in {bot.name}'s Who can ask (Settings), can start or steer a chat. Messages from anyone else never reach the bot. Each Slack thread, GitHub issue or Jira issue gets one chat.</Text>
-        <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from.</Text>
+        <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from, or by direct message to the person who asked when the message says private or dm, or the channel answers privately.</Text>
+        <Text style={styles.body}>From Slack, {bot.name} can list your projects, its workspaces and what needs you. Only you can ask it to start a workspace or answer permission requests: those come to you by direct message with buttons, and only your clicks count. A workspace starts only after you approve it, here in Changes to review or in Slack.</Text>
         <Text style={styles.small}>Durable acceptance begins only when a message is committed to the local inbox. Slack transport acknowledgement happens earlier and does not mean local acceptance. GitHub and Jira use a 24-hour lookback with bounded pages and comment windows, not guaranteed eventual retrieval. Messages may be lost before local acceptance. A paused bot rejects messages.</Text>
         <Text style={styles.small}>Limits: 20 unresolved messages per thread, 200 overall, plus 200 terminal records. Terminal bodies expire after 48 hours; unresolved bodies remain owner-only until acknowledged. Host acceptance does not confirm completed work or an external reply.</Text>
       </View>
+
+      <PrepareDowngrade styles={styles} />
 
       <View style={{ gap: 8 }}>
         <Text style={styles.groupTitle}>Local inbox · {inbox.length}</Text>
