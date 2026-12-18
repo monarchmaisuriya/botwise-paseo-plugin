@@ -120,12 +120,14 @@ The data folder is found by resolving `PASEO_HOME` through `@getpaseo/server/dae
 
 `server/connectors/` holds one file per service plus the router and the credential vault:
 
-- `slack.ts`: Socket Mode (`apps.connections.open`, then a WebSocket; every envelope is acknowledged), the app manifest, event filtering, `chat.postMessage`.
+- `slack.ts`: Socket Mode (`apps.connections.open`, then a WebSocket; every envelope is acknowledged), the app manifest, event filtering, `chat.postMessage`, `chat.update`, direct messages (`conversations.open`) and button clicks (`interactive` envelopes).
 - `github.ts`: `GET /repos/{o}/{r}/issues/comments?since=` per listed repo, with ETags; a line starting `/<handle>` asks a bot.
 - `jira.ts`: `POST /rest/api/3/search/jql` for issues updated in the listed projects, then `GET /rest/api/3/issue/{key}/comment`; replies in Atlassian Document Format.
 - `router.ts`: picks the bot, checks Who can ask (exact, per service), rate limits new chats (10 per sender and 30 per connector per hour), and starts or continues one chat per thread.
 - `vault.ts`: `<data>/connectors/credentials.json` and `state.json`, both mode 0600. Tokens never reach the client, a prompt or a log.
-- `manager.ts`: the Slack socket, the 60 s poll loop, replies and connect/disconnect.
+- `manager.ts`: the Slack socket, the 60 s poll loop, replies (public or by direct message) and connect/disconnect. Button clicks are checked against the connected team and the owner's member ID, then handed to `server/slack-actions.ts`.
+
+`server/slack-tools.ts` adds `bot_paseo_status`, `bot_request_workspace` and `bot_offer_approvals` to connector chats. A workspace request is a `workspace` proposal (`server/proposals.ts`); approving it in Paseo or by button runs `applyWorkspace` in `server/workflow-rpc.ts`, which creates the workspace and its agent with idempotency keys and binds the agent as a `slack-workspace` source (no Botwise instructions, tools or MCP servers).
 
 `bot_reply` posts only when the vault's thread map says this exact agent was started for that thread; the agent's metadata alone is not trusted. Each reply waits for the owner's approval (it could carry what the bot read), at most 10 per thread per hour. Accepted incoming events and seen identities share a durable journal commit. Each thread dispatches in order after rechecking account and sender scope; existing chats use awaited native queue acceptance. Host acceptance is not turn completion or an external reply. Interrupted sends/creates become unknown and are never automatically replayed; diagnostics allow explicit tracking acknowledgement. Botwise's own GitHub and Jira comments are recorded as seen, and lines starting with `/` in replies are neutralized, so a reply never wakes a bot.
 

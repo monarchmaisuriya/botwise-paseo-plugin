@@ -106,6 +106,15 @@ Botwise connects to Slack, GitHub and Jira itself, from this computer; nothing e
 
 Each thread or issue gets one chat; the bot answers there with `bot_reply`, signed with its name, after you approve the reply in Needs you. Connectors need a Claude Code bot: Codex in Paseo has no mode that asks before acting. Only you and the people in **Who can ask** (written `slack:U0123`, `github:login`, `jira:<account ID>`) can start or steer a chat; anyone else's message is listed under Recent messages and never reaches the bot. Replies cannot ping `@channel`, `@here` or GitHub users. Slack messages sent while Paseo is not running are missed; GitHub and Jira catch up on the last 24 hours. Tokens are kept in a file only you can read and are never shown again.
 
+In Slack, a bot can also:
+
+- **Answer privately.** Put `private` or `dm` in your message and the answer comes to you as a direct message. Channels listed under **Private channels** always get private answers. Privacy is fixed by the message that asked, so someone else in the thread cannot turn your private answer public.
+- **Read Paseo.** Ask for your projects, the bot's workspaces or what needs you. Anyone in Who can ask can read these; in a public answer, paths, branches and titles are left out.
+- **Ask for a workspace** in any project, on a new branch or in the project's folder, with a first prompt. Only your own messages can do this. Nothing is created until you press Approve, in a Slack direct message that shows the whole request or in Paseo's Changes to review; the first answer wins. The new workspace's agent runs in the bot's worker mode and gets no Botwise instructions, tools or MCP servers. At most 3 requests wait at once and 10 are made a day.
+- **Offer your waiting permission requests** as Allow and Deny buttons, in a direct message to you only.
+
+Buttons pressed by anyone but you change nothing. After updating to 2.28.0, update your Slack app from the new manifest once (it adds the `im:write` scope and turns on buttons), then press **I updated it** in Connectors. Before going back to 2.27.0 or older, press **Prepare to downgrade** in Connectors: it removes workspace requests, which older versions cannot read.
+
 ## Setup and limits
 
 - Requires Paseo 0.21.1 or later. Look around needs Claude Code; exact-duplicate memory cleanup works locally without a model. OpenCode can be selected but is untested; ACP agents cannot be used.
