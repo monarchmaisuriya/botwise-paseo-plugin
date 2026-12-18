@@ -92,7 +92,7 @@ export function chatMenuActions(chat: BotChat, deps: { openChat(): void; openScr
     ...(deps.rename ? [{ id: "rename", icon: "Pencil", label: "Rename chat", hint: "Give this chat your own name in Botwise", run: deps.rename }] : []),
     { id: "bot", icon: "Bot", label: `Open ${chat.botName}`, hint: `Open ${chat.botName}'s page: items, automations and settings`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId } }) },
     { id: "chats", icon: "MessagesSquare", label: `All ${chat.botName} chats`, hint: `Every chat ${chat.botName} has had`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId, tab: "chats" } }) },
-    { id: "settings", icon: "Settings", label: "Bot settings", hint: `${chat.botName}'s notifications, memory, who can ask and more`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId, tab: "settings" } }) },
+    { id: "settings", icon: "Settings", label: "Bot settings", hint: `${chat.botName}'s workers, notifications, who can ask and more`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId, tab: "settings" } }) },
     { id: "copy", icon: "Copy", label: "Copy chat ID", hint: "Copy this chat's ID, for the paseo CLI or a bug report", run: () => deps.copy(chat.agentId, "Chat ID") },
     { id: "archive", icon: "Archive", label: "Archive chat", hint: "Remove this chat from the list; it stays in History", danger: true, run: deps.archive },
   ];

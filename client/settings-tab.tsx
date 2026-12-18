@@ -1,16 +1,18 @@
-import { useRpc } from "@getpaseo/plugin/client";
+import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { SettingsCard, SettingsSection, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { approvalRulesRpc, type Bot, type BotPatch, type FollowUp, getBotRpc, homeRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
+import { approvalRulesRpc, type Bot, type BotPatch, type Conversation, type FollowUp, getBotRpc, homeRpc, patchBotRpc, LOOK_AROUND_LABELS, type LookAround, memoryEditRpc, memoryHistoryRpc, removeBotRpc, STALE_CHOICES, TIDY_UP_LABELS, type TidyUp } from "../shared/bots";
 import { BotForm } from "./bot-form";
 import { FileEditor } from "./file-editor";
 import { memoryContextRpc } from "../shared/bots";
 import { deleteBotAndReturnHome } from "./delete-bot-flow";
-import { Button, Chip, Disclosure, errorText, relativeTime, type Styles } from "./ui";
+import { Button, Chip, errorText, FixedIcon, hovered, relativeTime, SectionHeader, type Styles, Tip } from "./ui";
 import { followUpLine, workerModeChoices, workerModeHint, workerModeSummary } from "./autonomy-settings-model";
-import { filterSettings, SETTINGS_GROUPS, type SettingsSectionId } from "./settings-groups";
+import { filterSettings, groupsFor, type SettingsPage, type SettingsSectionId } from "./settings-groups";
+import { SkillsTab } from "./skills-tab";
+import { ConnectorsTab } from "./connectors-tab";
 import { ToolsSettings } from "./tools-settings";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
@@ -225,13 +227,24 @@ function WorkersAndFollowUp({ bot, styles, save }: { bot: Bot; styles: Styles; s
   );
 }
 
-export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Styles; openScreen: OpenScreen }) {
+// One page of a bot's configuration. Wide screens show a section list beside the chosen section; compact screens a
+// searchable list of sections that open in place. Both layouts share one tree and every section stays mounted, so
+// moving around or resizing the window never drops a draft.
+export function SettingsTab({ bot, styles, openScreen, page = "settings", conversations = [], navigation, initialSection = null }: { bot: Bot; styles: Styles; openScreen: OpenScreen; page?: SettingsPage; conversations?: Conversation[]; navigation?: PluginScreenProps["navigation"]; initialSection?: SettingsSectionId | null }) {
   const save = useSave(bot);
   const removeBot = useRpc(removeBotRpc);
   const toast = useToast();
   const queryClient = useQueryClient();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<SettingsSectionId | null>(initialSection);
+  const [opened, setOpened] = useState<ReadonlySet<SettingsSectionId>>(() => new Set(initialSection ? [initialSection] : []));
+  // A link that names a section selects and opens it, also when this page is already showing.
+  useEffect(() => {
+    if (!initialSection) return;
+    setSelected(initialSection);
+    setOpened((now) => new Set([...now, initialSection]));
+  }, [initialSection]);
   const remove = useMutation({
     mutationFn: () => deleteBotAndReturnHome({
       remove: async () => {
@@ -247,6 +260,8 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
   const background = bot.provider.startsWith("claude");
 
   const sections: Record<SettingsSectionId, { title: string; summary: string; body: ReactNode }> = {
+    skills: { title: "Skills", summary: "Reusable workflows the bot reads when they fit", body: <SkillsTab botId={bot.id} styles={styles} /> },
+    connectors: { title: "Connectors", summary: "Reach this bot from Slack, GitHub or Jira", body: <ConnectorsTab bot={bot} conversations={conversations} styles={styles} navigation={navigation} active={styles.compact ? opened.has("connectors") : selected === "connectors"} /> },
     notifications: { title: "Notifications", summary: "Approvals, completed work and failures", body: (
       <SettingsCard>
         <SettingsSwitch label="Needs you" hint="An item needs your decision, or a background chat waits for approval." value={bot.notifications.needsPermission} onValueChange={(value) => save.mutate({ notifications: { ...bot.notifications, needsPermission: value } })} />
@@ -306,33 +321,78 @@ export function SettingsTab({ bot, styles, openScreen }: { bot: Bot; styles: Sty
     ) },
   };
   const titles = Object.fromEntries(Object.entries(sections).map(([id, section]) => [id, `${section.title} ${section.summary}`])) as Record<SettingsSectionId, string>;
-  const groups = filterSettings(query, titles);
+  const groups = filterSettings(query, titles, page);
+  const all = groupsFor(page);
+  const matching = new Set(groups.flatMap((group) => group.sections.map((section) => section.id)));
+  const wide = !styles.compact;
+  // On wide screens one section shows at a time: the one chosen, else the first that matches the search.
+  const current = selected && matching.has(selected) ? selected : groups[0]?.sections[0]?.id ?? null;
+  const c = styles.colors;
+
+  const search = <TextInput accessibilityLabel={`Search ${page}`} style={styles.input} value={query} onChangeText={setQuery} placeholder={page === "knowledge" ? "Search knowledge" : "Search settings"} autoCapitalize="none" autoCorrect={false} />;
+  const noMatch = groups.length === 0 ? <Text style={styles.muted}>Nothing matches "{query.trim()}". Try words like {page === "knowledge" ? "memory, skills or tools" : "workers, approvals or slack"}.</Text> : null;
+  const single = query.trim().length > 0 && matching.size === 1;
+  const toggle = (id: SettingsSectionId) => setOpened((now) => { const next = new Set(now); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
   return (
-    <View style={{ gap: 28 }}>
-      <SettingsSection title="Bot">
-        <BotForm key={bot.id} bot={bot} styles={styles} onSaved={() => undefined} />
-      </SettingsSection>
+    <View style={{ gap: 24 }}>
+      {page === "settings" ? (
+        <View style={[styles.card, { gap: 12 }]}>
+          <SectionHeader title="Profile" icon="IdCard" styles={styles} />
+          <BotForm key={bot.id} bot={bot} styles={styles} onSaved={() => undefined} />
+        </View>
+      ) : null}
 
-      <TextInput accessibilityLabel="Search settings" style={styles.input} value={query} onChangeText={setQuery} placeholder="Search settings" autoCapitalize="none" autoCorrect={false} />
-      {groups.length === 0 ? <Text style={styles.muted}>No setting matches "{query.trim()}". Try words like tools, memory, workers or approvals.</Text> : null}
-      {/* Every section stays mounted, so a search never closes an open section or drops an unsaved draft; ones it does not match are only hidden. */}
-      {SETTINGS_GROUPS.map((group) => {
-        const shown = new Set(groups.find((row) => row.title === group.title)?.sections.map((section) => section.id) ?? []);
-        const single = query.trim().length > 0 && groups.flatMap((row) => row.sections).length === 1;
-        return (
-          <View key={group.title} style={shown.size ? undefined : { display: "none" }}>
-            <Text style={[styles.label, { paddingHorizontal: 4, paddingBottom: 4 }]} accessibilityRole="header">{group.title}</Text>
-            {group.sections.map((entry) => (
-              <View key={entry.id} style={shown.has(entry.id) ? undefined : { display: "none" }}>
-                <Disclosure title={sections[entry.id].title} summary={sections[entry.id].summary} styles={styles} forceOpen={single && shown.has(entry.id)}>
-                  {sections[entry.id].body}
-                </Disclosure>
+      <View style={{ flexDirection: wide ? "row" : "column", gap: wide ? 24 : 16, alignItems: wide ? "flex-start" : "stretch" }}>
+        <View style={wide ? { width: 220, gap: 12 } : { gap: 16 }}>
+          {search}
+          {wide ? groups.map((group) => (
+            <View key={group.title} style={{ gap: 2 }}>
+              <Text style={[styles.label, { paddingHorizontal: 8, paddingBottom: 2 }]} accessibilityRole="header">{group.title}</Text>
+              <View accessibilityRole="tablist" style={{ gap: 2 }}>
+                {group.sections.map((entry) => {
+                  const on = entry.id === current;
+                  return (
+                    <Tip key={entry.id} styles={styles} tooltip={sections[entry.id].summary} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={sections[entry.id].title} onPress={() => setSelected(entry.id)} style={(state) => [{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 36, paddingHorizontal: 8, borderRadius: 8 }, on ? { backgroundColor: c.surface2 } : hovered(state) ? styles.hover : null]}>
+                      <FixedIcon name={entry.icon} size={15} color={on ? c.foreground : c.foregroundMuted} />
+                      <Text style={on ? styles.tabTextOn : styles.tabText} numberOfLines={1}>{sections[entry.id].title}</Text>
+                    </Tip>
+                  );
+                })}
               </View>
-            ))}
-          </View>
-        );
-      })}
+            </View>
+          )) : null}
+        </View>
+        <View style={wide ? { flex: 1, minWidth: 0 } : { gap: 16 }}>
+          {noMatch}
+          {all.map((group) => (
+            <View key={group.title} style={group.sections.some((section) => matching.has(section.id)) ? undefined : { display: "none" }}>
+              <Text style={[styles.label, { paddingHorizontal: 4, paddingBottom: 4 }, wide ? { display: "none" } : null]} accessibilityRole="header">{group.title}</Text>
+              {group.sections.map((entry) => {
+                const open = wide ? entry.id === current : matching.has(entry.id) && (opened.has(entry.id) || single);
+                const header = wide ? (
+                  <View style={{ gap: 4 }}>
+                    <SectionHeader title={sections[entry.id].title} icon={entry.icon} styles={styles} />
+                    <Text style={styles.muted}>{sections[entry.id].summary}</Text>
+                  </View>
+                ) : (
+                  <Tip styles={styles} accessibilityRole="button" accessibilityLabel={sections[entry.id].title} accessibilityState={{ expanded: open }} tooltip={`${open ? "Collapse" : "Expand"} ${sections[entry.id].title.toLowerCase()}`} onPress={() => toggle(entry.id)} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: styles.touch ? 56 : 48, paddingVertical: 12, paddingHorizontal: 4, borderRadius: 6 }}>
+                    <View style={{ flex: 1, gap: 3 }}><Text style={styles.section}>{sections[entry.id].title}</Text><Text style={styles.small} numberOfLines={2}>{sections[entry.id].summary}</Text></View>
+                    <FixedIcon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={c.foregroundMuted} />
+                  </Tip>
+                );
+                // The header changes with the layout; the body keeps its place in the tree, so its state survives.
+                return (
+                  <View key={entry.id} style={[wide ? (open ? { gap: 16 } : { display: "none" }) : { borderTopWidth: 1, borderColor: c.border }, !wide && !matching.has(entry.id) ? { display: "none" } : null]}>
+                    {header}
+                    <View style={open ? (wide ? { gap: 16 } : { paddingTop: 4, paddingBottom: 20, gap: 16 }) : { display: "none" }}>{sections[entry.id].body}</View>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+        </View>
+      </View>
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
     </View>
   );

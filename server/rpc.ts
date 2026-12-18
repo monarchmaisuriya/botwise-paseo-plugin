@@ -210,10 +210,14 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
     const stores = await getStores();
     const [bots, scan] = await Promise.all([stores.bots.list(), conversations(paseo)]);
     const needs = await itemNeeds(stores.items, bots);
+    const active = new Map(await Promise.all(bots.map(async (bot) => [bot.id, await stores.automations.read(bot.id).then(
+      (automations) => automations.filter((automation) => automation.active).length,
+      (error: unknown) => { console.log(`botwise: automations of ${bot.id} not read: ${error instanceof Error ? error.message : String(error)}`); return null; },
+    )] as const)));
     return {
       bots: bots.map((bot) => {
         const counts = needs.get(bot.id);
-        return { bot, conversations: scan.byBot.get(bot.id) ?? [], items: { needsYou: counts?.count ?? 0, working: counts?.working ?? 0, open: counts?.open ?? 0, latest: counts?.latest || null } };
+        return { bot, conversations: scan.byBot.get(bot.id) ?? [], items: { needsYou: counts?.count ?? 0, working: counts?.working ?? 0, open: counts?.open ?? 0, latest: counts?.latest || null }, automations: active.get(bot.id) ?? 0 };
       }),
       scanTruncated: scan.truncated,
     };

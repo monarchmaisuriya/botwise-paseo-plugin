@@ -13,7 +13,7 @@ import { uncertainAutomationCount } from "./bot-navigation";
 import { NeedsYouCard } from "./needs-you";
 import { StatusIndicator } from "./status-indicator";
 import { hasStatusMark, outcomeState } from "./status-model";
-import { Button, Disclosure, errorText, FixedIcon, relativeTime, type Styles, Tip } from "./ui";
+import { Button, Disclosure, errorText, FixedIcon, relativeTime, SectionHeader, type Styles, Tip } from "./ui";
 
 const NEEDS_YOU_CAP = 5;
 const CLOSED_SHOWN = 3;
@@ -92,7 +92,7 @@ function SuggestionRow({ suggestion, botId, styles, navigation, compact }: { sug
     </View>
   );
   return (
-    <View style={[styles.itemRow, { alignItems: "flex-start" }]}>
+    <View style={[styles.card, { flexDirection: "row", alignItems: "flex-start", gap: 10, marginBottom: 8 }]}>
       <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
         <Icon name="Lightbulb" size={14} color={styles.colors.accent} />
       </View>
@@ -120,7 +120,7 @@ function AutomationRow({ automation, botId, styles, onEdit, editDisabled, compac
     </View>
   );
   return (
-    <View style={[styles.itemRow, { alignItems: "flex-start" }]}>
+    <View style={[styles.card, { flexDirection: "row", alignItems: "flex-start", gap: 10, opacity: automation.active ? 1 : 0.8 }]}>
       <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
         {last?.outcome && hasStatusMark(outcomeState(last.outcome)) ? <StatusIndicator state={outcomeState(last.outcome)} colors={c} size={14} label={last.outcome.replace(/_/g, " ")} /> : <Icon name="CalendarClock" size={14} color={automation.active ? c.foreground : c.foregroundMuted} />}
       </View>
@@ -147,7 +147,7 @@ function AutomationRow({ automation, botId, styles, onEdit, editDisabled, compac
   );
 }
 
-export function HomeTab({ data, view = "work", styles, navigation, openItem, openSettings, openAutomations, compact }: { data: HomeData; view?: "work" | "automations"; styles: Styles; navigation: PluginScreenProps["navigation"]; openItem(number: number): void; openSettings(): void; openAutomations(): void; compact: boolean }) {
+export function HomeTab({ data, view = "work", styles, navigation, openItem, openSection, openAutomations, compact }: { data: HomeData; view?: "work" | "automations"; styles: Styles; navigation: PluginScreenProps["navigation"]; openItem(number: number): void; openSection(section: "look" | "tidy"): void; openAutomations(): void; compact: boolean }) {
   const { bot, items, conversations } = data;
   const acknowledgeHome = useRpc(homeHandoffAcknowledgeRpc);
   const homeCache = useQueryClient();
@@ -215,36 +215,33 @@ export function HomeTab({ data, view = "work", styles, navigation, openItem, ope
           {sayHi.error ? <Text style={styles.danger}>{errorText(sayHi.error)}</Text> : null}
         </View>
       ) : (
-        <View style={{ gap: 8 }}>
-          <Group title="Needs you" count={needsCount} styles={styles}>
-            {needsCount === 0 ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Nothing needs you.</Text> : null}
-            {approvals.map((conversation) => (
-              <View key={conversation.agentId} style={{ paddingVertical: 4 }}>
-                <NeedsYouCard item={{ botId: bot.id, botName: bot.name, conversation }} styles={styles} navigation={navigation} showBot={false} />
+        <View style={{ gap: 20 }}>
+          <View style={{ gap: 8 }}>
+            <SectionHeader title="Needs you" count={needsCount} icon="Hand" styles={styles} />
+            {needsCount === 0 ? (
+              <View style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 10 }]}>
+                <FixedIcon name="CircleCheck" size={16} color={styles.colors.statusSuccess} />
+                <Text style={styles.muted}>Nothing needs you. {bot.name} will ask here when it does.</Text>
               </View>
+            ) : null}
+            {approvals.map((conversation) => (
+              <NeedsYouCard key={conversation.agentId} item={{ botId: bot.id, botName: bot.name, conversation }} styles={styles} navigation={navigation} showBot={false} />
             ))}
-            {needsShown.map(row)}
+            {needsShown.length ? <View style={[styles.card, { padding: 4, gap: 0, borderColor: styles.colors.statusWarning }]}>{needsShown.map(row)}</View> : null}
             {needs.length > needsShown.length ? (
               <Tip styles={styles} accessibilityRole="button" accessibilityLabel={`Show ${needs.length - needsShown.length} more items that need you`} onPress={() => setShowAllNeeds(true)} style={styles.moreRow}>
                 <Text style={styles.link}>Show {needs.length - needsShown.length} more</Text>
               </Tip>
             ) : null}
-          </Group>
-          {by("working").length ? (
-            <Group title="In progress" count={by("working").length} styles={styles}>
-              {by("working").map(row)}
-            </Group>
-          ) : null}
-          {by("waiting").length ? (
-            <Group title="Waiting" count={by("waiting").length} styles={styles}>
-              {by("waiting").map(row)}
-            </Group>
-          ) : null}
-          {by("planned").length ? (
-            <Group title="Planned" count={by("planned").length} styles={styles}>
-              {by("planned").map(row)}
-            </Group>
-          ) : null}
+          </View>
+          <View style={{ flexDirection: compact ? "column" : "row", gap: 12, alignItems: "flex-start" }}>
+            {([["working", "In progress", "Activity"], ["waiting", "Waiting", "Hourglass"], ["planned", "Planned", "ListTodo"]] as const).map(([status, title, icon]) => (
+              <View key={status} style={[styles.card, { flex: compact ? undefined : 1, width: compact ? "100%" : undefined, minWidth: 0, padding: 8, gap: 4 }]}>
+                <View style={{ paddingHorizontal: 6, paddingTop: 4 }}><SectionHeader title={title} count={by(status).length} icon={icon} styles={styles} /></View>
+                {by(status).length ? by(status).map(row) : <Text style={[styles.small, { paddingHorizontal: 6, paddingVertical: 8 }]}>{status === "working" ? "Nothing in progress." : status === "waiting" ? "Nothing waiting on others." : "Nothing planned."}</Text>}
+              </View>
+            ))}
+          </View>
           {closed.length ? (
             <Group title="Closed" count={closed.length} styles={styles} open={false}>
               {(showClosed ? closed : closed.slice(0, CLOSED_SHOWN)).map(row)}
@@ -263,7 +260,7 @@ export function HomeTab({ data, view = "work", styles, navigation, openItem, ope
           title="Suggestions"
           count={data.suggestions.length}
           styles={styles}
-          open={false}
+          open={data.suggestions.length > 0}
           trailing={
             data.upNext.lookAround.supported ? (
               <Button kind="quiet" size="small" icon="Telescope" tooltip="Look around now for next steps; suggestions show here" label={data.upNext.lookAround.running || look.isPending ? "Looking around…" : "Look now"} disabled={data.upNext.lookAround.running || look.isPending || !bot.enabled} styles={styles} onPress={() => look.mutate()} />
@@ -280,13 +277,19 @@ export function HomeTab({ data, view = "work", styles, navigation, openItem, ope
       </View>
 
       <View style={view === "automations" ? { gap: 20 } : { display: "none" }}>
-      <View style={{ gap: 8 }}>
+      <View style={{ gap: 10 }}>
         <View style={[styles.spread, { flexWrap: "wrap" }]}>
-          <Text accessibilityRole="header" style={styles.section}>Automations ({data.automations.length})</Text>
-          <Button kind="secondary" size="small" icon="Plus" label="New automation" tooltip={editing ? "Finish or cancel the open draft before starting another" : "Run a prompt on a schedule"} disabled={editing !== null} styles={styles} onPress={() => setEditing("new")} />
+          <SectionHeader title="Automations" count={data.automations.length} icon="CalendarClock" styles={styles} />
+          <Button kind="primary" size="small" icon="Plus" label="New automation" tooltip={editing ? "Finish or cancel the open draft before starting another" : "Run a prompt on a schedule"} disabled={editing !== null} styles={styles} onPress={() => setEditing("new")} />
         </View>
         {editing ? <AutomationEditor key={editing === "new" ? "new" : editing.id} botId={bot.id} automation={editing === "new" ? null : editing} styles={styles} onDone={() => setEditing(null)} /> : null}
-        {data.automations.length === 0 && !editing ? <Text style={[styles.muted, { paddingVertical: 8, paddingLeft: 24 }]}>Ask {bot.name} in chat to do something on a schedule ("every weekday at 9"), or add one here.</Text> : null}
+        {data.automations.length === 0 && !editing ? (
+          <View style={styles.emptyState}>
+            <FixedIcon name="CalendarClock" size={28} color={styles.colors.foregroundMuted} />
+            <Text style={styles.section}>No automations yet</Text>
+            <Text style={[styles.muted, { textAlign: "center", maxWidth: 420 }]}>Run a prompt on a schedule, every few minutes, or from a webhook. Or ask {bot.name} in chat: "every weekday at 9, summarize new issues".</Text>
+          </View>
+        ) : null}
          {data.automations.map((automation) => (editing !== "new" && editing?.id === automation.id ? null : <AutomationRow key={automation.id} automation={automation} botId={bot.id} styles={styles} onEdit={() => setEditing(automation)} editDisabled={editing !== null} compact={compact} navigation={navigation} />))}
         {editing ? <Text style={styles.small}>Your draft stays open while you switch tabs. Save or Cancel before editing another automation.</Text> : null}
       </View>
@@ -296,7 +299,7 @@ export function HomeTab({ data, view = "work", styles, navigation, openItem, ope
           <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
             <Icon name="Telescope" size={14} color={styles.colors.foregroundMuted} />
           </View>
-          <Tip styles={styles} tooltip="Change look around in Settings" accessibilityRole="button" accessibilityLabel="Look around settings" onPress={openSettings} style={{ flex: 1, minWidth: 0, gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
+          <Tip styles={styles} tooltip="Change look around in Settings" accessibilityRole="button" accessibilityLabel="Look around settings" onPress={() => openSection("look")} style={{ flex: 1, minWidth: 0, gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
             <Text style={styles.title}>Look around</Text>
             <Text style={styles.small}>
               {!data.upNext.lookAround.supported ? `Needs Claude Code` : !bot.lookAround.on ? "Off" : `${LOOK_AROUND_LABELS[bot.lookAround.every]}${bot.lookAround.weekdaysOnly ? ", weekdays" : ""}${data.upNext.lookAround.next ? ` · next ${when(data.upNext.lookAround.next)}` : ""}`}
@@ -308,7 +311,7 @@ export function HomeTab({ data, view = "work", styles, navigation, openItem, ope
           <View style={{ width: 18, alignItems: "center", paddingTop: 3 }}>
             <Icon name="Sparkles" size={14} color={styles.colors.foregroundMuted} />
           </View>
-          <Tip styles={styles} tooltip="Change tidy memory in Settings" accessibilityRole="button" accessibilityLabel="Tidy memory settings" onPress={openSettings} style={{ flex: 1, minWidth: 0, gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
+          <Tip styles={styles} tooltip="Change tidy memory in Knowledge" accessibilityRole="button" accessibilityLabel="Tidy memory settings" onPress={() => openSection("tidy")} style={{ flex: 1, minWidth: 0, gap: 2, borderRadius: 6, marginHorizontal: -4, paddingHorizontal: 4 }}>
             <Text style={styles.title}>Tidy memory</Text>
             <Text style={styles.small}>
               {!data.upNext.tidyUp.supported ? "Needs Claude Code" : !bot.tidyUp.on ? "Off" : `${TIDY_UP_LABELS[bot.tidyUp.every]}, after a day with new chats`}

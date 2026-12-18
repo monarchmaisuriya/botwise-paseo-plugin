@@ -192,11 +192,11 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
 }
 
 // Where people reach the bot: Slack, GitHub and Jira, connected straight from this computer by Botwise itself.
-export function ConnectorsTab({ bot, conversations, styles, navigation }: { bot: Bot; conversations: Conversation[]; styles: Styles; navigation: PluginScreenProps["navigation"] }) {
+export function ConnectorsTab({ bot, conversations, styles, navigation, active = true }: { bot: Bot; conversations: Conversation[]; styles: Styles; navigation: PluginScreenProps["navigation"]; active?: boolean }) {
   const statusRpc = useRpc(connectorsStatusRpc);
   const [inboxPage, setInboxPage] = useState(0);
   const queryClient = useQueryClient();
-  const status = useQuery({ queryKey: ["bots", "connectors"], queryFn: () => statusRpc({}), refetchInterval: 10_000 });
+  const status = useQuery({ queryKey: ["bots", "connectors"], queryFn: () => statusRpc({}), refetchInterval: active ? 10_000 : false });
   const fromOutside = conversations.filter((conversation) => conversation.source === "env");
   const deliveries = (status.data?.deliveries ?? []).filter((delivery) => delivery.botId === bot.id || delivery.botId === null).slice(0, 15);
   const inbox = (status.data?.inbox ?? []).filter((entry) => entry.botId === bot.id || entry.botId === null);

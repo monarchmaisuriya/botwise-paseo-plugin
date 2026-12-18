@@ -90,6 +90,11 @@ export class AutomationStore {
 
   async list(botId: string): Promise<Automation[]> {
     await this.bots.get(botId);
+    return this.read(botId);
+  }
+
+  // The automations of a bot the caller already holds, without looking it up again.
+  read(botId: string): Promise<Automation[]> {
     return readJson(this.path(botId, "automations"), z.array(automationSchema), []);
   }
 

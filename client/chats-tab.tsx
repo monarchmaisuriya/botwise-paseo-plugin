@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Text, View } from "react-native";
 import type { Conversation, HomeData } from "../shared/bots";
 import { acknowledgeResultRpc } from "../shared/bots";
-import { FixedIcon, relativeTime, StatusText, type Styles, Tip } from "./ui";
+import { FixedIcon, relativeTime, SectionHeader, StatusText, type Styles, Tip } from "./ui";
 
 const SHOWN = 8;
 
@@ -46,9 +46,11 @@ export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles:
         accessibilityState={{ disabled: !navigation }}
         disabled={!navigation}
         onPress={() => { navigation?.openAgent({ agentId: conversation.agentId }); const result = data.bot.unreadResult; if (navigation && result?.agentId === conversation.agentId) void acknowledge({ botId: data.bot.id, resultId: result.id, agentId: conversation.agentId }); }}
-        style={[styles.itemRow, kind === "worker" ? { paddingLeft: 30 } : null]}
+        style={[styles.itemRow, kind === "worker" ? { paddingLeft: 30 } : null, kind === "home" ? { minHeight: 56 } : null]}
       >
-        <FixedIcon name={icon} size={14} color={c.foregroundMuted} />
+        <View style={{ width: kind === "home" ? 32 : 24, height: kind === "home" ? 32 : 24, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: kind === "home" ? c.surface2 : "transparent" }}>
+          <FixedIcon name={icon} size={kind === "home" ? 16 : 14} color={kind === "home" ? c.foreground : c.foregroundMuted} />
+        </View>
         <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
           <Text style={styles.title} numberOfLines={1}>
             {title}
@@ -68,16 +70,22 @@ export function ChatsTab({ data, styles, navigation }: { data: HomeData; styles:
   if (all.length === 0) {
     return (
       <View style={styles.emptyState}>
+        <FixedIcon name="MessagesSquare" size={28} color={c.foregroundMuted} />
         <Text style={styles.section}>No chats yet</Text>
         <Text style={[styles.muted, { textAlign: "center" }]}>Chats you start with {data.bot.name}, and the workers it starts for code work, show here.</Text>
       </View>
     );
   }
   return (
-    <View style={{ gap: 4 }}>
+    <View style={{ gap: 16 }}>
       {data.conversationsError ? <Text style={styles.danger}>Couldn't load chats: {data.conversationsError}</Text> : null}
-      {home ? [row(home, "home"), ...workersOf(home).map((worker) => row(worker, "worker"))] : null}
+      {home ? <View style={[styles.card, { padding: 4, gap: 0 }]}>{[row(home, "home"), ...workersOf(home).map((worker) => row(worker, "worker"))]}</View> : null}
+      {shown.length ? <View style={{ gap: 4 }}>
+        <SectionHeader title="Other chats" count={rest.length} icon="MessagesSquare" styles={styles} />
+        <View style={[styles.card, { padding: 4, gap: 0 }]}>
       {shown.flatMap((conversation) => [row(conversation, "chat"), ...workersOf(conversation).map((worker) => row(worker, "worker"))])}
+        </View>
+      </View> : null}
       {rest.length > shown.length ? (
         <Tip styles={styles} accessibilityRole="button" accessibilityLabel={`Show ${rest.length - shown.length} more chats`} onPress={() => setShowAll(true)} style={styles.moreRow}>
           <Text style={styles.link}>Show {rest.length - shown.length} more</Text>

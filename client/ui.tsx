@@ -84,6 +84,17 @@ export function useStyles(theme: Theme, compact: boolean) {
       countBadge: { minWidth: 18, height: 18, borderRadius: 999, paddingHorizontal: 5, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: c.statusWarning },
       countBadgeText: { color: c.surface0, fontSize: font(11), fontWeight: "700" as const },
       card: { borderWidth: 1, borderColor: c.border, borderRadius: 12, padding: 14, gap: 8, backgroundColor: c.surface1 },
+      // A card the owner presses: a slightly stronger border and fill on hover, a ring on focus.
+      cardHover: { borderColor: c.foregroundMuted, backgroundColor: c.surface2 },
+      // Page navigation: one row of icon tabs on a hairline, the current one underlined in the accent.
+      navBar: { flexDirection: "row" as const, gap: compact ? 2 : 4, borderBottomWidth: 1, borderColor: c.border },
+      navTab: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, paddingHorizontal: compact ? 10 : 12, minHeight: touch ? 44 : 38, borderBottomWidth: 2, borderColor: "transparent", marginBottom: -1 },
+      navTabOn: { borderColor: c.accent },
+      stat: { flexGrow: 1, flexBasis: (compact ? "45%" : 0) as `${number}%` | number, minWidth: compact ? 0 : 110, borderWidth: 1, borderColor: c.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, gap: 2, backgroundColor: c.surface1 },
+      statValue: { color: c.foreground, fontSize: font(20), lineHeight: font(26, "xl"), fontWeight: "600" as const, fontVariant: ["tabular-nums" as const] },
+      skeleton: { backgroundColor: c.surface2, borderRadius: 8 },
+      pill: { flexDirection: "row" as const, alignItems: "center" as const, gap: 6, alignSelf: "flex-start" as const, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: c.surface2 },
+      pillText: { color: c.foreground, fontSize: font(12), fontWeight: "500" as const },
       // The hover fill every pressable row and link on a screen uses.
       hover: { backgroundColor: c.surface2 },
       focus: { borderColor: c.accent, outlineColor: c.accent, outlineWidth: 2, outlineOffset: 1, outlineStyle: "solid" as const },
@@ -237,6 +248,65 @@ export function Section({ title, count, action, styles, children, live }: { titl
 
 // Underlined tabs in a scrolling row (Home / Chats / Connectors / Settings). The selected tab lives in the
 // screen URL.
+// The page's main navigation: icons and labels, the current tab underlined, a count badge where something needs the owner.
+export function NavTabs<Id extends string>({ tabs, value, onChange, styles }: { tabs: ReadonlyArray<{ id: Id; label: string; icon: string; count?: number }>; value: Id; onChange(id: Id): void; styles: Styles }) {
+  const [focused, setFocused] = useState<Id | null>(null);
+  const c = styles.colors;
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityRole="tablist" style={{ flexGrow: 0 }} contentContainerStyle={styles.navBar}>
+      {tabs.map((tab) => {
+        const on = tab.id === value;
+        return (
+          <TipPressable key={tab.id} tipColors={tipColors(styles)} tooltip={tab.count ? `${tab.label} · ${tab.count} need${tab.count === 1 ? "s" : ""} you` : tab.label} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={tab.count ? `${tab.label}, ${tab.count} need you` : tab.label} onFocus={() => setFocused(tab.id)} onBlur={() => setFocused(null)} onPress={() => onChange(tab.id)} style={(state) => [styles.navTab, on && styles.navTabOn, !on && hovered(state) ? { borderColor: c.border } : null, focused === tab.id ? styles.focus : null]}>
+            <FixedIcon name={tab.icon} size={15} color={on ? c.foreground : c.foregroundMuted} />
+            <Text style={on ? styles.tabTextOn : styles.tabText}>{tab.label}</Text>
+            {tab.count ? (
+              <View style={styles.countBadge}>
+                <Text style={styles.countBadgeText}>{tab.count}</Text>
+              </View>
+            ) : null}
+          </TipPressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+// One number with its label, for at-a-glance rows. tone colours the number when it needs attention.
+export function StatTile({ label, value, styles, tone, hint, onPress }: { label: string; value: string; styles: Styles; tone?: string; hint?: string; onPress?(): void }) {
+  const body = (
+    <>
+      <Text style={[styles.statValue, tone ? { color: tone } : null]} numberOfLines={1}>{value}</Text>
+      <Text style={styles.small} numberOfLines={1}>{label}</Text>
+    </>
+  );
+  if (!onPress) return <View style={styles.stat} accessibilityLabel={`${label}: ${value}`}>{body}</View>;
+  return <Tip styles={styles} tooltip={hint ?? label} accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={(state) => [styles.stat, hovered(state) ? styles.cardHover : null]}>{body}</Tip>;
+}
+
+// Grey blocks the shape of what is loading, so the page does not jump when it arrives.
+export function Skeleton({ styles, lines = 3, height = 14 }: { styles: Styles; lines?: number; height?: number }) {
+  return (
+    <View style={{ gap: 10 }} accessibilityLabel="Loading" accessibilityLiveRegion="polite">
+      {Array.from({ length: lines }, (_, index) => <View key={index} style={[styles.skeleton, { height, width: index === lines - 1 ? "60%" : "100%" }]} />)}
+    </View>
+  );
+}
+
+// A section's title with an optional count and a trailing action.
+export function SectionHeader({ title, count, action, styles, icon }: { title: string; count?: number; action?: ReactNode; styles: Styles; icon?: string }) {
+  return (
+    <View style={[styles.spread, { flexWrap: "wrap" }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 }}>
+        {icon ? <FixedIcon name={icon} size={15} color={styles.colors.foregroundMuted} /> : null}
+        <Text accessibilityRole="header" style={styles.section}>{title}</Text>
+        {count !== undefined ? <Text style={styles.small}>{count}</Text> : null}
+      </View>
+      {action}
+    </View>
+  );
+}
+
 export function Tabs<Id extends string>({ tabs, value, onChange, styles }: { tabs: ReadonlyArray<{ id: Id; label: string; count?: number }>; value: Id; onChange(id: Id): void; styles: Styles }) {
   const [focused, setFocused] = useState<Id | null>(null);
   return (

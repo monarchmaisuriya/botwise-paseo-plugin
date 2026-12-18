@@ -112,10 +112,10 @@ export function NeedsYouCard({ item, styles, navigation, showBot }: { item: Need
   const { conversation } = item;
   const c = styles.colors;
   return (
-    <View style={styles.panel}>
+    <View style={[styles.panel, { borderColor: conversation.needsYou === "error" ? c.statusDanger : c.statusWarning }]}>
       <View style={styles.spread}>
-        <Text style={[styles.title, { flexShrink: 1 }]} numberOfLines={1}>
-          {showBot ? `${item.botName} · ` : ""}
+        <Text style={[styles.title, { flexShrink: 1, fontWeight: "600" }]} numberOfLines={1}>
+          {showBot ? <Text style={{ color: c.foregroundMuted, fontWeight: "400" }}>{item.botName} · </Text> : null}
           {conversation.title || "New chat"}
         </Text>
         <Text style={[styles.small, { flexShrink: 0 }]} numberOfLines={1} accessibilityLabel={`Updated ${new Date(conversation.updatedAt).toLocaleString()}`}>
