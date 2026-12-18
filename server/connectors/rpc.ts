@@ -1,5 +1,5 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, slackManifestRpc } from "../../shared/connectors";
+import { connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, slackManifestRpc, slackManifestUpdatedRpc } from "../../shared/connectors";
 import { type Services, withConnection } from "../rpc";
 import type { Connectors } from "./manager";
 import { slackManifest } from "./slack";
@@ -18,6 +18,10 @@ export function registerConnectorRpcs(server: PluginServerContext, services: Ser
   });
   handle(connectorsAcknowledgeRpc, async (input) => {
     await (await connectors()).acknowledge(input);
+    return { ok: true as const };
+  });
+  handle(slackManifestUpdatedRpc, async () => {
+    await (await connectors()).manifestUpdated();
     return { ok: true as const };
   });
   handle(slackManifestRpc, async () => ({ yaml: slackManifest(), createUrl: "https://api.slack.com/apps?new_app=1" }));

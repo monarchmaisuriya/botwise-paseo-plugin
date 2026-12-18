@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { type Bot, type BotPatch, type Conversation, patchBotRpc } from "../shared/bots";
-import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc } from "../shared/connectors";
+import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc, slackManifestUpdatedRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
 import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles, Tip } from "./ui";
 
@@ -128,9 +128,10 @@ function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; sty
   const placesOf = (value: BotConnectors[ConnectorKind]) => (!value ? [] : "channels" in value ? value.channels : "repos" in value ? value.repos : value.projects);
   const [handleText, setHandleText] = useState(handle);
   const [placesText, setPlacesText] = useState(placesOf(current).join(", "));
+  const [privateText, setPrivateText] = useState((current && "privateChannels" in current ? current.privateChannels ?? [] : []).join(", "));
   const write = (on: boolean) => {
     const places = splitList(placesText);
-    const next = kind === "slack" ? { on, handle: handleText.trim() || defaultHandle, channels: places } : kind === "github" ? { on, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
+    const next = kind === "slack" ? { on, handle: handleText.trim() || defaultHandle, channels: places, privateChannels: splitList(privateText) } : kind === "github" ? { on, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
     save.mutate({ connectors: { ...bot.connectors, [kind]: next } });
   };
   return (
@@ -142,10 +143,33 @@ function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; sty
       <Field label={PLACES[kind].label} styles={styles} help={PLACES[kind].help}>
         <TextInput accessibilityLabel={PLACES[kind].label} style={styles.input} value={placesText} onChangeText={setPlacesText} placeholder={PLACES[kind].placeholder} autoCapitalize={kind === "jira" ? "characters" : "none"} autoCorrect={false} />
       </Field>
+      {kind === "slack" ? (
+        <Field label="Private channels" styles={styles} help={'Channel IDs where answers go to the person who asked, by direct message. Anywhere, a message with the word "private" or "dm" is answered that way too.'}>
+          <TextInput accessibilityLabel="Private channels" style={styles.input} value={privateText} onChangeText={setPrivateText} placeholder="C0123ABCD" autoCapitalize="characters" autoCorrect={false} />
+        </Field>
+      ) : null}
       <View style={styles.row}>
         <Button kind="secondary" size="small" label={save.isPending ? "Saving…" : save.isSuccess ? "Saved" : "Save"} tooltip="Save the handle and places" disabled={save.isPending} styles={styles} onPress={() => write(Boolean(current?.on))} />
       </View>
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
+    </View>
+  );
+}
+
+// Shown until the owner says their Slack app matches this version's manifest (direct messages and buttons need it).
+function ManifestUpdate({ styles, onDone }: { styles: Styles; onDone(): void }) {
+  const manifest = useRpc(slackManifestRpc);
+  const updated = useRpc(slackManifestUpdatedRpc);
+  const toast = useToast();
+  const confirm = useMutation({ mutationFn: () => updated({}), onSuccess: onDone });
+  return (
+    <View style={{ gap: 8, marginTop: 8 }}>
+      <Text style={styles.body}>Update your Slack app from the new manifest. Private answers and Approve buttons need it. In Slack, open your app, then App Manifest, paste the manifest, save, and reinstall if asked.</Text>
+      <View style={styles.row}>
+        <Button kind="secondary" size="small" icon="Copy" label="Copy manifest" tooltip="Copy the new app manifest" styles={styles} onPress={() => void manifest({}).then((data) => copyText(data.yaml)).then(() => toast.show("Manifest copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+        <Button kind="quiet" size="small" label={confirm.isPending ? "Saving…" : "I updated it"} tooltip="Hide this until the manifest changes again" disabled={confirm.isPending} styles={styles} onPress={() => confirm.mutate()} />
+      </View>
+      {confirm.error ? <Text style={styles.danger}>{errorText(confirm.error)}</Text> : null}
     </View>
   );
 }
@@ -174,6 +198,7 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
         <Badge label={stateLabel} tone={tone} styles={styles} />
       </Tip>
       {status.error ? <Text style={[styles.danger, { marginTop: 6 }]}>{status.error}</Text> : null}
+      {status.manifestOutdated ? <ManifestUpdate styles={styles} onDone={onChange} /> : null}
       {open ? (
         status.connected ? (
           <>

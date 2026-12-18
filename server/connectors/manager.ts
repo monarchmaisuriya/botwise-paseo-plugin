@@ -5,8 +5,8 @@ import type { BotStore } from "../store";
 import { type GithubComment, githubReply, githubRequest, githubToEvent } from "./github";
 import { type JiraAuth, type JiraComment, jiraReply, jiraRequest, jiraToEvent } from "./jira";
 import { drainInbox, type InboundEvent, route } from "./router";
-import { SlackSocket, slackIdentity, slackReply, slackToEvent } from "./slack";
-import { accountIdentity, type Credentials, hint, Vault } from "./vault";
+import { SLACK_MANIFEST_VERSION, type SlackAction, SlackSocket, slackDm, slackIdentity, slackReply, slackToAction, slackToEvent } from "./slack";
+import { accountIdentity, type Ask, type Credentials, hint, Vault } from "./vault";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 type Fetch = typeof fetch;
@@ -35,6 +35,8 @@ export class Connectors {
       notify(title: string, body: string): void;
       log(line: string): void;
       fetcher?: Fetch;
+      // Handles a button click, already checked to come from the connected Slack team. Set by the plugin entry.
+      onAction?(action: SlackAction): Promise<void>;
       openSocket?: (url: string) => ConstructorParameters<typeof SlackSocket>[0] extends { open(url: string): infer S } ? S : never;
     },
   ) {}
@@ -117,6 +119,7 @@ export class Connectors {
         if (state === "error" && error) this.deps.notify("Slack connector stopped", error);
       },
       onEvent: (_envelope, payload) => this.background(() => this.onSlackPayload(config, payload), "slack"),
+      onAction: (_envelope, payload) => this.background(() => this.onSlackAction(config, payload)),
     });
     this.slack.start();
   }
@@ -146,6 +149,18 @@ export class Connectors {
     if (state.slackSeen[identity] || state.inbox.some((entry) => entry.eventId === identity)) return;
     if (userId) name = await this.slackName(config.botToken, userId);
     await this.handle({ ...parsed, senderName: name, eventId: identity, account });
+  }
+
+  // Button clicks: the team must be the connected one; who clicked is decided by each action's own owner check.
+  async onSlackAction(config: NonNullable<Credentials["slack"]>, payload: Record<string, unknown>): Promise<void> {
+    const action = slackToAction(payload);
+    if (!action) return;
+    if (action.teamId !== config.teamId) {
+      this.deps.log(`botwise: slack action from another team ignored`);
+      return;
+    }
+    if (!this.deps.onAction) return;
+    await this.deps.onAction(action);
   }
 
   // --- GitHub and Jira polling ---------------------------------------------------------------------------------------
@@ -281,10 +296,21 @@ export class Connectors {
 
   // --- Replies, connect, status ---------------------------------------------------------------------------------------
 
-  // Posts only to a thread Botwise itself started this exact chat for; the chat's metadata alone is not trusted.
-  async reply(thread: string, agentId: string, text: string, botName: string): Promise<void> {
-    const owner = (await this.deps.vault.state()).threads[thread];
+  // The ask Botwise recorded for this exact chat and thread; the chat's metadata alone is not trusted.
+  async askFor(thread: string, askId: string, agentId: string): Promise<Ask> {
+    const state = await this.deps.vault.state();
+    const owner = state.threads[thread];
     if (!owner || owner.agentId !== agentId || owner.confirmed === false) throw new Error("This chat was not started from that place by Botwise, so it cannot reply there.");
+    const ask = state.asks[askId];
+    if (!ask || ask.thread !== thread || ask.agentId !== agentId) throw new Error("That ask id is not one of this chat's messages. Use the ask id from the message header you are answering.");
+    return ask;
+  }
+
+  // Posts only to a thread Botwise itself started this exact chat for, and only where that message's ask says: in the
+  // thread, or by direct message to the person who asked. A direct message that fails is never posted publicly.
+  async reply(thread: string, askId: string, agentId: string, text: string, botName: string): Promise<void> {
+    const ask = await this.askFor(thread, askId, agentId);
+    const owner = (await this.deps.vault.state()).threads[thread]!;
     const credentials = await this.deps.vault.credentials();
     const kind = thread.split(":")[0] as ConnectorKind;
     if (owner.account && owner.account !== accountIdentity(credentials, kind)) throw new Error("This thread belongs to a different connection account.");
@@ -292,7 +318,8 @@ export class Connectors {
     if (thread.startsWith("slack:")) {
       if (!credentials.slack) throw new Error("Slack is not connected any more.");
       const [, , channel, ts] = thread.split(":");
-      await slackReply(this.fetcher, credentials.slack.botToken, channel, ts === "dm" ? null : ts, signed);
+      if (ask.delivery === "dm") await slackDm(this.fetcher, credentials.slack.botToken, ask.senderId, `Re: your message in <#${channel}>\n\n${signed}`);
+      else await slackReply(this.fetcher, credentials.slack.botToken, channel, ts === "dm" ? null : ts, signed);
     } else if (thread.startsWith("github:")) {
       if (!credentials.github) throw new Error("GitHub is not connected any more.");
       await this.markPosted(`github:${await githubReply(this.fetcher, await this.githubToken(credentials.github), thread, signed)}`);
@@ -315,6 +342,8 @@ export class Connectors {
       await this.deps.vault.setCredentials("slack", { appToken: input.appToken, botToken: input.botToken, teamId: who.teamId, botUserId: who.botUserId, botName: who.botName, ownerId: input.ownerId });
       this.slack?.stop();
       this.slack = null;
+      // An app made now was made from this version's manifest.
+      await this.deps.vault.updateState((state) => void (state.slackManifestVersion = SLACK_MANIFEST_VERSION));
       this.startSlack((await this.deps.vault.credentials()).slack!);
     } else if (input.kind === "github") {
       const config = { mode: input.mode, ...(input.mode === "token" ? { token: input.token } : {}), login: "" };
@@ -364,15 +393,20 @@ export class Connectors {
     await drainInbox(this.routeDeps());
   }
 
+  async manifestUpdated(): Promise<void> {
+    await this.deps.vault.updateState((state) => void (state.slackManifestVersion = SLACK_MANIFEST_VERSION));
+  }
+
   async status(): Promise<ConnectionStatus[]> {
     const credentials = await this.deps.vault.credentials();
+    const manifestOutdated = (await this.deps.vault.state()).slackManifestVersion !== SLACK_MANIFEST_VERSION;
     const slack = credentials.slack;
     const github = credentials.github;
     const jira = credentials.jira;
     return [
-      { kind: "slack", connected: Boolean(slack), as: slack ? `@${slack.botName}` : null, site: null, hint: hint(slack?.botToken), ...this.live.slack, state: slack ? this.live.slack.state : "off" },
-      { kind: "github", connected: Boolean(github), as: github?.login ?? null, site: github ? (github.mode === "gh-cli" ? "GitHub CLI login" : "Token") : null, hint: hint(github?.token), ...this.live.github, state: github ? this.live.github.state : "off" },
-      { kind: "jira", connected: Boolean(jira), as: jira?.name ?? null, site: jira?.site ?? null, hint: hint(jira?.token), ...this.live.jira, state: jira ? this.live.jira.state : "off" },
+      { kind: "slack", connected: Boolean(slack), as: slack ? `@${slack.botName}` : null, site: null, hint: hint(slack?.botToken), ...this.live.slack, state: slack ? this.live.slack.state : "off", manifestOutdated: Boolean(slack) && manifestOutdated },
+      { kind: "github", connected: Boolean(github), as: github?.login ?? null, site: github ? (github.mode === "gh-cli" ? "GitHub CLI login" : "Token") : null, hint: hint(github?.token), ...this.live.github, state: github ? this.live.github.state : "off", manifestOutdated: false },
+      { kind: "jira", connected: Boolean(jira), as: jira?.name ?? null, site: jira?.site ?? null, hint: hint(jira?.token), ...this.live.jira, state: jira ? this.live.jira.state : "off", manifestOutdated: false },
     ];
   }
 }

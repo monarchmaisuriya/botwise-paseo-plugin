@@ -11,7 +11,8 @@ export const CONNECTOR_NAMES: Record<ConnectorKind, string> = { slack: "Slack", 
 
 // What a bot listens to on each connector. Off by default.
 export const botConnectorsSchema = z.object({
-  slack: z.object({ on: z.boolean(), handle: z.string().max(40), channels: z.array(z.string().max(40)).max(50) }).optional(),
+  // privateChannels: channels where every answer goes to the person who asked, by direct message.
+  slack: z.object({ on: z.boolean(), handle: z.string().max(40), channels: z.array(z.string().max(40)).max(50), privateChannels: z.array(z.string().max(40)).max(50).optional() }).optional(),
   // Up to 10 repos ("owner/name"); a comment line starting with /<handle> asks the bot.
   github: z.object({ on: z.boolean(), handle: z.string().max(40), repos: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)).max(10) }).optional(),
   // Project keys; a comment line starting with /<handle> asks the bot.
@@ -29,6 +30,8 @@ export const connectionStatusSchema = z.object({
   state: z.enum(["off", "connecting", "live", "error"]),
   error: z.string().nullable(),
   lastEventAt: z.string().nullable(),
+  // Slack only: the app was made from an older manifest and the owner has not said it was updated.
+  manifestOutdated: z.boolean().default(false),
 });
 export type ConnectionStatus = z.infer<typeof connectionStatusSchema>;
 
@@ -51,6 +54,8 @@ export const inboundEventSchema = z.object({
   kind: connectorKindSchema, thread: z.string().min(1).max(1000), where: z.string().max(1000), url: z.string().max(2000).nullable(),
   senderId: z.string().min(1).max(500), senderName: z.string().max(500), fromOwner: z.boolean(), text: z.string().max(8000),
   handle: z.string().max(100).nullable(), scope: z.string().min(1).max(500),
+  // Slack only: the message said "private" or "dm", so its answer goes to the sender by direct message.
+  privateAsked: z.boolean().optional(),
 });
 export const inboxEntrySchema = z.object({
   id: z.string().uuid(), eventId: z.string().min(1).max(2000), account: z.string().min(1).max(1000), kind: connectorKindSchema,
@@ -82,4 +87,5 @@ export const connectorsStatusRpc = defineRpc({
 export const connectorsAcknowledgeRpc = defineRpc({ name: "botwise.connectors.acknowledge", input: acknowledgeInboxSchema, output: z.object({ ok: z.literal(true) }) });
 export const connectorsConnectRpc = defineRpc({ name: "botwise.connectors.connect", input: connectInputSchema, output: z.object({ status: connectionStatusSchema }) });
 export const connectorsDisconnectRpc = defineRpc({ name: "botwise.connectors.disconnect", input: z.object({ kind: connectorKindSchema }), output: z.object({ ok: z.literal(true) }) });
+export const slackManifestUpdatedRpc = defineRpc({ name: "botwise.connectors.slack.manifest-updated", input: z.object({}), output: z.object({ ok: z.literal(true) }) });
 export const slackManifestRpc = defineRpc({ name: "botwise.connectors.slack.manifest", input: z.object({}), output: z.object({ yaml: z.string(), createUrl: z.string() }) });

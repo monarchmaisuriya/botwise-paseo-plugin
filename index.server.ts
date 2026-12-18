@@ -101,7 +101,7 @@ export default function contribute(server: PluginServerContext) {
       toolSets = {
         app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved), ...workflowTools(resolved), ...delegationTools(resolved.bots)] as never,
         env: items as never,
-        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, agentId, text, botName) => resolved.connectors.reply(thread, agentId, text, botName))] as never,
+        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, ask, agentId, text, botName) => resolved.connectors.reply(thread, ask, agentId, text, botName))] as never,
         look: [suggestTool(resolved, perRunSuggestions)] as never,
         tidy: [],
         worker: [],

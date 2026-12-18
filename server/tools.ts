@@ -367,12 +367,12 @@ export function workerTool({ bots, items }: Stores) {
 // model.
 export const REPLIES_PER_THREAD_HOUR = 10;
 
-export function replyTool({ bots }: Stores, send: (thread: string, agentId: string, text: string, botName: string) => Promise<void>) {
+export function replyTool({ bots }: Stores, send: (thread: string, ask: string, agentId: string, text: string, botName: string) => Promise<void>) {
   const replies = new Map<string, number[]>();
   return defineAgentTool({
     name: "bot_reply",
-    description: "Answer the person who asked you, in the Slack thread, GitHub issue or Jira issue this chat came from. Write the whole answer; Markdown is fine.",
-    input: z.object({ text: z.string().min(1).max(10_000) }),
+    description: "Answer one message you were handed from Slack, GitHub or Jira. Give the ask id from that message's header; Botwise posts the answer where that message asked (in the thread, or privately to the person who asked). Write the whole answer; Markdown is fine.",
+    input: z.object({ ask: z.string().uuid().describe("The ask id from the header of the message you are answering"), text: z.string().min(1).max(10_000) }),
     execute: (input, context) =>
       safe(async ({ agent }) => {
         const { botId } = bound(agent);
@@ -384,7 +384,7 @@ export function replyTool({ bots }: Stores, send: (thread: string, agentId: stri
         if (recent.length >= REPLIES_PER_THREAD_HOUR) throw new Error(`You have replied ${REPLIES_PER_THREAD_HOUR} times in this thread in the last hour; wait before replying again.`);
         if (recent.length && now - recent[recent.length - 1] < 2_000) throw new Error("Wait a moment between replies.");
         replies.set(thread, [...recent, now]);
-        await send(thread, agent.id, input.text, (await bots.get(botId)).name);
+        await send(thread, input.ask, agent.id, input.text, (await bots.get(botId)).name);
         return "Replied.";
       })(context),
   });
