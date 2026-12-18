@@ -4,7 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { type Bot, type BotPatch, type Conversation, patchBotRpc } from "../shared/bots";
-import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc } from "../shared/connectors";
+import { prepareDowngradeRpc } from "../shared/workflows";
+import { type BotConnectors, CONNECTOR_NAMES, type ConnectionStatus, type ConnectorKind, connectorsAcknowledgeRpc, connectorsConnectRpc, connectorsDisconnectRpc, connectorsStatusRpc, type Delivery, type InboxEntry, slackManifestRpc, slackManifestUpdatedRpc } from "../shared/connectors";
 import { ConversationList } from "./conversations";
 import { Badge, Button, Chip, errorText, Field, relativeTime, type Styles, Tip } from "./ui";
 
@@ -128,9 +129,10 @@ function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; sty
   const placesOf = (value: BotConnectors[ConnectorKind]) => (!value ? [] : "channels" in value ? value.channels : "repos" in value ? value.repos : value.projects);
   const [handleText, setHandleText] = useState(handle);
   const [placesText, setPlacesText] = useState(placesOf(current).join(", "));
+  const [privateText, setPrivateText] = useState((current && "privateChannels" in current ? current.privateChannels ?? [] : []).join(", "));
   const write = (on: boolean) => {
     const places = splitList(placesText);
-    const next = kind === "slack" ? { on, handle: handleText.trim() || defaultHandle, channels: places } : kind === "github" ? { on, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
+    const next = kind === "slack" ? { on, handle: handleText.trim() || defaultHandle, channels: places, privateChannels: splitList(privateText) } : kind === "github" ? { on, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
     save.mutate({ connectors: { ...bot.connectors, [kind]: next } });
   };
   return (
@@ -142,10 +144,50 @@ function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; sty
       <Field label={PLACES[kind].label} styles={styles} help={PLACES[kind].help}>
         <TextInput accessibilityLabel={PLACES[kind].label} style={styles.input} value={placesText} onChangeText={setPlacesText} placeholder={PLACES[kind].placeholder} autoCapitalize={kind === "jira" ? "characters" : "none"} autoCorrect={false} />
       </Field>
+      {kind === "slack" ? (
+        <Field label="Private channels" styles={styles} help={'Channel IDs where answers go to the person who asked, by direct message. Anywhere, a message with the word "private" or "dm" is answered that way too.'}>
+          <TextInput accessibilityLabel="Private channels" style={styles.input} value={privateText} onChangeText={setPrivateText} placeholder="C0123ABCD" autoCapitalize="characters" autoCorrect={false} />
+        </Field>
+      ) : null}
       <View style={styles.row}>
         <Button kind="secondary" size="small" label={save.isPending ? "Saving…" : save.isSuccess ? "Saved" : "Save"} tooltip="Save the handle and places" disabled={save.isPending} styles={styles} onPress={() => write(Boolean(current?.on))} />
       </View>
       {save.error ? <Text style={styles.danger}>{errorText(save.error)}</Text> : null}
+    </View>
+  );
+}
+
+// Shown until the owner says their Slack app matches this version's manifest (direct messages and buttons need it).
+function ManifestUpdate({ styles, onDone }: { styles: Styles; onDone(): void }) {
+  const manifest = useRpc(slackManifestRpc);
+  const updated = useRpc(slackManifestUpdatedRpc);
+  const toast = useToast();
+  const confirm = useMutation({ mutationFn: () => updated({}), onSuccess: onDone });
+  return (
+    <View style={{ gap: 8, marginTop: 8 }}>
+      <Text style={styles.body}>Update your Slack app from the new manifest. Private answers and Approve buttons need it. In Slack, open your app, then App Manifest, paste the manifest, save, and reinstall if asked.</Text>
+      <View style={styles.row}>
+        <Button kind="secondary" size="small" icon="Copy" label="Copy manifest" tooltip="Copy the new app manifest" styles={styles} onPress={() => void manifest({}).then((data) => copyText(data.yaml)).then(() => toast.show("Manifest copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
+        <Button kind="quiet" size="small" label={confirm.isPending ? "Saving…" : "I updated it"} tooltip="Hide this until the manifest changes again" disabled={confirm.isPending} styles={styles} onPress={() => confirm.mutate()} />
+      </View>
+      {confirm.error ? <Text style={styles.danger}>{errorText(confirm.error)}</Text> : null}
+    </View>
+  );
+}
+
+// Botwise 2.27.0 and older cannot read workspace requests; this removes them before going back to such a version.
+function PrepareDowngrade({ styles }: { styles: Styles }) {
+  const prepare = useRpc(prepareDowngradeRpc);
+  const run = useMutation({ mutationFn: () => prepare({}) });
+  return (
+    <View style={{ gap: 6 }}>
+      <Text style={styles.groupTitle}>Going back to an older Botwise</Text>
+      <Text style={styles.small}>Before installing Botwise 2.27.0 or older, remove workspace requests from Changes to review for every bot: older versions cannot read them. Workspaces already started are not touched.</Text>
+      <View style={styles.row}>
+        <Button kind="quiet" size="small" label={run.isPending ? "Removing…" : "Prepare to downgrade"} tooltip="Remove every bot's workspace requests" disabled={run.isPending} styles={styles} onPress={() => run.mutate()} />
+        {run.data ? <Text style={styles.small}>{run.data.removed === 0 ? "No workspace requests to remove." : `Removed ${run.data.removed} workspace request${run.data.removed === 1 ? "" : "s"}.`}</Text> : null}
+      </View>
+      {run.error ? <Text style={styles.danger}>{errorText(run.error)}</Text> : null}
     </View>
   );
 }
@@ -174,6 +216,7 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
         <Badge label={stateLabel} tone={tone} styles={styles} />
       </Tip>
       {status.error ? <Text style={[styles.danger, { marginTop: 6 }]}>{status.error}</Text> : null}
+      {status.manifestOutdated ? <ManifestUpdate styles={styles} onDone={onChange} /> : null}
       {open ? (
         status.connected ? (
           <>
@@ -217,10 +260,13 @@ export function ConnectorsTab({ bot, conversations, styles, navigation, active =
       <View style={{ gap: 6 }}>
         <Text style={styles.groupTitle}>What Botwise enforces for these chats</Text>
         <Text style={styles.body}>Only you, and people in {bot.name}'s Who can ask (Settings), can start or steer a chat. Messages from anyone else never reach the bot. Each Slack thread, GitHub issue or Jira issue gets one chat.</Text>
-        <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from.</Text>
+        <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from, or by direct message to the person who asked when the message says private or dm, or the channel answers privately.</Text>
+        <Text style={styles.body}>From Slack, {bot.name} can list your projects, its workspaces and what needs you. Only you can ask it to start a workspace or answer permission requests: those come to you by direct message with buttons, and only your clicks count. A workspace starts only after you approve it, here in Changes to review or in Slack.</Text>
         <Text style={styles.small}>Durable acceptance begins only when a message is committed to the local inbox. Slack transport acknowledgement happens earlier and does not mean local acceptance. GitHub and Jira use a 24-hour lookback with bounded pages and comment windows, not guaranteed eventual retrieval. Messages may be lost before local acceptance. A paused bot rejects messages.</Text>
         <Text style={styles.small}>Limits: 20 unresolved messages per thread, 200 overall, plus 200 terminal records. Terminal bodies expire after 48 hours; unresolved bodies remain owner-only until acknowledged. Host acceptance does not confirm completed work or an external reply.</Text>
       </View>
+
+      <PrepareDowngrade styles={styles} />
 
       <View style={{ gap: 8 }}>
         <Text style={styles.groupTitle}>Local inbox · {inbox.length}</Text>

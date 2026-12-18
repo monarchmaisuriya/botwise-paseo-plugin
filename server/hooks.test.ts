@@ -97,6 +97,7 @@ const toolSets = () => {
     look: [suggestTool(stores, new Map())],
     tidy: [],
     worker: [],
+    "slack-workspace": [],
   };
   return (source: keyof typeof sets) => sets[source] as never;
 };
@@ -207,6 +208,14 @@ describe("instructOnOpen", () => {
     const worker = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id, source: "worker" } }), log, toolSets());
     expect(names(worker)).toEqual([]);
     expect(worker?.appendSystemPrompt ?? []).toEqual([]);
+  });
+
+  it("gives an agent in a workspace approved from Slack no bot tools and no bot rules", async () => {
+    const bot = await store.save(base);
+    await store.appendMemory(bot.id, "SLACK-WORKSPACE-MEMORY-CANARY");
+    const opened = await instructOnOpen(store, openRequest({ botwise: { botId: bot.id, source: "slack-workspace", proposal: "p1" } }), log, toolSets());
+    expect(names(opened)).toEqual([]);
+    expect(opened?.appendSystemPrompt ?? []).toEqual([]);
   });
 
   it("reads an unknown binding source as an outside chat", async () => {

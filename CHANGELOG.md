@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.28.0] - 2026-12-19
+
+- **Private answers in Slack**: `private` or `dm` in a message, or a channel listed under Private channels, sends the bot's answer to the asker as a direct message.
+- **Read Paseo from Slack**: a bot can list your projects, its workspaces and what needs you. Public answers leave out paths, branches and titles.
+- **Workspaces from Slack**: a bot can ask for a workspace in any project, on a new branch or in the project's folder, with a first prompt. Only the owner's messages can ask, and nothing is created until the owner presses Approve in a Slack direct message or in Changes to review. The agent runs in the bot's worker mode.
+- **Permission requests by button**: a bot can send the owner its waiting permission requests as Allow and Deny buttons in a direct message.
+- Update the Slack app from the new manifest once (adds `im:write` and turns on buttons), then press **I updated it** in Connectors. Before downgrading, press **Prepare to downgrade**.
+
 ## [2.27.0] - 2026-12-18
 
 - **Bots** is now a crew of cards: each bot's face and state, purpose, counts for what needs you, is in progress and is scheduled, and a Chat button. Bots that need you come first.

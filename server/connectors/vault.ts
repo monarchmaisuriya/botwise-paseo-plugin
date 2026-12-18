@@ -14,6 +14,11 @@ const credentialsSchema = z.object({
 });
 export type Credentials = z.infer<typeof credentialsSchema>;
 
+export const askSchema = z.object({ thread: z.string(), agentId: z.string(), senderId: z.string(), fromOwner: z.boolean(), delivery: z.enum(["public", "dm"]), at: z.string() });
+export type Ask = z.infer<typeof askSchema>;
+export const ASKS_PER_THREAD = 200;
+const ASK_DAYS = 30;
+
 const stateSchema = z.object({
   // Recent dedup identities; protected inbox identities survive normal pruning.
   slackSeen: z.record(z.string(), z.string()).default({}),
@@ -25,6 +30,11 @@ const stateSchema = z.object({
   threads: z.record(z.string(), z.object({ botId: z.string(), agentId: z.string(), account: z.string().optional(), confirmed: z.boolean().optional() })).default({}),
   deliveries: z.array(deliverySchema).default([]),
   inbox: z.array(inboxEntrySchema).default([]),
+  // One record per message a bot was handed, keyed by the inbox entry id: who asked, in which thread, for which chat,
+  // and where the answer goes. Written by dispatch; tools take the ask id, so the model never names a person or place.
+  asks: z.record(z.string(), askSchema).default({}),
+  // The Slack manifest version the owner last confirmed their app matches.
+  slackManifestVersion: z.number().int().nullable().default(null),
 });
 export type ConnectorState = z.infer<typeof stateSchema>;
 
@@ -89,6 +99,7 @@ export class Vault {
       state.inbox = state.inbox.filter((entry) => protectedInbox(entry) || ++terminal <= 200);
       for (const entry of state.inbox) if (!protectedInbox(entry) && entry.event && Date.parse(entry.updatedAt) < cutoff) { entry.event = null; entry.revision++; }
       const protectedIds = new Set(state.inbox.filter(protectedInbox).map((entry) => entry.eventId));
+      pruneAsks(state.asks);
       for (const seen of [state.slackSeen, state.seenComments]) for (const [id, at] of Object.entries(seen)) if (!id.includes("etag:") && Date.parse(at) < cutoff && !protectedIds.has(id)) delete seen[id];
       await this.write("state.json", stateSchema.parse(state), 0o600);
       return result;
@@ -153,6 +164,17 @@ export class Vault {
   async forget(): Promise<void> {
     await rm(this.dir, { recursive: true, force: true });
   }
+}
+
+// Asks older than 30 days are dropped, and each thread keeps its newest 200.
+function pruneAsks(asks: Record<string, Ask>): void {
+  const cutoff = Date.now() - ASK_DAYS * 24 * 3_600_000;
+  const byThread = new Map<string, Array<[string, Ask]>>();
+  for (const [id, ask] of Object.entries(asks)) {
+    if (Date.parse(ask.at) < cutoff) { delete asks[id]; continue; }
+    byThread.set(ask.thread, [...(byThread.get(ask.thread) ?? []), [id, ask]]);
+  }
+  for (const rows of byThread.values()) for (const [id] of rows.sort((a, b) => b[1].at.localeCompare(a[1].at)).slice(ASKS_PER_THREAD)) delete asks[id];
 }
 
 // Never show more of a secret than its last four characters.

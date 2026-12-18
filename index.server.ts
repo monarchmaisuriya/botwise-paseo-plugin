@@ -20,7 +20,9 @@ import { Vault } from "./server/connectors/vault";
 import { registerConnectorRpcs } from "./server/connectors/rpc";
 import { runtimeConfig } from "./server/providers";
 import { workflowTools } from "./server/workflow-tools";
-import { registerWorkflowRpcs } from "./server/workflow-rpc";
+import { offerApprovalsTool, requestWorkspaceTool, statusTool } from "./server/slack-tools";
+import { decideProposal, registerWorkflowRpcs } from "./server/workflow-rpc";
+import { handleSlackAction } from "./server/slack-actions";
 import { DelegationStore, delegationTools } from "./server/delegations";
 import { ProposalStore } from "./server/proposals";
 import { deliverRunResult, lastTurnText } from "./server/automation-runs";
@@ -57,11 +59,19 @@ export default function contribute(server: PluginServerContext) {
         await automations.recover(bot.id);
         await new WorkerStore(bots, items).recover(bot.id);
       }
-      const connectors = new Connectors({
+      const connectors: Connectors = new Connectors({
         vault: new Vault(join(root, "connectors")),
         bots,
         notify: (title, body) => void server.notifications.send({ title: `Botwise: ${title}`, body, key: `connector:${title}`, open: { type: "screen", screenId: "bots" } }).catch(() => undefined),
         log,
+        onAction: (action, paseo) => handleSlackAction(action, paseo, {
+          dmUser: (userId, text) => connectors.dmUser(userId, text),
+          settle: (channel, ts, text) => connectors.settle(channel, ts, text),
+          proposals: (botId) => new ProposalStore(bots).list(botId),
+          decide: (api, botId, id, choice) => decideProposal(services, api, botId, id, choice),
+          answered: (api) => void services.afterAnswer(api).catch(() => undefined),
+          log,
+        }),
       });
       return { bots, items, automations, connectors };
     });
@@ -101,10 +111,11 @@ export default function contribute(server: PluginServerContext) {
       toolSets = {
         app: [...items, ...memoryTools(resolved), ...automationTools(resolved), workerTool(resolved), instructionsTool(resolved), ...workflowTools(resolved), ...delegationTools(resolved.bots)] as never,
         env: items as never,
-        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, agentId, text, botName) => resolved.connectors.reply(thread, agentId, text, botName))] as never,
+        connector: [...items, workflowTools(resolved)[0], replyTool(resolved, (thread, ask, agentId, text, botName) => resolved.connectors.reply(thread, ask, agentId, text, botName)), statusTool(resolved, resolved.connectors), requestWorkspaceTool(resolved, resolved.connectors), offerApprovalsTool(resolved.connectors)] as never,
         look: [suggestTool(resolved, perRunSuggestions)] as never,
         tidy: [],
         worker: [],
+        "slack-workspace": [],
       };
     }
     return toolSets[source === "env" && connector ? "connector" : source];

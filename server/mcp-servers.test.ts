@@ -42,7 +42,7 @@ describe("a bot's MCP servers", () => {
     await servers.save(botId, "notion", { type: "http", url: "https://mcp.notion.com/mcp" });
     expect(Object.keys(await mcpServersFor(servers, botId, { source: "app" }))).toEqual(["notion"]);
     expect(Object.keys(await mcpServersFor(servers, botId, { source: "worker" }))).toEqual(["notion"]);
-    for (const source of ["env", "look", "tidy"]) expect(await mcpServersFor(servers, botId, { source })).toEqual({});
+    for (const source of ["env", "look", "tidy", "slack-workspace"]) expect(await mcpServersFor(servers, botId, { source })).toEqual({});
     for (const fields of [{ automation: "a1" }, { delegationId: "d1" }, { deliver: "home" }]) expect(await mcpServersFor(servers, botId, { source: "app" }, { botwise: { botId, ...fields } })).toEqual({});
   });
 
