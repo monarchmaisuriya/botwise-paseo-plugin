@@ -219,6 +219,8 @@ export const botSummarySchema = z.object({
   conversations: z.array(conversationSchema),
   // Open items by status, for the bot's status line ("1 needs you · 2 working").
   items: z.object({ needsYou: z.number().int().nonnegative(), working: z.number().int().nonnegative(), open: z.number().int().nonnegative(), latest: z.string().nullable() }).default({ needsYou: 0, working: 0, open: 0, latest: null }),
+  // Active automations, for the bot's card; null when its automations file could not be read.
+  automations: z.number().int().nonnegative().nullable().default(0),
 });
 export type BotSummary = z.infer<typeof botSummarySchema>;
 

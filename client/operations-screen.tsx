@@ -12,7 +12,7 @@ import { operationDestination, operationLabel, orderedOperationTabs, type Operat
 import { PipelineRunView } from "./pipeline-run";
 import { PipelinesScreen } from "./pipelines-screen";
 import { confirmedPipelineStart, savedPipelineStart } from "./pipeline-start-model";
-import { Button, errorText, Tabs, useStyles } from "./ui";
+import { Button, errorText, hovered, NavTabs, Tip, useStyles } from "./ui";
 
 type OpenScreen = (input: { screenId: string; params?: Record<string, string> }) => void;
 type Props = PluginScreenProps & { openScreen: OpenScreen };
@@ -53,9 +53,10 @@ export function OperationsScreen(props: Props) {
     void startSettings.save({ pending: null }, startSettings.revision).then((saved) => { if (!saved) setStartRecoveryError("The run is recorded, but request acknowledgement could not be saved. Refresh before starting more work."); }).catch((error) => setStartRecoveryError(errorText(error)));
   }, [confirmedStart?.id, pendingKey, startSettings.status === "ready" ? startSettings.revision : null]);
   const labels = { inbox: "Inbox", runs: "Runs", workflows: "Workflows", bots: "Bots" };
+  const icons = { inbox: "Inbox", runs: "History", workflows: "Workflow", bots: "Bot" };
   return <View style={styles.screen}>
     <View style={styles.navigation}>
-      <Tabs<OperationDestination> styles={styles} value={section} tabs={orderedOperationTabs().map((id) => ({ id, label: labels[id] }))} onChange={go} />
+      <NavTabs<OperationDestination> styles={styles} value={section} tabs={orderedOperationTabs().map((id) => ({ id, label: labels[id], icon: icons[id], count: id === "inbox" ? decisions.length || undefined : undefined }))} onChange={go} />
       {destination ? <View style={styles.banner}><Text style={styles.warning}>Leave this workflow draft? Unsaved changes will be discarded.</Text><View style={styles.row}><Button label="Discard draft and leave" kind="danger" styles={styles} onPress={() => { setDirty(false); setEditorGeneration((value) => value + 1); const next = destination; setDestination(null); openScreen({ screenId: "bots", params: { section: next } }); }} /><Button label="Keep editing" styles={styles} onPress={() => setDestination(null)} /></View></View> : null}
     </View>
     <View style={section === "bots" ? { flex: 1 } : { display: "none" }}><BotsScreen {...props} /></View>
@@ -87,5 +88,13 @@ export function OperationsScreen(props: Props) {
 }
 
 function RunRow({ run, styles, open }: { run: PipelineRun; styles: ReturnType<typeof useStyles>; open(): void }) {
-  return <View style={styles.listRow}><Text style={styles.section}>{run.definition.name}</Text><Text style={styles.muted}>{operationLabel(run.state)} · {run.instances.filter((instance) => instance.state === "succeeded").length}/{run.instances.length} instances finished</Text><Text style={styles.small}>{new Date(run.createdAt).toLocaleString()}</Text><View style={styles.row}><Button label={`Open run ${run.definition.name}`} styles={styles} onPress={open} /></View></View>;
+  const done = run.instances.filter((instance) => instance.state === "succeeded").length;
+  const total = Math.max(1, run.instances.length);
+  const c = styles.colors;
+  const tone = run.state === "failed" || run.state === "unknown" ? c.statusDanger : run.instances.some((instance) => instance.state === "needs_input") ? c.statusWarning : c.foreground;
+  return <Tip styles={styles} tooltip={`Open run ${run.definition.name}`} accessibilityRole="button" accessibilityLabel={`Open run ${run.definition.name}, ${operationLabel(run.state)}`} onPress={open} style={(state) => [styles.card, { gap: 8 }, hovered(state) ? styles.cardHover : null]}>
+    <View style={styles.spread}><Text style={styles.section} numberOfLines={1}>{run.definition.name}</Text><Text style={styles.small}>{new Date(run.createdAt).toLocaleString()}</Text></View>
+    <View style={{ height: 6, borderRadius: 999, backgroundColor: c.surface2, overflow: "hidden" }} accessibilityLabel={`${done} of ${run.instances.length} steps finished`}><View style={{ width: `${Math.round((done / total) * 100)}%`, height: 6, backgroundColor: tone }} /></View>
+    <Text style={[styles.small, { color: tone }]}>{operationLabel(run.state)} · {done}/{run.instances.length} steps finished</Text>
+  </Tip>;
 }

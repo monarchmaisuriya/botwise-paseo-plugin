@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.27.0] - 2026-12-18
+
+- **Bots** is now a crew of cards: each bot's face and state, purpose, counts for what needs you, is in progress and is scheduled, and a Chat button. Bots that need you come first.
+- **A bot's page** opens with a header: status pill, purpose, model and folder, Chat and Pause, and four counts (Needs you, In progress, Waiting, Next run) that open the matching tab.
+- **One row of tabs** with icons: Work, Chats, Automations, **Knowledge** (instructions and memory, Skills, Tools, tidy memory) and Settings. Connectors moved into Settings → Access. Older links still open the right place.
+- **Knowledge and Settings** show a section list beside the chosen section on wide windows; phones keep a searchable list. Moving around never drops an unsaved draft.
+- **Work** shows needs-you first as highlighted cards, then In progress, Waiting and Planned as columns (stacked on a phone). Suggestions, automations, chats and runs are cards; runs show a progress bar.
+- **Inbox** has a heading with the number of waiting decisions, cards for questions and proposed changes, and an all-caught-up state. Loading shows placeholder blocks instead of a spinner.
+
 ## [2.26.0] - 2026-12-17
 
 - **Tools**: give a bot MCP servers, by URL or by a command on this computer, or copy one from Claude Code, Claude Desktop or Cursor with one click (copied servers start switched off). Chats you start and their workers get them; automation and webhook runs, delegated chats, chats from Slack, GitHub or Jira and Look around never do. Keys stay in the bot's private folder and are never shown.
