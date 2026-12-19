@@ -6,7 +6,7 @@ import { boundBotId } from "./hooks";
 import type { BotStore } from "./store";
 
 type Paseo = PluginHandlerContext["paseo"];
-type CleanupResult = { archivedAgentIds: string[]; archivedWorkspaceIds: string[]; leftOpen: { id: string; kind: string }[]; failures: string[] };
+type CleanupResult = { archivedAgentIds: string[]; archivedWorkspaceIds: string[]; leftOpen: { id: string; kind: string; reason?: string }[]; failures: string[] };
 let pending: Promise<unknown> = Promise.resolve();
 const closingWorkspaces = new Set<string>();
 const workspaceAdmissions = new Map<string, number>();
@@ -105,6 +105,11 @@ async function archive(paseo: Paseo, botIds: string[], stopOnFailure: boolean): 
         result.leftOpen.push({ id: workspace.id, kind: workspace.workspaceKind }); continue;
       }
       const archived = await paseo.workspaces.archive(workspace.id);
+      // Paseo's archive checks (uncommitted work, running agents, plugin warnings) block it without
+      // changing anything. Cleanup never forces: the workspace stays open with Paseo's reasons.
+      if (!archived.error && !archived.archivedAt && archived.warnings?.length) {
+        result.leftOpen.push({ id: workspace.id, kind: workspace.workspaceKind, reason: archived.warnings.map((warning) => warning.message).join(" ") }); continue;
+      }
       if (archived.error || !archived.archivedAt) throw new Error(archived.error ?? "Workspace was not archived.");
       result.archivedWorkspaceIds.push(workspace.id);
     } catch (error) { fail(`Workspace ${workspace.id}: ${error instanceof Error ? error.message : String(error)}`); }
@@ -147,7 +152,7 @@ export function deleteBot(paseo: Paseo, bots: BotStore, id: string) {
       catch (error) { second = { archivedAgentIds: [], archivedWorkspaceIds: [], leftOpen: [], failures: [`Final cleanup scan failed: ${error instanceof Error ? error.message : String(error)}`] }; }
       const archivedWorkspaces = new Set(second.archivedWorkspaceIds);
       const left = [...new Map([...first.leftOpen, ...second.leftOpen].filter((row) => !archivedWorkspaces.has(row.id)).map((row) => [row.id, row])).values()];
-      const warning = [...second.failures, ...(left.length ? [`${left.length} workspaces left open to protect shared resources or checkouts: ${left.map((row) => `${row.id} (${row.kind})`).join(", ")}`] : [])].join(" ") || null;
+      const warning = [...second.failures, ...(left.length ? [`${left.length} workspaces left open to protect shared resources or checkouts: ${left.map((row) => `${row.id} (${row.kind}${row.reason ? `: ${row.reason}` : ""})`).join(", ")}`] : [])].join(" ") || null;
       return { trashedTo, archived: first.archivedAgentIds.length + second.archivedAgentIds.length, leftOpen: left.length, warning };
     } finally { deletingBots.delete(id); }
   });
