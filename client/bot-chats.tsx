@@ -80,7 +80,7 @@ function ChatRow({ chat, now, c, theme, openScreen, touch, avatarStyles, muteIna
   const attentionColor = indicator === "failed" ? c.statusDanger : c.statusWarning;
   const meta: ReactNode[] = [];
   if (place?.branch) meta.push(<Meta key="branch" icon="GitBranch" text={place.branch} c={c} font={font} />);
-  else if (place?.workspace) meta.push(<Meta key="workspace" icon={workspace ? <ProjectIcon project={workspace.project} size={12} displayName={workspace.projectDisplayName} /> : "Folder"} text={place.workspace} c={c} font={font} />);
+  else if (place?.workspace) meta.push(<Meta key="workspace" icon={workspace?.project ? <ProjectIcon project={workspace.project} size={12} displayName={workspace.projectDisplayName ?? undefined} /> : "Folder"} text={place.workspace} c={c} font={font} />);
   if (place && (place.additions || place.deletions)) {
     meta.push(
       <View key="diff" style={{ flexDirection: "row", gap: 4, flexShrink: 0 }}>

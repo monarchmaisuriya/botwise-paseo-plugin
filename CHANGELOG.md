@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.28.1] - 2026-12-19
+
+- **Deleted-bot cleanup and Paseo 0.22.0's archive checks**: when Paseo keeps a workspace open because archiving it would lose work (uncommitted files, a running agent, another plugin's warning), cleanup no longer reports "Workspace was not archived." as a failure. The workspace is left open, never forced, and the deletion warning says why.
+- Chat rows for a workspace that belongs to no project show a folder icon.
+- Built against Paseo plugin SDK 0.22.0. Still runs on Paseo 0.21.1 or later.
+
 ## [2.28.0] - 2026-12-19
 
 - **Private answers in Slack**: `private` or `dm` in a message, or a channel listed under Private channels, sends the bot's answer to the asker as a direct message.

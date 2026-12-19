@@ -72,6 +72,15 @@ it("treats a workspace error response as failure", async () => {
   expect(result.failures).toEqual(["Workspace home: archive rejected"]);
 });
 
+it("leaves a workspace open, with Paseo's reasons, when Paseo's archive checks block it", async () => {
+  const f = fixture([agent("bot", "test-aaaaaa", "home")]);
+  f.paseo.workspaces.archive = async () => ({ archivedAt: null, error: null, warnings: [{ code: "directory.not_empty", message: "The folder has files that are not in Git." }] }) as never;
+  const result = await archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true });
+  expect(result.archivedWorkspaceIds).toEqual([]);
+  expect(result.failures).toEqual([]);
+  expect(result.leftOpen).toEqual([{ id: "home", kind: "directory", reason: "The folder has files that are not in Git." }]);
+});
+
 it("scans every agent page beyond the sidebar cap", async () => {
   const f = fixture([]);
   let calls = 0;
