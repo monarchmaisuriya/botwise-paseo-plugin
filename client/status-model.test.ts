@@ -30,14 +30,15 @@ it("draws no mark for a settled state and a mark for every other", () => {
   for (const state of ["loading", "running", "waiting", "needs_input", "failed", "attention"] as const) expect(hasStatusMark(state)).toBe(true);
 });
 
-it("draws busy marks in Morphise's working blue for the surface, leaving status text colours alone", () => {
+it("draws busy marks and text in working blue for the surface, never the theme's accent", () => {
   const theme = { accent: "teal", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" };
   for (const state of ["loading", "running", "waiting"] as const) {
     expect(statusMarkColor({ ...theme, surface0: "#141414" }, state)).toBe("#5caaf6");
     expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, state)).toBe("#268ae0");
     expect(statusMarkColor({ ...theme, surface0: "rgb(250, 250, 250)" }, state)).toBe("#268ae0");
     expect(statusMarkColor({ ...theme, surface0: "black" }, state)).toBe("#5caaf6");
-    expect(statusColor(theme, state)).toBe("teal");
+    expect(statusColor({ ...theme, surface0: "#141414" }, state)).toBe("#5caaf6");
+    expect(statusColor({ ...theme, surface0: "#ffffff" }, state)).toBe("#1a6fc0");
   }
   expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, "needs_input")).toBe("amber");
   expect(statusMarkColor({ ...theme, surface0: "#ffffff" }, "failed")).toBe("red");
@@ -71,10 +72,10 @@ it("maps work and lifecycle states without making terminal states spin", () => {
   expect(outcomeState("succeeded")).toBe("done");
 });
 
-it("uses the theme's accent for working and theme semantic colors for the rest", () => {
-  const colors = { accent: "blue", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" };
-  expect(statusColor(colors, "running")).toBe("blue");
-  expect(statusColor(colors, "loading")).toBe("blue");
+it("uses working blue for busy states and theme semantic colors for the rest", () => {
+  const colors = { accent: "teal", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray", surface0: "#141414" };
+  expect(statusColor(colors, "running")).toBe("#5caaf6");
+  expect(statusColor(colors, "loading")).toBe("#5caaf6");
   expect(statusColor(colors, "needs_input")).toBe("amber");
   expect(statusColor(colors, "failed")).toBe("red");
 });
@@ -84,7 +85,7 @@ it("draws a chat waiting on work it started as busy with a Waiting label, never 
   expect(conversationState("running", null, false, null, 2)).toBe("running");
   expect(conversationState("idle", "permission", true, "permission", 2)).toBe("needs_input");
   expect(STATUS_MOTION.waiting.label).toBe("Waiting");
-  expect(statusColor({ accent: "blue", statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray" }, "waiting")).toBe("blue");
+  expect(statusColor({ statusWarning: "amber", statusDanger: "red", statusSuccess: "green", foregroundMuted: "gray", surface0: "#141414" }, "waiting")).toBe("#5caaf6");
   expect(botState(true, [{ status: "idle", needsYou: null, archived: false, waitingOn: 1 }], false, false, null)).toBe("waiting");
 });
 

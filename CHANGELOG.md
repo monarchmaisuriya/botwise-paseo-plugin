@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.28.2] - 2026-12-21
+
+- **Working is blue everywhere**: the Working, Starting and Waiting words and the working count in the Bots header now use the same blue as their spinner, instead of the theme's accent (green in some themes, where it read as a finished result). On light themes the text uses a darker blue so it stays readable.
+
 ## [2.28.1] - 2026-12-19
 
 - **Deleted-bot cleanup and Paseo 0.22.0's archive checks**: when Paseo keeps a workspace open because archiving it would lose work (uncommitted files, a running agent, another plugin's warning), cleanup no longer reports "Workspace was not archived." as a failure. The workspace is left open, never forced, and the deletion warning says why.

@@ -259,9 +259,9 @@ export function BotChatsSection({ theme, layout, openScreen }: PluginSidebarItem
                 {failed ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="failed" colors={c} size={10} /><Text style={{ color: c.statusDanger, fontSize: font(10) }}>{failed}</Text></View> : null}
                 {unread ? <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><StatusIndicator state="attention" colors={c} size={10} /><Text style={{ color: c.statusSuccess, fontSize: font(10) }}>{unread}</Text></View> : null}
                 {working ? (
-                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${c.accent}22` }}>
+                  <View accessible={false} style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 6, height: 16, borderRadius: 8, flexShrink: 0, backgroundColor: `${statusColor(c, "running")}22` }}>
                     <StatusIndicator state="running" colors={c} size={10} />
-                    <Text style={{ color: c.accent, fontSize: font(10), fontWeight: "600" }} numberOfLines={1}>
+                    <Text style={{ color: statusColor(c, "running"), fontSize: font(10), fontWeight: "600" }} numberOfLines={1}>
                       {working}
                     </Text>
                   </View>

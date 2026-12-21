@@ -63,18 +63,22 @@ export function outcomeState(outcome: string): StatusState {
   return "done";
 }
 
-export function statusColor(colors: { accent: string; statusWarning: string; statusDanger: string; statusSuccess: string; foregroundMuted: string }, state: StatusState): string {
+type StatusColors = { statusWarning: string; statusDanger: string; statusSuccess: string; foregroundMuted: string; surface0: string };
+
+// Busy states are Morphise's working blue, fixed because Paseo themes have no blue; the theme's accent can be green and
+// would read as a finished result. The text and the spinner share it so a state never shows two colours. On a light
+// surface Morphise's spinner blue (#268ae0) is below the 4.5:1 text contrast floor, so text uses a darker blue there.
+export function statusColor(colors: StatusColors, state: StatusState): string {
   if (state === "needs_input") return colors.statusWarning;
   if (state === "failed") return colors.statusDanger;
   if (state === "attention") return colors.statusSuccess;
   if (state === "done") return colors.foregroundMuted;
-  return colors.accent;
+  return isDarkSurface(colors.surface0) ? WORKING_ON_DARK : WORKING_TEXT_ON_LIGHT;
 }
 
-// Morphise's working blue, fixed because Paseo themes have no blue. Only the spinner uses it: on a light surface it is
-// below the 4.5:1 text contrast floor, so status text keeps statusColor.
 const WORKING_ON_DARK = "#5caaf6";
 const WORKING_ON_LIGHT = "#268ae0";
+const WORKING_TEXT_ON_LIGHT = "#1a6fc0";
 
 function isDarkSurface(color: string): boolean {
   const value = color.trim();
@@ -85,7 +89,7 @@ function isDarkSurface(color: string): boolean {
   return !rgb || 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 128;
 }
 
-export function statusMarkColor(colors: Parameters<typeof statusColor>[0] & { surface0: string }, state: StatusState): string {
+export function statusMarkColor(colors: StatusColors, state: StatusState): string {
   if (state === "loading" || state === "running" || state === "waiting") return isDarkSurface(colors.surface0) ? WORKING_ON_DARK : WORKING_ON_LIGHT;
   return statusColor(colors, state);
 }
