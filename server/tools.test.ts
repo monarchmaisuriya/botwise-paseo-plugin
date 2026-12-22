@@ -7,6 +7,7 @@ import { ItemStore } from "./items";
 import { BotStore } from "./store";
 import { ProposalStore } from "./proposals";
 import { automationTools, instructionsTool, isOwnBookkeeping, itemTools, memoryTools, suggestTool, toolIdentity, workerTool } from "./tools";
+import { withWorkspaces } from "./test-host";
 
 const input = { name: "Scout", purpose: "Triage bugs", provider: "codex", model: "gpt-6-luna", modeId: null, cwd: "/tmp", enabled: true };
 let root: string;
@@ -100,8 +101,9 @@ describe("memory, instructions and automation tools", () => {
 
   it("always creates automations paused, for the owner to turn on, and lists them", async () => {
     const [create, list] = automationTools(stores);
-    expect((await call(create, { name: "Digest", prompt: "Summarize", cron: "0 9 * * 1-5", owner_asked: true })).text).toContain("paused until your owner selects Turn on");
-    await call(create, { name: "Notes", prompt: "Write notes", cron: "0 16 * * 5", run_in: "new" });
+    expect((await call(create, { name: "Digest", prompt: "Summarize", cron: "0 9 * * 1-5", owner_asked: true })).text).toContain("paused until your owner selects Resume");
+    await call(create, { name: "Notes", prompt: "Write notes", cron: "0 16 * * 5", run_in: "workspace" });
+    expect(create.input.safeParse({ name: "Old", prompt: "x", cron: "0 16 * * 5", run_in: "week" }).success).toBe(false);
     expect((await call(list, {})).text).toBe("No automations.");
     expect((await new ProposalStore(stores.bots).list(botId)).map((row) => row.state)).toEqual(["pending", "pending"]);
     expect(await call(create, { name: "Bad", prompt: "x", cron: "every day" })).toMatchObject({ isError: true });
@@ -118,11 +120,12 @@ describe("memory, instructions and automation tools", () => {
     const HOST_PROVIDERS = { waitForReady: async () => ({ entries: [{ provider: "claude", modes: [{ id: "auto" }] }, { provider: "codex", modes: [{ id: "auto-review" }] }, { provider: "opencode", modes: [{ id: "build" }] }] }) };
     await stores.items.add(botId, { title: "Fix tap", chatId: "chat-1" });
     const create = vi.fn(async (input: { agentId: string }) => ({ id: input.agentId }));
-    expect(await call(workerTool(stores), { item: 1, title: "x", prompt: "Spec", branch: "fix/x" }, agent(botId, { cwd: root }), { agents: { create }, providers: HOST_PROVIDERS })).toMatchObject({ isError: true, text: expect.stringContaining("not a git repository") });
+    expect(await call(workerTool(stores), { item: 1, title: "x", prompt: "Spec", branch: "fix/x" }, agent(botId, { cwd: root }), withWorkspaces({ agents: { create }, providers: HOST_PROVIDERS }))).toMatchObject({ isError: true, text: expect.stringContaining("not a git repository") });
     await mkdir(join(root, "repo", ".git"), { recursive: true });
-    const result = await call(workerTool(stores), { item: 1, title: "Fix Safari tap", prompt: "Spec", branch: "fix/safari-tap" }, agent(botId, { cwd: join(root, "repo") }), { agents: { create }, providers: HOST_PROVIDERS });
+    const result = await call(workerTool(stores), { item: 1, title: "Fix Safari tap", prompt: "Spec", branch: "fix/safari-tap" }, agent(botId, { cwd: join(root, "repo") }), withWorkspaces({ agents: { create }, providers: HOST_PROVIDERS }));
     expect(result.text).toBe(`Started worker ${create.mock.calls[0][0].agentId} on branch fix/safari-tap, linked to #1.`);
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ parent: "chat-1", cwd: join(root, "repo"), worktree: { mode: "branch-off", newBranch: "fix/safari-tap" }, metadata: { botwise: expect.objectContaining({ botId, source: "worker", item: 1 }) } }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ parent: "chat-1", cwd: join(root, "repo"), metadata: { botwise: expect.objectContaining({ botId, source: "worker", item: 1 }) } }));
+    expect(create.mock.calls[0][0]).not.toHaveProperty("worktree");
     const item = await stores.items.get(botId, 1);
     expect(item.status).toBe("working");
     expect(item.links).toContainEqual({ kind: "worker", ref: create.mock.calls[0][0].agentId, title: "Fix Safari tap" });

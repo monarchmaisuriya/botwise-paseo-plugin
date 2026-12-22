@@ -306,9 +306,19 @@ export class BotStore {
     });
   }
 
-  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "weekWorkspaces" | "folderWeekWorkspaces" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt" | "workerModeNoticeAt" | "lastFollowUpAt">>): Promise<Bot> {
+  mark(id: string, patch: Partial<Pick<Bot, "homeChatId" | "homeCreation" | "weekWorkspaces" | "folderWeekWorkspaces" | "chatsWorkspaceId" | "firstRun" | "lastLookAt" | "lastTidyAt" | "lastChatAt" | "workerModeNoticeAt" | "lastFollowUpAt">>): Promise<Bot> {
     return this.serialize(async () => {
       const bot = botSchema.parse({ ...(await this.get(id)), ...patch });
+      await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
+      return bot;
+    });
+  }
+
+  // One automation's workspace entry, changed under the store lock so runs of different automations never drop each other's entry.
+  setAutomationWorkspace(id: string, automationId: string, workspaceId: string): Promise<Bot> {
+    return this.serialize(async () => {
+      const current = await this.get(id);
+      const bot = botSchema.parse({ ...current, automationWorkspaces: { ...current.automationWorkspaces, [automationId]: workspaceId } });
       await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(bot, null, 2)}\n`);
       return bot;
     });

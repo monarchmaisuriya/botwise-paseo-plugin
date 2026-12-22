@@ -3,6 +3,7 @@ import { BOT_METADATA_KEY, type Bot } from "../../shared/bots";
 import { type ConnectorKind, type InboxEntry, protectedInbox } from "../../shared/connectors";
 import type { BotStore } from "../store";
 import { accountIdentity, type Ask, type Vault } from "./vault";
+import { botChatsWorkspace } from "../placement";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -236,7 +237,8 @@ async function dispatch(deps: RouterDeps, entry: InboxEntry): Promise<void> {
     if (known) await paseo.agents.ref(known.agentId).send(framePrompt(bot, event, entry.id, delivery), { messageId: entry.messageId, activeTurnBehavior: "queue" });
     else {
       recent.push({ kind: event.kind, sender: event.senderId, at: Date.now() });
-      const agent = await paseo.agents.create({ agentId: entry.desiredAgentId, idempotencyKey: entry.id, clientMessageId: entry.messageId, config: { provider: `${provider}/${bot.model}`, modeId: mode }, cwd: bot.cwd, title: `${bot.name} · ${event.where}`.slice(0, 120), prompt: framePrompt(bot, event, entry.id, delivery), metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "env", thread: event.thread } } });
+      const workspaceId = await botChatsWorkspace(paseo, deps.bots, latestBot);
+      const agent = await paseo.workspaces.ref(workspaceId).agents.create({ agentId: entry.desiredAgentId, idempotencyKey: entry.id, clientMessageId: entry.messageId, config: { provider: `${provider}/${bot.model}`, modeId: mode }, background: false, title: `${bot.name} · ${event.where}`.slice(0, 120), prompt: framePrompt(bot, event, entry.id, delivery), metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "env", thread: event.thread } } });
       if (agent.id !== entry.desiredAgentId) throw new Error("Host returned a different agent identity; no thread was adopted.");
     }
     await update("accepted", "Host accepted the handoff; turn completion and external reply are not confirmed.", known?.agentId ?? entry.desiredAgentId);

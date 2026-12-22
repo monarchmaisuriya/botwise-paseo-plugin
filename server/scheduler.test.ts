@@ -71,8 +71,8 @@ describe("automations", () => {
 
   it("passes every bot row to readiness and starts the dependent outside its clock window", async () => {
     const slot = "2026-12-01T09:00:00.000Z";
-    const prerequisite = automationSchema.parse({ ...automation, id: "prerequisite", runIn: "week", lastSlot: slot, runs: [{ at: slot, slot, trigger: "scheduled", phase: "ended", status: "succeeded", agentId: null, note: null }] });
-    const dependent = automationSchema.parse({ ...automation, runIn: "week", after: ["prerequisite"] });
+    const prerequisite = automationSchema.parse({ ...automation, id: "prerequisite", runIn: "workspace", lastSlot: slot, runs: [{ at: slot, slot, trigger: "scheduled", phase: "ended", status: "succeeded", agentId: null, note: null }] });
+    const dependent = automationSchema.parse({ ...automation, runIn: "workspace", after: ["prerequisite"] });
     const runAutomation = vi.fn(async () => undefined);
     const scheduler = new Scheduler({ listBots: async () => [bot({ lookAround: { on: false, every: "every-4h", weekdaysOnly: true, focus: "" } })], automations: { list: async () => [dependent, prerequisite] } as never, runAutomation, lookAround: vi.fn(), tidyUp: vi.fn(), log: () => undefined });
     scheduler.connect({} as never);

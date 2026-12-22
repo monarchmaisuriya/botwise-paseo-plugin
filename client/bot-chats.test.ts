@@ -7,7 +7,7 @@ import { providerIcon } from "./provider-icons";
 import { liftOutOfRail, placeFor } from "./rail-lift";
 import { sidebarSettings } from "../shared/bots";
 
-const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, pinned: false, pinnedAt: null, ...fields });
+const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, pinned: false, pinnedAt: null, automationId: null, runs: 1, olderWorkspaces: [], ...fields });
 
 describe("Bot chats section", () => {
   it("restores the avatar, age, preview and workspace metadata expected by Morphise", () => {
@@ -231,6 +231,19 @@ describe("row menu", () => {
     for (const action of actions) void action.run();
     expect(opened).toEqual(["chat", { screenId: "bot", params: { botId: "scout-aaaaaa" } }, { screenId: "bot", params: { botId: "scout-aaaaaa", tab: "chats" } }, { screenId: "bot", params: { botId: "scout-aaaaaa", tab: "settings" } }, "copy:agent-7", "archive"]);
     expect(actions.at(-1)?.danger).toBe(true);
+  });
+
+  it("words an automation row's menu for its runs and offers each older workspace", () => {
+    const opened: unknown[] = [];
+    const row = chat("dec-21", { automationId: "weekly-build", runs: 3, title: "Weekly Build Update", olderWorkspaces: [{ workspaceId: "week-14", title: "Scout · build · 2026-12-14", agentId: "dec-14" }] });
+    const actions = chatMenuActions(row, { openChat: () => opened.push("chat"), openAgent: (agentId) => opened.push(agentId), openScreen: () => undefined, copy: () => undefined, archive: async () => undefined });
+    expect(actions.map((action) => action.label)).toEqual(["Open runs", "Older runs: Scout · build · 2026-12-14", "Open Scout", "All Scout chats", "Bot settings", "Copy chat ID"]);
+    for (const action of actions.slice(0, 2)) void action.run();
+    expect(opened).toEqual(["chat", "dec-14"]);
+  });
+
+  it("names how many runs an automation row stands for in its hover card", () => {
+    expect(chatTooltip(chat("dec-21", { automationId: "weekly-build", runs: 3, title: "Weekly Build Update" }), null, null).split("\n")[1]).toBe("3 runs, one tab each");
   });
 
   it("offers Pin or Unpin and Rename when the menu can save them", async () => {

@@ -152,13 +152,17 @@ export type AutomationRun = z.infer<typeof runSchema>;
 export const FOLDER_PATTERN = /^(?!.*(?:^|\/)\.{1,2}(?:\/|$))[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*$/;
 export const automationFolderSchema = z.string().min(1).max(200).regex(FOLDER_PATTERN).nullable().optional();
 
+export const RUN_IN = ["home", "workspace", "background"] as const;
+
 export const automationSchema = z.object({
   id: z.string(),
   name: z.string().min(1).max(120),
   prompt: z.string().min(1).max(MAX_ITEM_TEXT_CHARS),
   schedule: scheduleSchema,
-  // Background runs start fresh and post their report to Home Chat.
-  runIn: z.enum(["home", "new", "background", "week"]),
+  // "home" sends the task to Home Chat; "workspace" opens a new tab in the automation's own hidden workspace;
+  // "background" starts a hidden run that posts its report to Home Chat. Rows saved before 2.29.0 hold "new" or
+  // "week", which both became "workspace"; they are read as that and written back as that on the next save.
+  runIn: z.preprocess((value) => (value === "new" || value === "week" ? "workspace" : value), z.enum(RUN_IN)),
   active: z.boolean(),
   after: z.array(z.string().min(1)).max(5).optional(),
   folder: automationFolderSchema,

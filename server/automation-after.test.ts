@@ -9,7 +9,7 @@ import { BotStore } from "./store";
 const base = "2026-11-30T10:00:00.000Z";
 const monday = "2026-12-07T09:00:00.000Z";
 const later = "2026-12-07T10:00:00.000Z";
-const input = { name: "Report", prompt: "Synthetic report", schedule: { kind: "weekly" as const, time: "09:00", day: 1, cron: "", timezone: "UTC" }, runIn: "week" as const, active: true };
+const input = { name: "Report", prompt: "Synthetic report", schedule: { kind: "weekly" as const, time: "09:00", day: 1, cron: "", timezone: "UTC" }, runIn: "workspace" as const, active: true };
 const attempt = (): AutomationRun => ({ at: later, status: "running", agentId: "synthetic", note: null });
 const ended = (slot: string = monday): AutomationRun => ({ at: slot, slot, trigger: "scheduled", phase: "ended", status: "succeeded", outcome: "succeeded", agentId: null, note: null });
 const row = (id: string, fields: Partial<Automation> = {}): Automation => ({ ...input, id, createdAt: base, lastSlot: base, runs: [], runtime: null, ...fields });
@@ -128,20 +128,17 @@ describe("Run after storage", () => {
     expect(await readFile(path, "utf8")).toBe(before);
   });
 
-  it.each(["new", "zone-update", "zone-reviewed", "zone-dependent"])("rejects weekly workspace incompatibility on %s", async (action) => {
+  it.each(["background", "zone-update", "zone-reviewed", "zone-dependent"])("accepts a chain whose members differ in run setting or timezone (%s)", async (action) => {
     const prerequisite = await store.create(botId, input, new Date(base));
     const dependent = await store.create(botId, { ...input, after: [prerequisite.id] }, new Date(base));
-    const path = join(bots.dir(botId), "automations.json");
-    const before = await readFile(path, "utf8");
     const schedule = { ...input.schedule, timezone: "America/Los_Angeles" };
     const operations: Record<string, () => Promise<unknown>> = {
-      new: () => store.update(botId, prerequisite.id, { runIn: "new" }),
+      background: () => store.update(botId, prerequisite.id, { runIn: "background" }),
       "zone-update": () => store.update(botId, prerequisite.id, { schedule }),
       "zone-reviewed": () => store.reviewed(botId, prerequisite.id, JSON.stringify(prerequisite), "update", { schedule }),
       "zone-dependent": () => store.update(botId, dependent.id, { schedule }),
     };
-    await expect(operations[action]()).rejects.toThrow(/weekly workspace|timezone/);
-    expect(await readFile(path, "utf8")).toBe(before);
+    await expect(operations[action]()).resolves.toBeTruthy();
   });
 
   it("rejects replacing dependencies even when the replacement has the same ready slot", async () => {
@@ -158,12 +155,9 @@ describe("Run after storage", () => {
     expect((await store.admit(botId, dependent.id, null, attempt(), [first.id])).admitted).toBe(true);
   });
 
-  it("rejects creating a weekly dependency on a non-weekly prerequisite", async () => {
-    const prerequisite = await store.create(botId, { ...input, runIn: "new" }, new Date(base));
-    const path = join(bots.dir(botId), "automations.json");
-    const before = await readFile(path, "utf8");
-    await expect(store.create(botId, { ...input, after: [prerequisite.id] }, new Date(base))).rejects.toThrow(/weekly workspace/);
-    expect(await readFile(path, "utf8")).toBe(before);
+  it("accepts a dependency on a background prerequisite", async () => {
+    const prerequisite = await store.create(botId, { ...input, runIn: "background" }, new Date(base));
+    await expect(store.create(botId, { ...input, after: [prerequisite.id] }, new Date(base))).resolves.toMatchObject({ after: [prerequisite.id] });
   });
 
   it("treats an omitted timezone as the daemon timezone", async () => {
@@ -176,23 +170,10 @@ describe("Run after storage", () => {
 });
 
 describe("Run after readiness", () => {
-  it("blocks latest scheduled slots from different Monday weeks", () => {
-    expect(afterDue(row("dependent", { after: ["first", "second"] }), [row("first", { runs: [ended()] }), row("second", { runs: [ended("2026-12-14T09:00:00.000Z")] })])).toBeNull();
-  });
-
-  it("blocks weekly prerequisites with different effective timezones or run locations", () => {
-    expect(afterDue(row("dependent", { after: ["first"] }), [row("first", { runs: [ended()], schedule: { ...input.schedule, timezone: "America/Los_Angeles" } })])).toBeNull();
-    expect(afterDue(row("dependent", { after: ["first"] }), [row("first", { runs: [ended()], runIn: "new" })])).toBeNull();
-  });
-
-  it("blocks a Sunday-Monday boundary but permits Monday-Tuesday in one workspace week", () => {
-    const dependent = row("dependent", { after: ["first", "second"] });
-    expect(afterDue(dependent, [row("first", { runs: [ended("2026-12-06T23:00:00.000Z")] }), row("second", { runs: [ended()] })])).toBeNull();
-    expect(afterDue(dependent, [row("first", { runs: [ended()] }), row("second", { runs: [ended("2026-12-08T09:00:00.000Z")] })])?.toISOString()).toBe("2026-12-08T09:00:00.000Z");
-  });
-
-  it("retains a progress barrier rather than a calendar join for non-weekly dependents", () => {
-    expect(afterDue(row("dependent", { runIn: "new", after: ["first", "second"] }), [row("first", { runs: [ended()] }), row("second", { runs: [ended("2026-12-14T09:00:00.000Z")] })])?.toISOString()).toBe("2026-12-14T09:00:00.000Z");
+  it("is a progress barrier, not a calendar join: prerequisites in different weeks or timezones still release the dependent", () => {
+    expect(afterDue(row("dependent", { after: ["first", "second"] }), [row("first", { runs: [ended()] }), row("second", { runs: [ended("2026-12-14T09:00:00.000Z")] })])?.toISOString()).toBe("2026-12-14T09:00:00.000Z");
+    expect(afterDue(row("dependent", { after: ["first"] }), [row("first", { runs: [ended()], schedule: { ...input.schedule, timezone: "America/Los_Angeles" } })])?.toISOString()).toBe(monday);
+    expect(afterDue(row("dependent", { after: ["first"] }), [row("first", { runs: [ended()], runIn: "background" })])?.toISOString()).toBe(monday);
   });
 
   it("does not backfill an older completed batch hidden by a newer running prerequisite", () => {

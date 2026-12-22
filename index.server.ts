@@ -33,7 +33,8 @@ import { sendWorkerModeNotices } from "./server/worker-mode-notice";
 import { FollowUpLedger, runFollowUp } from "./server/follow-up";
 import { ApprovalRules, ownerStarted, rememberedApproval } from "./server/approvals";
 import { WEBHOOK_PORT, WebhookListener, WebhookSecrets, webhookPrompt } from "./server/webhooks";
-import { startWeekRun } from "./server/week-workspace";
+import { automationWorkspace } from "./server/placement";
+import { runLabel, runMessage } from "./server/run-message";
 import { startupCleanup, checkWorkspaceAdmission, finishWorkspaceAdmission, checkBotCreation, cleanupLateCreation } from "./server/bot-cleanup";
 import { PipelineStore } from "./server/pipeline-store";
 import { PipelineRuntime, isPipelineAgent } from "./server/pipeline-runtime";
@@ -154,7 +155,12 @@ export default function contribute(server: PluginServerContext) {
       return;
     }
     at = admission.run.at;
+    // Home Chat gets the whole task as a message; other runs get a label, with the task in hidden instructions.
     const prompt = `[Botwise automation "${automation.name}", ${slot.toLocaleString()}]\n${webhookBody !== null ? webhookPrompt(automation.prompt, webhookBody) : automation.prompt}`;
+    const runtime = runtimeConfig(automation.runtime ?? bot);
+    const message = runMessage(automation, slot, runtime.provider, webhookBody);
+    const config = message.systemPrompt ? { ...runtime, systemPrompt: message.systemPrompt } : runtime;
+    const label = runLabel(automation, slot);
     let cwd = bot.cwd;
     try {
       if (automation.runIn !== "home") cwd = await resolveFolder((await (await getStore()).get(bot.id)).cwd, automation.folder);
@@ -169,21 +175,23 @@ export default function contribute(server: PluginServerContext) {
     try {
       let agentId: string;
       if (automation.runIn === "home") agentId = await ensureHomeChat(services, paseo, await (await getStore()).get(bot.id), prompt);
-      else if (automation.runIn === "week") {
-        const started = await startWeekRun(paseo, await getStore(), bot, automation, slot, at, childId!, prompt, cwd);
-        agentId = started.agentId;
-        log(`botwise: automation ${automation.id} started ${agentId} in weekly workspace ${started.workspaceId}`);
+      else if (automation.runIn === "workspace") {
+        const workspaceId = await automationWorkspace(paseo, await getStore(), bot, automation, cwd, log);
+        const agent = await paseo.workspaces.ref(workspaceId).agents.create({ agentId: childId!, idempotencyKey: `botwise-automation:${automation.id}:${at}`, clientMessageId: `botwise-automation:${automation.id}:${at}:initial`, config, title: label, background: false, prompt: message.prompt, metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id, automationRunAt: at } } });
+        if (agent.id !== childId) throw new Error("Tab creation returned a different identity. Inspect the reserved agent; the run was not repeated.");
+        agentId = agent.id;
+        log(`botwise: automation ${automation.id} started ${agentId} in workspace ${workspaceId}`);
       }
       else {
         const agent = await paseo.agents.create({
           agentId: childId!,
           idempotencyKey: `botwise-automation:${automation.id}:${at}`,
-          config: runtimeConfig(automation.runtime ?? bot),
+          config,
           cwd,
-          title: `${bot.name} · ${automation.name}`,
-          prompt,
-          ...(automation.runIn === "background" ? { background: true } : {}),
-          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id, automationRunAt: at, ...(automation.runIn === "background" ? { deliver: "home" } : {}) } },
+          title: `${bot.name} · ${label}`,
+          prompt: message.prompt,
+          background: true,
+          metadata: { [BOT_METADATA_KEY]: { botId: bot.id, automation: automation.id, automationRunAt: at, deliver: "home" } },
         });
         agentId = agent.id;
       }

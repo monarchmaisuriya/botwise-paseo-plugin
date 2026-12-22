@@ -31,6 +31,15 @@ describe("chat names and pins", () => {
     expect(applyChatPrefs([chat("mid", "2026-12-02")], await prefs.read())[0].pinned).toBe(false);
   });
 
+  it("pins and renames an automation row under its automation key, which every run of it shares", async () => {
+    await prefs.pin("automation:weekly-build", true, new Date("2026-12-01T00:00:00Z"));
+    await prefs.rename("automation:weekly-build", "Build report");
+    const [row] = applyChatPrefs([chat("dec-21", "2026-12-21", { automationId: "weekly-build", runs: 2 })], await prefs.read());
+    expect(row).toMatchObject({ pinned: true, title: "Build report" });
+    const [other] = applyChatPrefs([chat("dec-21", "2026-12-21")], await prefs.read());
+    expect(other).toMatchObject({ pinned: false, title: "Scout · dec-21" });
+  });
+
   it("re-pinning keeps the original pin time", async () => {
     await prefs.pin("a", true, new Date("2026-12-01T00:00:00Z"));
     await prefs.pin("a", true, new Date("2026-12-09T00:00:00Z"));

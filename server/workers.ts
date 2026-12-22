@@ -8,6 +8,7 @@ import { binding } from "./hooks";
 import type { ItemStore } from "./items";
 import { workerConfig } from "./providers";
 import { type BotStore, revisionOf } from "./store";
+import { workerWorkspace } from "./placement";
 
 type Paseo = PluginHandlerContext["paseo"];
 export type WorkerInput = { item: number; title: string; prompt: string; branch: string; base?: string };
@@ -84,7 +85,8 @@ export class WorkerStore {
       item.updatedAt = now;
     });
     try {
-      const child = await paseo.agents.create({ agentId: row.agentId, idempotencyKey: `botwise-worker:${row.id}`, clientMessageId: `botwise-worker:${row.id}:initial`, config, cwd: row.cwd, parent: row.parentAgentId, title: row.title, prompt: row.prompt, worktree: { mode: "branch-off", newBranch: row.branch, ...(row.base ? { base: row.base } : {}) }, metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "worker", item: row.item, workerAttemptId: row.id, workerParentAgentId: row.parentAgentId } } });
+      const workspaceId = await workerWorkspace(paseo, bot, row);
+      const child = await paseo.workspaces.ref(workspaceId).agents.create({ agentId: row.agentId, idempotencyKey: `botwise-worker:${row.id}`, clientMessageId: `botwise-worker:${row.id}:initial`, config, background: false, parent: row.parentAgentId, title: row.title, prompt: row.prompt, metadata: { [BOT_METADATA_KEY]: { botId: bot.id, source: "worker", item: row.item, workerAttemptId: row.id, workerParentAgentId: row.parentAgentId } } });
       if (child.id !== row.agentId) throw new Error("The host returned a different worker identity; the reserved identity remains unknown.");
       return await this.items.changeWorker(bot.id, row.item, (item) => {
         const saved = attempt(item, row.id);

@@ -13,7 +13,7 @@ it("keeps full instructions and Skill text in readable previews", () => {
 it("shows availability changes and scheduled task destination", () => {
   expect(proposalPreview({ kind: "skill", change: { action: "toggle", id: "review", revision: "hash", enabled: false } })).toContainEqual({ label: "Availability", value: "Disabled" });
   expect(proposalPreview({ kind: "automation", id: "daily", action: "delete", expected: "snapshot" })).toEqual([{ label: "Automation", value: "daily" }, { label: "Action", value: "delete" }]);
-  expect(proposalPreview({ kind: "automation-save", id: null, name: "Daily", prompt: "Full prompt", schedule: { kind: "daily", time: "09:00", day: 1, cron: "", timezone: "Asia/Kolkata" }, runIn: "new", runtime: null, expected: null })).toContainEqual({ label: "Task", value: "Full prompt" });
+  expect(proposalPreview({ kind: "automation-save", id: null, name: "Daily", prompt: "Full prompt", schedule: { kind: "daily", time: "09:00", day: 1, cron: "", timezone: "Asia/Kolkata" }, runIn: "workspace", runtime: null, expected: null })).toContainEqual({ label: "Task", value: "Full prompt" });
 });
 
 it("shows a workspace request's whole prompt and where it will run", () => {

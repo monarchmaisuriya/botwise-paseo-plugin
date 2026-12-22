@@ -18,6 +18,8 @@ const conversation = (agentId: string, needsYou: "permission" | "error" | null, 
   requests: [],
   lastError: null,
   waitingOn: 0,
+  automationId: null as string | null,
+  background: false,
 });
 
 describe("attentionFromConversations", () => {
@@ -138,6 +140,29 @@ describe("recentChats", () => {
     const { chats, total } = recentChats(new Map([["scout-aaaaaa", [unloaded, archived]]]), [scout]);
     expect(chats.map((chat) => chat.agentId)).toEqual(["home"]);
     expect(total).toBe(1);
+  });
+});
+
+describe("one row per automation", () => {
+  const scout = { id: "scout-aaaaaa", name: "Scout", enabled: true, avatar };
+  const run = (agentId: string, updatedAt: string, fields: Record<string, unknown> = {}) => ({ ...conversation(agentId, null, updatedAt), automationId: "weekly-build", background: false, workspaceId: "own", title: `Weekly Build Update · ${agentId}`, ...fields });
+
+  it("shows 3 runs of one automation as 1 row named after the newest run, and counts the row once", () => {
+    const byBot = new Map([["scout-aaaaaa", [run("dec-21", "2026-12-21T04:00:00Z"), run("dec-14", "2026-12-14T04:00:00Z"), run("dec-07", "2026-12-07T04:00:00Z", { workspaceId: "old-week" }), conversation("chat", null, "2026-12-20T00:00:00Z")]]]);
+    const { chats, total } = recentChats(byBot, [scout], undefined, undefined, new Map([["weekly-build", "Weekly Build Update"]]));
+    expect(chats.map((chat) => chat.agentId)).toEqual(["dec-21", "chat"]);
+    expect(chats[0]).toMatchObject({ title: "Weekly Build Update", automationId: "weekly-build", runs: 3, workspaceId: "own", olderWorkspaces: [{ workspaceId: "old-week", agentId: "dec-07" }] });
+    expect(total).toBe(2);
+  });
+
+  it("shows the run that needs attention over a newer finished run", () => {
+    const byBot = new Map([["scout-aaaaaa", [run("newer", "2026-12-21T04:00:00Z"), run("failed", "2026-12-14T04:00:00Z", { needsYou: "error" })]]]);
+    expect(recentChats(byBot, [scout]).chats).toMatchObject([{ agentId: "failed", needsYou: "error", runs: 2 }]);
+  });
+
+  it("keeps background runs as rows of their own, since they have no tab to open", () => {
+    const byBot = new Map([["scout-aaaaaa", [run("tab", "2026-12-21T04:00:00Z"), run("hidden-1", "2026-12-20T04:00:00Z", { background: true }), run("hidden-2", "2026-12-19T04:00:00Z", { background: true })]]]);
+    expect(recentChats(byBot, [scout]).chats.map((chat) => chat.agentId)).toEqual(["tab", "hidden-1", "hidden-2"]);
   });
 });
 

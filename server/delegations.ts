@@ -9,6 +9,7 @@ import { type BotStore, readJson } from "./store";
 import { appBot } from "./workflow-tools";
 import { runtimeConfig } from "./providers";
 import { lastTurnText } from "./automation-runs";
+import { botChatsWorkspace } from "./placement";
 
 type Paseo = PluginHandlerContext["paseo"];
 
@@ -55,7 +56,8 @@ export class DelegationStore {
       rows.unshift(row);
     });
     try {
-      const child = await paseo.agents.create({ agentId: row.agentId!, idempotencyKey: `botwise-delegation:${row.id}`, config: runtimeConfig(target), cwd: target.cwd, parent: agent.id, title: input.title, prompt: input.task, metadata: { [BOT_METADATA_KEY]: { botId: target.id, source: "app", delegationId: row.id, delegationOwner: sourceBotId, ancestry: row.ancestry } } });
+      const workspaceId = await botChatsWorkspace(paseo, this.bots, target);
+      const child = await paseo.workspaces.ref(workspaceId).agents.create({ agentId: row.agentId!, idempotencyKey: `botwise-delegation:${row.id}`, config: runtimeConfig(target), background: false, parent: agent.id, title: input.title, prompt: input.task, metadata: { [BOT_METADATA_KEY]: { botId: target.id, source: "app", delegationId: row.id, delegationOwner: sourceBotId, ancestry: row.ancestry } } });
       return await this.change(sourceBotId, (rows) => {
         const task = rows.find((task) => task.id === row.id)!;
         task.agentId = child.id;

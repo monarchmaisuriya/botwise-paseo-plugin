@@ -138,6 +138,10 @@ export const botSchema = z.object({
   homeChatId: z.string().nullable().default(null),
   weekWorkspaces: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().min(1)).optional(),
   folderWeekWorkspaces: z.record(z.string().min(1).max(200).regex(FOLDER_PATTERN), z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.string().min(1))).optional(),
+  // The hidden workspace each "Its own workspace" automation opens a new tab in, by automation id.
+  automationWorkspaces: z.record(z.string().min(1), z.string().min(1)).optional(),
+  // The hidden workspace that holds this bot's other chats (started in Botwise, from connectors, delegated).
+  chatsWorkspaceId: z.string().min(1).optional(),
   homeCreation: z.object({ agentId: z.string().uuid(), state: z.enum(["creating", "unknown"]), at: z.string() }).nullable().optional(),
   homeCreationAcknowledgement: z.object({ agentId: z.string().uuid(), at: z.string(), note: z.string().min(1).max(2_000) }).optional(),
   // True until the owner's first message to a new bot is handled.
@@ -212,6 +216,9 @@ export const conversationSchema = z.object({
   lastError: z.string().nullable(),
   // Background work and agents the chat started and is still waiting on; 0 from hosts that predate it.
   waitingOn: z.number().int().nonnegative().default(0),
+  // The automation this chat is a run of, and whether it runs hidden (no tab to open).
+  automationId: z.string().nullable().default(null),
+  background: z.boolean().default(false),
 });
 export type Conversation = z.infer<typeof conversationSchema>;
 
@@ -530,10 +537,17 @@ export const botChatSchema = z.object({
   // The owner pinned this chat; pinned chats come first, newest pin first, and are never cut from the list.
   pinned: z.boolean().default(false),
   pinnedAt: z.string().nullable().default(null),
+  // Set on a row that stands for every tab run of one automation; the row shows one of them (agentId).
+  automationId: z.string().nullable().default(null),
+  runs: z.number().int().positive().default(1),
+  // Workspaces of that automation's earlier runs other than the row's own (dated weekly workspaces, an old folder),
+  // with the newest run in each, so they stay one click from the row.
+  olderWorkspaces: z.array(z.object({ workspaceId: z.string(), title: z.string().nullable(), agentId: z.string() })).default([]),
 });
 export type BotChat = z.infer<typeof botChatSchema>;
 
-// Rename (empty restores the original name) or pin a bot chat in Botwise's lists.
+// Rename (empty restores the original name) or pin a bot chat in Botwise's lists. For a tab run of an automation the
+// name and pin belong to the automation's row, so every run of it shares them.
 export const chatPrefsRpc = defineRpc({
   name: "botwise.chat.prefs",
   input: z.object({ agentId: z.string().min(1), title: z.string().max(120).optional(), pinned: z.boolean().optional() }),

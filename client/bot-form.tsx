@@ -96,7 +96,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
               {selected?.label ?? "…"} · {modelLabel || "…"}
             </Text>
           )}
-          <Button kind="quiet" size="small" label={changing ? "Hide settings" : "Model & behavior"} icon={changing ? "ChevronUp" : "Settings2"} styles={styles} onPress={() => setChanging(!changing)} />
+          <Button kind="quiet" size="small" label={changing ? "Hide settings" : "Model"} icon={changing ? "ChevronUp" : "Settings2"} styles={styles} onPress={() => setChanging(!changing)} />
         </View>
       {changing ? (
         <View style={{ gap: 16, borderTopWidth: 1, borderColor: c.border, paddingTop: 14 }}>
@@ -110,7 +110,7 @@ export function BotForm({ bot, template, styles, onSaved, onCancel }: { bot?: Bo
           ) : null}
           {selected && selected.modes.length > 0 ? (
             <View style={{ gap: 6 }}>
-              <SettingsSelect label="Permission mode" value={modeId ?? ""} options={[{ value: "", label: "Provider default" }, ...selected.modes.map((mode) => ({ value: mode.id, label: mode.label }))]} onValueChange={(value) => setModeId(value || null)} />
+              <SettingsSelect label="Permissions" value={modeId ?? ""} options={[{ value: "", label: "Provider default" }, ...selected.modes.map((mode) => ({ value: mode.id, label: mode.label }))]} onValueChange={(value) => setModeId(value || null)} />
               <Text style={styles.small}>Connector chats keep their own approval mode.</Text>
             </View>
           ) : null}

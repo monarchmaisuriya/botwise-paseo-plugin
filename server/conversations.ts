@@ -1,7 +1,7 @@
 import type { PluginHandlerContext } from "@getpaseo/plugin/server";
 
 type PaseoApi = PluginHandlerContext["paseo"];
-import { type Conversation, MAX_DETAIL_CHARS, MAX_REQUESTS_SHOWN, type PermissionSummary } from "../shared/bots";
+import { BOT_METADATA_KEY, type Conversation, MAX_DETAIL_CHARS, MAX_REQUESTS_SHOWN, type PermissionSummary } from "../shared/bots";
 import { ownerStarted } from "./approvals";
 import { binding, boundBotId } from "./hooks";
 import { isOwnBookkeeping, paseoToolName, toolIdentity } from "./tools";
@@ -68,6 +68,12 @@ function waitingOn(agent: Agent): number {
   return agent.waitingOn ?? agent.backgroundWork?.runningCount ?? agent.backgroundWork?.count ?? 0;
 }
 
+export function automationOf(metadata: Agent["metadata"]): string | null {
+  const value = metadata?.[BOT_METADATA_KEY];
+  const automation = value && typeof value === "object" && !Array.isArray(value) ? Reflect.get(value, "automation") : undefined;
+  return typeof automation === "string" ? automation : null;
+}
+
 export function toConversation(agent: Agent): Conversation {
   const archived = Boolean(agent.archivedAt);
   const needsYou = archived ? null : agent.pendingPermissions.length > 0 || agent.attentionReason === "permission" ? "permission" : agent.requiresAttention === undefined ? agent.status === "error" ? "error" : null : agent.requiresAttention && agent.attentionReason === "error" ? "error" : null;
@@ -88,6 +94,8 @@ export function toConversation(agent: Agent): Conversation {
     requests: archived ? [] : agent.pendingPermissions.slice(0, MAX_REQUESTS_SHOWN).map(summarizeRequest).map((summary) => ({ ...summary, rememberable: summary.rememberable && ownerStarted(binding(agent.metadata) ?? { source: "" }, agent.metadata), cwd: summary.cwd ?? agent.cwd ?? null })),
     lastError: needsYou === "error" ? clip(agent.lastError) : null,
     waitingOn: archived ? 0 : waitingOn(agent),
+    automationId: automationOf(agent.metadata),
+    background: agent.background === true,
   };
 }
 

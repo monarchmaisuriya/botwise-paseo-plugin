@@ -71,6 +71,7 @@ export function chatTooltip(chat: BotChat, place: RowPlace | null, preview: stri
   const where = place ? [...new Set([place.project, place.branch ?? place.workspace].filter((part): part is string => Boolean(part)))].join(" · ") : "";
   return [
     chatTitle(chat),
+    chat.automationId ? `${chat.runs} ${chat.runs === 1 ? "run" : "runs"}, one tab each` : "",
     `${state.text} · ${age === "now" ? "updated just now" : `updated ${age} ago`}`,
     chat.pending > 1 ? `${chat.pending} requests waiting for your approval` : "",
     runtime,
@@ -85,15 +86,19 @@ export function chatTooltip(chat: BotChat, place: RowPlace | null, preview: stri
 export type ChatMenuAction = { id: string; icon: string; label: string; hint: string; danger?: boolean; run(): void | Promise<void> };
 
 // The row menu's actions, in the order they show. Opening the bot and its chats come first; archiving last.
-export function chatMenuActions(chat: BotChat, deps: { openChat(): void; openScreen(input: { screenId: string; params?: Record<string, string> }): void; copy(text: string, what: string): void; archive(): Promise<void>; pin?(pinned: boolean): Promise<void>; rename?(): void }): ChatMenuAction[] {
+// A row for an automation's runs opens its workspace (every run is a tab there) and lists the workspaces of earlier
+// runs; it has no Archive, because archiving the one run it shows would leave the row as it was.
+export function chatMenuActions(chat: BotChat, deps: { openChat(): void; openAgent?(agentId: string): void; openScreen(input: { screenId: string; params?: Record<string, string> }): void; copy(text: string, what: string): void; archive(): Promise<void>; pin?(pinned: boolean): Promise<void>; rename?(): void }): ChatMenuAction[] {
+  const runs = Boolean(chat.automationId);
   return [
-    { id: "open", icon: "MessageSquare", label: "Open chat", hint: "Open this chat in its workspace", run: deps.openChat },
+    runs ? { id: "open", icon: "MessageSquare", label: "Open runs", hint: "Open this automation's workspace; each run is a tab", run: deps.openChat } : { id: "open", icon: "MessageSquare", label: "Open chat", hint: "Open this chat in its workspace", run: deps.openChat },
+    ...(runs && deps.openAgent ? chat.olderWorkspaces.map((older) => ({ id: `older:${older.workspaceId}`, icon: "History", label: `Older runs: ${older.title ?? older.workspaceId}`, hint: "Open a workspace that holds earlier runs of this automation", run: () => deps.openAgent!(older.agentId) })) : []),
     ...(deps.pin ? [{ id: "pin", icon: chat.pinned ? "PinOff" : "Pin", label: chat.pinned ? "Unpin chat" : "Pin chat", hint: chat.pinned ? "Let this chat move with the others again" : "Keep this chat at the top of the list", run: () => deps.pin!(!chat.pinned) }] : []),
     ...(deps.rename ? [{ id: "rename", icon: "Pencil", label: "Rename chat", hint: "Give this chat your own name in Botwise", run: deps.rename }] : []),
     { id: "bot", icon: "Bot", label: `Open ${chat.botName}`, hint: `Open ${chat.botName}'s page: items, automations and settings`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId } }) },
     { id: "chats", icon: "MessagesSquare", label: `All ${chat.botName} chats`, hint: `Every chat ${chat.botName} has had`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId, tab: "chats" } }) },
     { id: "settings", icon: "Settings", label: "Bot settings", hint: `${chat.botName}'s workers, notifications, who can ask and more`, run: () => deps.openScreen({ screenId: "bot", params: { botId: chat.botId, tab: "settings" } }) },
     { id: "copy", icon: "Copy", label: "Copy chat ID", hint: "Copy this chat's ID, for the paseo CLI or a bug report", run: () => deps.copy(chat.agentId, "Chat ID") },
-    { id: "archive", icon: "Archive", label: "Archive chat", hint: "Remove this chat from the list; it stays in History", danger: true, run: deps.archive },
+    ...(runs ? [] : [{ id: "archive", icon: "Archive", label: "Archive chat", hint: "Remove this chat from the list; it stays in History", danger: true, run: deps.archive }]),
   ];
 }

@@ -57,6 +57,7 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
     const font = fontScale(theme.fontSize);
     const actions = chatMenuActions(chat, {
       openChat,
+      openAgent: (agentId) => openScreen({ screenId: "open-chat", params: { agentId, botId: chat.botId } }),
       openScreen,
       copy: (text, what) =>
         void copyText(text).then(

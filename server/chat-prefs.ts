@@ -45,9 +45,14 @@ export class ChatPrefs {
   }
 }
 
+// The key a row's name and pin are kept under: the automation for a row of automation runs, else the chat.
+export function prefKey(chat: Pick<BotChat, "agentId" | "automationId">): string {
+  return chat.automationId ? `automation:${chat.automationId}` : chat.agentId;
+}
+
 // The owner's names and pins on chats. Ordering is selectChats's job.
 export function applyChatPrefs(chats: readonly BotChat[], prefs: ChatPrefsData): BotChat[] {
-  return chats.map((chat) => ({ ...chat, title: prefs[chat.agentId]?.title ?? chat.title, pinned: Boolean(prefs[chat.agentId]?.pinnedAt), pinnedAt: prefs[chat.agentId]?.pinnedAt ?? null }));
+  return chats.map((chat) => { const pref = prefs[prefKey(chat)]; return { ...chat, title: pref?.title ?? chat.title, pinned: Boolean(pref?.pinnedAt), pinnedAt: pref?.pinnedAt ?? null }; });
 }
 
 // Pinned chats, newest pin first; ties keep a fixed order by chat id.

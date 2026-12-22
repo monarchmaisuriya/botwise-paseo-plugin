@@ -12,13 +12,14 @@ import { Vault } from "./connectors/vault";
 import { ItemStore } from "./items";
 import { BotStore } from "./store";
 import { WorkerStore } from "./workers";
+import { withWorkspaces } from "./test-host";
 
 type Paseo = PluginHandlerContext["paseo"];
 type CreateInput = Parameters<Paseo["agents"]["create"]>[0];
 const clock = "2026-12-05T00:00:00.000Z";
 const profile = { name: "Evaluation", purpose: "Synthetic boundary checks", provider: "claude", model: "synthetic", modeId: null, cwd: "/scratch/repo", enabled: true };
 const spec = { item: 1, title: "Check result", prompt: "Run synthetic checks", branch: "evaluation" };
-const automationInput = { name: "Check", prompt: "Synthetic work", schedule: { kind: "hourly" as const, time: "00:00", day: 0, cron: "" }, runIn: "new" as const, active: true };
+const automationInput = { name: "Check", prompt: "Synthetic work", schedule: { kind: "hourly" as const, time: "00:00", day: 0, cron: "" }, runIn: "workspace" as const, active: true };
 const runInput: AutomationRun = { at: clock, status: "running", outcome: "running", agentId: "native-run", turnId: "turn-1", note: null };
 
 class FaultStore extends BotStore {
@@ -44,12 +45,12 @@ function hostBoundary(effect?: (input: CreateInput) => Promise<void>) {
     agents.set(input.agentId!, { id: input.agentId!, title: input.title, cwd: "/scratch/repo", metadata: input.metadata } as PluginHookAgent);
     return { id: input.agentId! };
   };
-  const paseo = { agents: { create, ref: (id: string) => ({
+  const paseo = withWorkspaces({ agents: { create, ref: (id: string) => ({
     refresh: async () => agents.has(id) ? { agent: agents.get(id)!, project: null } : null,
     send: async (_text: string, options: { messageId?: string }) => { receipts.push({ kind: "send", agentId: id, messageId: options.messageId }); },
     archive: async () => { throw new Error("unsupported archive invoked"); },
     reload: async () => { throw new Error("unsupported reload invoked"); },
-  }) }, providers: { waitForReady: async () => ({ entries: HOST_PROVIDERS }) } } as unknown as Paseo;
+  }) }, providers: { waitForReady: async () => ({ entries: HOST_PROVIDERS }) } }) as unknown as Paseo;
   return { paseo, receipts, agents };
 }
 

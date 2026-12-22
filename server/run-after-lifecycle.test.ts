@@ -11,7 +11,7 @@ it("starts one dependent after both scheduled runs end, including across a sched
   try {
     const bots = new BotStore(root), store = new AutomationStore(bots);
     const bot = await bots.save({ name: "Disposable chain", purpose: "Synthetic", provider: "claude", model: "test", modeId: null, enabled: true });
-    const input = { name: "Tech", prompt: "Synthetic no external actions", schedule: { kind: "weekly" as const, time: "09:00", day: 1, cron: "", timezone: "UTC" }, runIn: "week" as const, active: true };
+    const input = { name: "Tech", prompt: "Synthetic no external actions", schedule: { kind: "weekly" as const, time: "09:00", day: 1, cron: "", timezone: "UTC" }, runIn: "workspace" as const, active: true };
     const tech = await store.create(bot.id, input, new Date("2026-12-01"));
     const problems = await store.create(bot.id, { ...input, name: "Problems" }, new Date("2026-12-01"));
     const solutions = await store.create(bot.id, { ...input, name: "Solutions", after: [tech.id, problems.id] }, new Date("2026-12-01"));

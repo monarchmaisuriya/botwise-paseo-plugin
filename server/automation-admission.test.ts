@@ -14,7 +14,7 @@ beforeEach(async () => {
   bots = new BotStore(root);
   botId = (await bots.save({ name: "Test", purpose: "Synthetic", provider: "claude", model: "test", modeId: null, enabled: true })).id;
   store = new AutomationStore(bots);
-  id = (await store.create(botId, { name: "Report", prompt: "Report", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "new", active: true }, new Date("2026-01-01"))).id;
+  id = (await store.create(botId, { name: "Report", prompt: "Report", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "workspace", active: true }, new Date("2026-01-01"))).id;
 });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
@@ -30,7 +30,7 @@ it("serializes 32 racing admissions into at most20 unique reservations", async (
 it("rejects stale run placement after validating a changed automation", async () => {
   const before = (await store.list(botId))[0];
   const expected = dispatchFingerprint(before);
-  await store.update(botId, id, { runIn: "week" });
+  await store.update(botId, id, { runIn: "background" });
   const result = await store.admit(botId, id, "2026-01-02T09:00:00.000Z", attempt(), [], expected);
   expect(result.admitted).toBe(false);
   expect(result.reason).toContain("settings changed");
@@ -98,7 +98,7 @@ it("recovery preserves capacity and terminal execution cannot regress", async ()
 });
 
 it("counts reservations across all automations and rejects paused bot admission", async () => {
-  const second = await store.create(botId, { name: "Second", prompt: "Second", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "new", active: true });
+  const second = await store.create(botId, { name: "Second", prompt: "Second", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "workspace", active: true });
   for (let i = 0; i < 20; i++) await store.admit(botId, id, null, attempt());
   expect((await store.admit(botId, second.id, null, attempt())).admitted).toBe(false);
   await bots.patch(botId, { enabled: false });
