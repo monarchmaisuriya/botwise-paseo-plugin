@@ -150,16 +150,14 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
         <Text style={styles.link}>{moreOpen ? "Fewer options" : "More options"}</Text>
       </Tip>
       {moreOpen ? <View style={{ gap: 14 }}>
-      {runIn !== "home" ? <Field label="Folder" styles={styles} help="Optional subfolder of this bot's working folder where the run starts, for example jobs/research.">
+      {runIn !== "home" ? <Field label="Folder" styles={styles} help="Optional subfolder of this bot's working folder where the run starts, for example jobs/research." details="it must already exist and stay inside the bot's folder, including symlinks. Set the provider's own rules there yourself; this is not a sandbox.">
         <TextInput accessibilityLabel="Automation folder" style={styles.input} value={folder} onChangeText={setFolder} maxLength={200} autoCapitalize="none" autoCorrect={false} placeholder="Use bot working folder" />
-        <Text style={styles.small}>Details: it must already exist and stay inside the bot's folder, including symlinks. Set the provider's own rules there yourself; this is not a sandbox.</Text>
       </Field> : null}
       {runIn === "background" ? <Field label="Works on item" styles={styles} help="The report posted to Home Chat names this item, so the bot can update it.">
         <SettingsSelect label="Item" value={item === null ? "none" : String(item)} options={[{ value: "none", label: "No item" }, ...(choices.data?.items ?? []).filter((row) => isOpen(row.status) || row.number === item).map((row) => ({ value: String(row.number), label: `#${row.number} ${row.title}` }))]} onValueChange={(value) => setItem(value === "none" ? null : Number(value))} />
       </Field> : null}
       {automation ? <WebhookField botId={botId} id={automation.id} styles={styles} /> : null}
-      <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not.">
-        <Text style={styles.small}>Details: manual runs do not trigger it, and an unknown run blocks the chain. While it is set, the clock schedule is only a saved fallback.</Text>
+      <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not." details="manual runs do not trigger it, and an unknown run blocks the chain. While it is set, the clock schedule is only a saved fallback.">
         {choices.isPending ? <Text style={styles.small}>Loading this bot's automations…</Text> : null}
         {choices.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load automations: {errorText(choices.error)}. Existing selections are kept.</Text> : null}
         <View style={styles.row}>
