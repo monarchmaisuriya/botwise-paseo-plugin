@@ -44,7 +44,7 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
     const saveName = async () => {
       setBusy(true);
       try {
-        await setPrefs({ agentId: chat.agentId, title: naming ?? "" });
+        await setPrefs({ agentId: chat.agentId, title: naming ?? "", ...(chat.automationId ? { runIds: chat.runIds } : {}) });
         toast.show(naming?.trim() ? `Renamed to “${naming.trim()}”` : "Original name restored", { variant: "success" });
         close();
       } catch (error) {
@@ -66,7 +66,7 @@ export function ChatMenu({ chat, openChat, theme, close, openScreen }: Pick<Plug
         ),
       pin: async (pinned) => {
         try {
-          await setPrefs({ agentId: chat.agentId, pinned });
+          await setPrefs({ agentId: chat.agentId, pinned, ...(chat.automationId ? { runIds: chat.runIds } : {}) });
         } catch (error) {
           toast.show(`Couldn't ${pinned ? "pin" : "unpin"}: ${error instanceof Error ? error.message : String(error)}`, { variant: "error" });
           throw error;

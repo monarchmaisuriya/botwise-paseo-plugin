@@ -30,9 +30,10 @@ export function attentionFromConversations(byBot: ReadonlyMap<string, readonly C
   return [...waiting, ...rest].map(({ newest: _newest, ...bot }) => bot);
 }
 
-// The open bot chats (not archived) of turned-on bots. Paseo reports every agent that is not loaded in memory as
-// "closed", so that status does not mean the chat is finished. For the sidebar's Bot chats section, for the sidebar's Bot chats section: every chat that
-// needs the owner, newest first, then the newest others up to `limit` in all. `total` counts every open chat.
+// The open bot chats (not archived) of turned-on bots, for the sidebar's Bot chats section. Paseo reports every agent
+// that is not loaded in memory as "closed", so that status does not mean the chat is finished. Rows: every one that
+// needs the owner, newest first, then the newest others up to `limit` in all; tab runs of one automation share a row.
+// `total` counts every open chat, each run included.
 export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS, options: { sort: "attention" | "recent" } = { sort: "attention" }, automationNames: ReadonlyMap<string, string> = new Map()): { chats: BotChat[]; total: number } {
   const byId = new Map(bots.filter((bot) => bot.enabled).map((bot) => [bot.id, bot]));
   const chats: BotChat[] = [];
@@ -57,7 +58,8 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
       chats[index] = automationRow(toChat(botId, bot, newest[0]), automationId, newest, automationNames.get(automationId));
     }
   }
-  return selectChats(chats, options, limit);
+  const open = [...byBot].filter(([botId]) => byId.has(botId)).reduce((sum, [, conversations]) => sum + conversations.filter((conversation) => !conversation.archived).length, 0);
+  return { ...selectChats(chats, options, limit), total: open };
 }
 
 // The row for every tab run of one automation (runs sorted newest first). It shows the newest run that needs the
@@ -80,6 +82,7 @@ function automationRow(newest: BotChat, automationId: string, runs: readonly Con
     updatedAt: runs[0].updatedAt,
     automationId,
     runs: runs.length,
+    runIds: runs.map((run) => run.agentId),
     olderWorkspaces: [...olderWorkspaces.values()],
   };
 }
@@ -106,6 +109,7 @@ function toChat(botId: string, bot: BotFields, conversation: Conversation): BotC
     pinnedAt: null,
     automationId: null,
     runs: 1,
+    runIds: [],
     olderWorkspaces: [],
   };
 }

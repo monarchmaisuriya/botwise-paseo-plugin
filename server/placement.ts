@@ -67,7 +67,7 @@ export function botChatsWorkspace(paseo: Paseo, bots: BotStore, bot: Bot): Promi
     if (saved) {
       const workspace = await paseo.workspaces.ref(saved).refresh();
       if (workspace && !workspace.archivingAt) {
-        if (!ownedBy(workspace, current.id, "chats", true)) throw new Error(`Saved chats workspace ${saved} for ${current.name} is not marked as this bot's. Nothing was started.`);
+        if (!ownedBy(workspace, current.id, "chats", true)) throw new Error(`Saved chats workspace ${saved} for ${current.name} is not marked as this bot's. Nothing was started. To start a new one, remove "chatsWorkspaceId" from ${current.id}/bot.json in the Botwise data folder.`);
         if (await sameDirectory(workspace.workspaceDirectory, cwd)) return saved;
       }
     }

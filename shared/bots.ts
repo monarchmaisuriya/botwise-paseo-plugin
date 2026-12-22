@@ -540,6 +540,8 @@ export const botChatSchema = z.object({
   // Set on a row that stands for every tab run of one automation; the row shows one of them (agentId).
   automationId: z.string().nullable().default(null),
   runs: z.number().int().positive().default(1),
+  // Every run the row stands for, newest first; a pin or name saved on one of them before the row existed still shows.
+  runIds: z.array(z.string()).default([]),
   // Workspaces of that automation's earlier runs other than the row's own (dated weekly workspaces, an old folder),
   // with the newest run in each, so they stay one click from the row.
   olderWorkspaces: z.array(z.object({ workspaceId: z.string(), title: z.string().nullable(), agentId: z.string() })).default([]),
@@ -550,7 +552,8 @@ export type BotChat = z.infer<typeof botChatSchema>;
 // name and pin belong to the automation's row, so every run of it shares them.
 export const chatPrefsRpc = defineRpc({
   name: "botwise.chat.prefs",
-  input: z.object({ agentId: z.string().min(1), title: z.string().max(120).optional(), pinned: z.boolean().optional() }),
+  // runIds: the other runs a row stands for, whose older single-run names and pins move to the row.
+  input: z.object({ agentId: z.string().min(1), title: z.string().max(120).optional(), pinned: z.boolean().optional(), runIds: z.array(z.string().min(1)).max(1000).optional() }),
   output: z.object({ ok: z.literal(true) }),
 });
 export const MAX_SIDEBAR_CHATS = 30;

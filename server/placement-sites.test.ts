@@ -104,3 +104,19 @@ it("pins and renames a tab run under its automation, and a background run under 
   expect(Object.keys(saved).sort()).toEqual(["automation:weekly-build", "hidden"]);
   expect(saved["automation:weekly-build"]).toMatchObject({ title: "Build report", pinnedAt: expect.any(String) });
 });
+
+it("moves an older single-run pin to the automation's row when the row is pinned, ignoring ids that are not its runs", async () => {
+  const { chatPrefsRpc } = await import("../shared/bots");
+  const { ChatPrefs } = await import("./chat-prefs");
+  const bot = await scout();
+  const prefs = new ChatPrefs(bots, join(root, "chats.json"));
+  await prefs.pin("dec-14", true, new Date("2026-12-14T00:00:00Z"));
+  await prefs.pin("unrelated", true, new Date("2026-12-14T00:00:00Z"));
+  const run = { metadata: { botwise: { botId: bot.id, automation: "weekly-build" } }, background: false };
+  const agents: Record<string, unknown> = { "dec-21": run, "dec-14": run, unrelated: { metadata: { botwise: { botId: bot.id } }, background: false } };
+  const paseo = { agents: { ref: (id: string) => ({ refresh: async () => (agents[id] ? { agent: { id, ...(agents[id] as object) } } : null) }) } };
+  const handlers = new Map<string, Function>();
+  registerRpcs({ handle: (contract: { name: string }, handler: Function) => { handlers.set(contract.name, handler); return () => {}; } } as never, { getStore: async () => bots, getStores: async () => ({ bots }), connect: () => {}, afterAnswer: async () => {} } as never);
+  await handlers.get(chatPrefsRpc.name)!({ agentId: "dec-21", pinned: false, runIds: ["dec-21", "dec-14", "unrelated"] }, { paseo });
+  expect(Object.keys(await prefs.read()).sort()).toEqual(["unrelated"]);
+});

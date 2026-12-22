@@ -7,7 +7,7 @@ import { providerIcon } from "./provider-icons";
 import { liftOutOfRail, placeFor } from "./rail-lift";
 import { sidebarSettings } from "../shared/bots";
 
-const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, pinned: false, pinnedAt: null, automationId: null, runs: 1, olderWorkspaces: [], ...fields });
+const chat = (agentId: string, fields: Partial<BotChat> = {}): BotChat => ({ agentId, botId: "scout-aaaaaa", botName: "Scout", avatar: { mascot: "spark", color: "#b3dbf4" }, title: null, status: "idle", needsYou: null, updatedAt: "2026-12-01T10:00:00Z", source: "app", workspaceId: null, provider: "claude", model: "claude-opus-5", pending: 0, waitingOn: 0, pinned: false, pinnedAt: null, automationId: null, runs: 1, runIds: [], olderWorkspaces: [], ...fields });
 
 describe("Bot chats section", () => {
   it("restores the avatar, age, preview and workspace metadata expected by Morphise", () => {

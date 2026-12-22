@@ -154,3 +154,20 @@ it("only exact previously observed turn evidence resolves interrupted unknown ex
   expect(await store.completeTurn(botId, id, run!.at, "child", "turn", "succeeded", null)).toBe(true);
   expect((await store.list(botId))[0].runs[0]).toMatchObject({ outcome: "succeeded", phase: "ended" });
 });
+
+it("forgets a deleted automation's workspace entry, by either delete path, and keeps the others", async () => {
+  const second = (await store.create(botId, { name: "Second", prompt: "Second", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "workspace", active: true })).id;
+  await bots.setAutomationWorkspace(botId, id, "ws-first");
+  await bots.setAutomationWorkspace(botId, second, "ws-second");
+  await store.remove(botId, id);
+  expect((await bots.get(botId)).automationWorkspaces).toEqual({ [second]: "ws-second" });
+  await store.reviewed(botId, second, JSON.stringify((await store.list(botId)).find((row) => row.id === second)), "delete");
+  expect((await bots.get(botId)).automationWorkspaces).toEqual({});
+});
+
+it("approves a reviewed change whose preview was saved with an old run setting", async () => {
+  const row = (await store.list(botId)).find((automation) => automation.id === id)!;
+  const savedBeforeUpgrade = JSON.stringify({ ...row, runIn: "week" });
+  await expect(store.reviewed(botId, id, savedBeforeUpgrade, "pause")).resolves.toMatchObject({ active: false });
+  await expect(store.reviewed(botId, id, JSON.stringify({ ...row, name: "Changed" }), "resume")).rejects.toThrow("changed since the preview");
+});

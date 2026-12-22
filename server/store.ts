@@ -324,6 +324,15 @@ export class BotStore {
     });
   }
 
+  // Drops a deleted automation's workspace entry. Called from inside serialize (the automation store's change), so it
+  // writes directly; the workspace itself keeps its tabs.
+  async forgetAutomationWorkspaceLocked(id: string, automationId: string): Promise<void> {
+    const current = await this.get(id);
+    if (!current.automationWorkspaces || !(automationId in current.automationWorkspaces)) return;
+    const { [automationId]: _gone, ...rest } = current.automationWorkspaces;
+    await this.writeAtomic(join(this.dir(id), "bot.json"), `${JSON.stringify(botSchema.parse({ ...current, automationWorkspaces: rest }), null, 2)}\n`);
+  }
+
   async readFile(id: string, kind: FileKind): Promise<BotFile> {
     await this.get(id);
     const text = await readFile(join(this.dir(id), FILE_NAMES[kind]), "utf8").catch((error: unknown) => {

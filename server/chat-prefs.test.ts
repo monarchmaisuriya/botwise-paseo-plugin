@@ -11,7 +11,7 @@ let prefs: ChatPrefs;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), "botwise-chatprefs-")); prefs = new ChatPrefs(new BotStore(root), join(root, "chats.json")); });
 afterEach(async () => { await rm(root, { recursive: true, force: true }); });
 
-const chat = (agentId: string, updatedAt: string, fields: Partial<BotChat> = {}) => ({ agentId, botId: "b", botName: "Scout", title: `Scout · ${agentId}`, status: "idle", needsYou: null, updatedAt, source: "app", avatar: { mascot: "spark", color: "#aabbcc" }, workspaceId: null, provider: "", model: null, pending: 0, waitingOn: 0, ...fields }) as BotChat;
+const chat = (agentId: string, updatedAt: string, fields: Partial<BotChat> = {}) => ({ agentId, botId: "b", botName: "Scout", title: `Scout · ${agentId}`, status: "idle", needsYou: null, updatedAt, source: "app", avatar: { mascot: "spark", color: "#aabbcc" }, workspaceId: null, provider: "", model: null, pending: 0, waitingOn: 0, runIds: [], ...fields }) as BotChat;
 
 describe("chat names and pins", () => {
   it("renames a chat, and an empty name restores the original", async () => {
@@ -38,6 +38,16 @@ describe("chat names and pins", () => {
     expect(row).toMatchObject({ pinned: true, title: "Build report" });
     const [other] = applyChatPrefs([chat("dec-21", "2026-12-21")], await prefs.read());
     expect(other).toMatchObject({ pinned: false, title: "Scout · dec-21" });
+  });
+
+  it("shows a pin or name saved on one run before its automation had a row, and moves it to the row", async () => {
+    await prefs.pin("dec-14", true, new Date("2026-12-14T00:00:00Z"));
+    await prefs.rename("dec-14", "Old name");
+    const row = async () => applyChatPrefs([chat("dec-21", "2026-12-21", { automationId: "weekly-build", runs: 2, runIds: ["dec-21", "dec-14"] })], await prefs.read())[0];
+    expect(await row()).toMatchObject({ pinned: true, title: "Old name" });
+    await prefs.moveToRow(["dec-21", "dec-14"], "automation:weekly-build");
+    expect(Object.keys(await prefs.read())).toEqual(["automation:weekly-build"]);
+    expect(await row()).toMatchObject({ pinned: true, title: "Old name" });
   });
 
   it("re-pinning keeps the original pin time", async () => {

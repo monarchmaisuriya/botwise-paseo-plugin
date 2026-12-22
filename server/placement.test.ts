@@ -116,7 +116,7 @@ it("refuses a saved chats workspace not marked as this bot's", async () => {
   const f = await setup();
   const first = await botChatsWorkspace(f.paseo as never, f.bots, f.bot);
   f.workspaces.get(first)!.metadata = { botwise: { botId: "other-bot", chats: true } };
-  await expect(botChatsWorkspace(f.paseo as never, f.bots, f.bot)).rejects.toThrow("not marked");
+  await expect(botChatsWorkspace(f.paseo as never, f.bots, f.bot)).rejects.toThrow(`not marked as this bot's. Nothing was started. To start a new one, remove "chatsWorkspaceId" from ${f.bot.id}/bot.json`);
 });
 
 it("gives each worker its own hidden worktree workspace", async () => {

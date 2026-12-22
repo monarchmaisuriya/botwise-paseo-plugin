@@ -151,8 +151,8 @@ describe("one row per automation", () => {
     const byBot = new Map([["scout-aaaaaa", [run("dec-21", "2026-12-21T04:00:00Z"), run("dec-14", "2026-12-14T04:00:00Z"), run("dec-07", "2026-12-07T04:00:00Z", { workspaceId: "old-week" }), conversation("chat", null, "2026-12-20T00:00:00Z")]]]);
     const { chats, total } = recentChats(byBot, [scout], undefined, undefined, new Map([["weekly-build", "Weekly Build Update"]]));
     expect(chats.map((chat) => chat.agentId)).toEqual(["dec-21", "chat"]);
-    expect(chats[0]).toMatchObject({ title: "Weekly Build Update", automationId: "weekly-build", runs: 3, workspaceId: "own", olderWorkspaces: [{ workspaceId: "old-week", agentId: "dec-07" }] });
-    expect(total).toBe(2);
+    expect(chats[0]).toMatchObject({ title: "Weekly Build Update", automationId: "weekly-build", runs: 3, runIds: ["dec-21", "dec-14", "dec-07"], workspaceId: "own", olderWorkspaces: [{ workspaceId: "old-week", agentId: "dec-07" }] });
+    expect(total).toBe(4);
   });
 
   it("finds the newest run whatever order the runs arrive in", () => {
@@ -160,7 +160,7 @@ describe("one row per automation", () => {
     expect(recentChats(byBot, [scout]).chats).toMatchObject([{ agentId: "dec-22", workspaceId: "own", updatedAt: "2026-12-22T16:45:00Z", olderWorkspaces: [{ workspaceId: "old-week", agentId: "dec-21" }] }]);
   });
 
-  it("shows the run that needs attention over a newer finished run", () => {
+  it("shows a failed run over newer finished runs, until a newer run also needs the owner", () => {
     const byBot = new Map([["scout-aaaaaa", [run("newer", "2026-12-21T04:00:00Z"), run("failed", "2026-12-14T04:00:00Z", { needsYou: "error" })]]]);
     expect(recentChats(byBot, [scout]).chats).toMatchObject([{ agentId: "failed", needsYou: "error", runs: 2 }]);
   });
