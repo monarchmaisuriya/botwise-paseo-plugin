@@ -155,6 +155,11 @@ describe("one row per automation", () => {
     expect(total).toBe(2);
   });
 
+  it("finds the newest run whatever order the runs arrive in", () => {
+    const byBot = new Map([["scout-aaaaaa", [run("dec-21", "2026-12-21T04:00:00Z", { workspaceId: "old-week" }), run("dec-22", "2026-12-22T16:45:00Z")]]]);
+    expect(recentChats(byBot, [scout]).chats).toMatchObject([{ agentId: "dec-22", workspaceId: "own", updatedAt: "2026-12-22T16:45:00Z", olderWorkspaces: [{ workspaceId: "old-week", agentId: "dec-21" }] }]);
+  });
+
   it("shows the run that needs attention over a newer finished run", () => {
     const byBot = new Map([["scout-aaaaaa", [run("newer", "2026-12-21T04:00:00Z"), run("failed", "2026-12-14T04:00:00Z", { needsYou: "error" })]]]);
     expect(recentChats(byBot, [scout]).chats).toMatchObject([{ agentId: "failed", needsYou: "error", runs: 2 }]);

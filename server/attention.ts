@@ -48,39 +48,19 @@ export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>,
         if (group) { group.push(conversation); continue; }
         groups.set(conversation.automationId, [conversation]);
       }
-      chats.push({
-        agentId: conversation.agentId,
-        botId,
-        botName: bot.name,
-        avatar: bot.avatar ?? { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR },
-        title: conversation.title,
-        status: conversation.status,
-        needsYou: conversation.needsYou,
-        requiresAttention: conversation.requiresAttention,
-        attentionReason: conversation.attentionReason,
-        updatedAt: conversation.updatedAt,
-        source: conversation.source,
-        workspaceId: conversation.workspaceId,
-        provider: conversation.provider,
-        model: conversation.model,
-        pending: conversation.requests.length,
-        waitingOn: conversation.waitingOn,
-        pinned: false,
-        pinnedAt: null,
-        automationId: null,
-        runs: 1,
-        olderWorkspaces: [],
-      });
+      chats.push(toChat(botId, bot, conversation));
     }
     for (const [automationId, runs] of groups) {
+      // The row stands where its first-listed run was pushed; the runs are ordered here, since callers' order is not.
       const index = chats.findIndex((chat) => chat.agentId === runs[0].agentId);
-      chats[index] = automationRow(chats[index], automationId, runs, automationNames.get(automationId));
+      const newest = [...runs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      chats[index] = automationRow(toChat(botId, bot, newest[0]), automationId, newest, automationNames.get(automationId));
     }
   }
   return selectChats(chats, options, limit);
 }
 
-// The row for every tab run of one automation (runs come newest first). It shows the newest run that needs the
+// The row for every tab run of one automation (runs sorted newest first). It shows the newest run that needs the
 // owner, else the newest run; the row's workspace is the newest run's.
 function automationRow(newest: BotChat, automationId: string, runs: readonly Conversation[], name: string | undefined): BotChat {
   const shown = runs.find((run) => ["needs_input", "failed", "attention"].includes(chatStatus(run))) ?? runs[0];
@@ -101,6 +81,32 @@ function automationRow(newest: BotChat, automationId: string, runs: readonly Con
     automationId,
     runs: runs.length,
     olderWorkspaces: [...olderWorkspaces.values()],
+  };
+}
+
+function toChat(botId: string, bot: BotFields, conversation: Conversation): BotChat {
+  return {
+    agentId: conversation.agentId,
+    botId,
+    botName: bot.name,
+    avatar: bot.avatar ?? { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR },
+    title: conversation.title,
+    status: conversation.status,
+    needsYou: conversation.needsYou,
+    requiresAttention: conversation.requiresAttention,
+    attentionReason: conversation.attentionReason,
+    updatedAt: conversation.updatedAt,
+    source: conversation.source,
+    workspaceId: conversation.workspaceId,
+    provider: conversation.provider,
+    model: conversation.model,
+    pending: conversation.requests.length,
+    waitingOn: conversation.waitingOn,
+    pinned: false,
+    pinnedAt: null,
+    automationId: null,
+    runs: 1,
+    olderWorkspaces: [],
   };
 }
 
