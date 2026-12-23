@@ -289,7 +289,7 @@ describe("BotStore 2.0 fields", () => {
     expect(read).toMatchObject({ ...old, firstRun: false, lookAround: { on: false }, tidyUp: { on: false }, homeChatId: null, whoCanAsk: [] });
   });
 
-  it("reads a 2.0.0 picture id as one of today's pictures, and an unknown one as the default", async () => {
+  it("reads a 0.0.0 picture id as one of today's pictures, and an unknown one as the default", async () => {
     const bot = await store.save(input);
     const path = join(root, "bots", bot.id, "bot.json");
     const saved = JSON.parse(await readFile(path, "utf8"));

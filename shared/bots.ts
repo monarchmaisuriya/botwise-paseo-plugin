@@ -44,7 +44,7 @@ export type FileKind = z.infer<typeof fileKindSchema>;
 // Botwise's own bot pictures (client/avatars.ts) and tile colors.
 export const MASCOTS = ["spark",  "bolt",  "pip",  "echo",  "nova",  "sprout",  "quill",  "rivet",  "beam",  "juno",  "scout",  "orbit",  "patch",  "tally",  "fable",  "gizmo",  "lumen",  "mochi",  "cobalt",  "pebble"] as const;
 export const DEFAULT_MASCOT = "spark";
-// Picture ids used by Botwise 2.0.0, read as the picture in the same place in today's list.
+// Picture ids used by Botwise 0.0.0, read as the picture in the same place in today's list.
 const RETIRED_MASCOTS: Record<string, (typeof MASCOTS)[number]> = {"A1":  "spark",  "B1":  "bolt",  "D1":  "pip",  "E1":  "echo",  "F1":  "nova",  "G1":  "sprout",  "H1":  "quill",  "H2":  "rivet",  "I1":  "beam",  "J1":  "juno",  "K2":  "scout",  "L2":  "orbit",  "M1":  "patch",  "N1":  "tally",  "O1":  "fable",  "P3":  "gizmo",  "Q1":  "lumen",  "R3":  "mochi",  "S2":  "cobalt",  "T1":  "pebble"};
 export const DEFAULT_AVATAR_COLOR = "#b3dbf4";
 export const AVATAR_COLORS = [DEFAULT_AVATAR_COLOR, "#ffffff", "#c9b8e8", "#f4c4cf", "#f8cfa8", "#f6e3a1", "#c5dfb5", "#b5e3d8", "#8fa3b8", "#3a3f4b", "#1f2126"] as const;

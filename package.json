@@ -1,7 +1,7 @@
 {
   "name": "botwise",
   "private": true,
-  "version": "2.29.0",
+  "version": "0.29.0",
   "description": "Personal bots and guided multi-step workflows for Paseo, with a decision inbox, tracked runs, owner approvals, scripts and bounded execution controls.",
   "files": [
     "paseo-plugin.json",

@@ -31,7 +31,7 @@ export const proposalChangeSchema = z.discriminatedUnion("kind", [
 export const proposalSchema = z.object({ id: z.string(), botId: botIdSchema, agentId: z.string(), title: z.string(), change: proposalChangeSchema, before: z.string().nullable().default(null), state: z.enum(["pending", "applying", "applied", "rejected", "uncertain"]), createdAt: z.string(), result: z.string().nullable() });
 export type Proposal = z.infer<typeof proposalSchema>;
 export const proposalsRpc = defineRpc({ name: "botwise.proposals.list", input: z.object({ botId: botIdSchema }), output: z.object({ proposals: z.array(proposalSchema) }) });
-// Removes workspace requests from every bot's proposed changes, which Botwise 2.27.0 and older cannot read.
+// Removes workspace requests from every bot's proposed changes, which Botwise 0.27.0 and older cannot read.
 export const prepareDowngradeRpc = defineRpc({ name: "botwise.proposals.prepare-downgrade", input: z.object({}), output: z.object({ removed: z.number() }) });
 export const proposalActionRpc = defineRpc({ name: "botwise.proposals.action", input: z.object({ botId: botIdSchema, id: z.string(), action: z.enum(["approve", "reject"]) }), output: z.object({ proposal: proposalSchema }) });
 
