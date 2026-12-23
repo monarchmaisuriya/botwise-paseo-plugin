@@ -40,6 +40,30 @@ it("archives an empty weekly workspace with exact bot metadata after first-tab f
   expect(result.failures).toEqual([]);
 });
 
+it.each([
+  ["an automation workspace", { botId: "test-aaaaaa", automation: "weekly-build" }],
+  ["a chats workspace", { botId: "test-aaaaaa", chats: true }],
+])("archives an empty %s marked with the deleted bot's metadata", async (_case, metadata) => {
+  const f = fixture([], [{ id: "own", workspaceKind: "directory", metadata: { botwise: metadata } } as never]);
+  const result = await archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true });
+  expect(f.archivedWorkspaces).toEqual(["own"]);
+  expect(result.failures).toEqual([]);
+});
+
+it("lists a worker's empty worktree workspace as left open, never archiving it", async () => {
+  const f = fixture([], [{ id: "worker", workspaceKind: "worktree", metadata: { botwise: { botId: "test-aaaaaa", worker: "attempt-1" } } } as never]);
+  const result = await archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true });
+  expect(f.archivedWorkspaces).toEqual([]);
+  expect(result.leftOpen).toEqual([{ id: "worker", kind: "worktree" }]);
+});
+
+it("ignores an empty workspace another bot owns", async () => {
+  const f = fixture([], [{ id: "other", workspaceKind: "directory", metadata: { botwise: { botId: "other-bbbbbb", chats: true } } } as never]);
+  const result = await archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true });
+  expect(f.archivedWorkspaces).toEqual([]);
+  expect(result.leftOpen).toEqual([]);
+});
+
 it("refuses cascade archive of an unrelated descendant before touching chats", async () => {
   const f = fixture([agent("parent", "test-aaaaaa", "home"), agent("owner-child", null, "other", null, "parent")]);
   await expect(archiveFor(f.paseo as never, ["test-aaaaaa"], { stopOnFailure: true })).rejects.toThrow("unrelated descendant");

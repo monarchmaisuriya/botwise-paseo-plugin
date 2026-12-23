@@ -1,13 +1,13 @@
 import { useRpc } from "@getpaseo/plugin/client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { automationActionRpc, automationSaveRpc, automationWebhookRpc, homeRpc, listProvidersRpc, providerControlsRpc, type AutomationView } from "../shared/bots";
 import { isOpen } from "../shared/items";
 import { copyText, SettingsSelect, SettingsSwitch, TextInput, useToast } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { compileRecurrence, defaultRecurrence, parseRecurrence, recurrenceError, RECURRENCE_DAYS, RECURRENCE_MONTHS, summarizeRecurrence, type Recurrence, type RecurrenceKind } from "../shared/automation-recurrence";
-import { Button, Chip, errorText, Field, type Styles } from "./ui";
+import { Button, Chip, errorText, Field, Tip, type Styles } from "./ui";
 
 const KINDS: Array<{ id: RecurrenceKind; label: string }> = [
   { id: "interval", label: "Every N minutes" },
@@ -73,6 +73,12 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
   const listControls = useRpc(providerControlsRpc);
   const controls = useQuery({ queryKey: ["bots", "automation-controls", runtime?.provider, runtime?.model, runtime?.modeId, runtime?.thinkingOptionId], queryFn: () => listControls({ provider: runtime!.provider, model: runtime!.model, modeId: runtime!.modeId, thinkingOptionId: runtime!.thinkingOptionId, cwd: "." }), enabled: runIn !== "home" && runtime !== null });
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // Opens by itself when any setting inside it is not its default, so a saved choice is never hidden.
+  const [moreOpen, setMoreOpen] = useState(() => Boolean(automation && (automation.folder || automation.item != null || automation.after?.length || (automation.overlapPolicy ?? "allow") !== "allow" || automation.runtime)));
+  // A live webhook is read separately (the same query WebhookField uses), and opens the section once it is known.
+  const readWebhook = useRpc(automationWebhookRpc);
+  const webhook = useQuery({ queryKey: ["bots", "webhook", botId, automation?.id], queryFn: () => readWebhook({ botId, id: automation!.id, action: "get" }), enabled: Boolean(automation) });
+  useEffect(() => { if (webhook.data?.url) setMoreOpen(true); }, [webhook.data?.url]);
   const done = async () => {
     await queryClient.invalidateQueries({ queryKey: ["bots"] });
     onDone();
@@ -133,19 +139,25 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
       <Field label="Runs in" styles={styles}>
         <View accessibilityRole="radiogroup" style={styles.row}>
           <Chip label="Home Chat" on={runIn === "home"} styles={styles} onPress={() => setRunIn("home")} />
-          <Chip label="A new chat each time" on={runIn === "new"} styles={styles} onPress={() => setRunIn("new")} />
+          <Chip label="Its own workspace" on={runIn === "workspace"} styles={styles} onPress={() => setRunIn("workspace")} />
           <Chip label="In the background" on={runIn === "background"} styles={styles} onPress={() => setRunIn("background")} />
-          <Chip label="This week's workspace" on={runIn === "week"} styles={styles} onPress={() => setRunIn("week")} />
         </View>
       </Field>
-      {runIn !== "home" ? <Field label="Folder" styles={styles} help="Optional subfolder of this bot's working folder, for example jobs/research. It must already exist and stay inside that folder, including symlinks. The run starts there; configure complete provider rules there yourself. This is not a sandbox. Weekly runs use a separate workspace per folder.">
+      {runIn === "background" ? <Text style={styles.small}>A fresh agent each run, hidden from the workspace list. Its final report is posted to Home Chat and starts a reply there.</Text> : null}
+      {runIn === "workspace" ? <Text style={styles.small}>Each run opens as a new tab in this automation's own workspace, reached from the Bots sidebar. No report is sent to Home Chat.</Text> : null}
+      {runIn === "home" ? <Text style={styles.small}>Uses the Home Chat's model and permissions. Delivery is tracked, not task completion.</Text> : null}
+      <Tip styles={styles} accessibilityRole="button" accessibilityLabel="More options" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen(!moreOpen)} style={{ paddingVertical: 6, alignSelf: "flex-start" }}>
+        <Text style={styles.link}>{moreOpen ? "Fewer options" : "More options"}</Text>
+      </Tip>
+      {moreOpen ? <View style={{ gap: 14 }}>
+      {runIn !== "home" ? <Field label="Folder" styles={styles} help="Optional subfolder of this bot's working folder where the run starts, for example jobs/research." details="it must already exist and stay inside the bot's folder, including symlinks. Set the provider's own rules there yourself; this is not a sandbox.">
         <TextInput accessibilityLabel="Automation folder" style={styles.input} value={folder} onChangeText={setFolder} maxLength={200} autoCapitalize="none" autoCorrect={false} placeholder="Use bot working folder" />
       </Field> : null}
       {runIn === "background" ? <Field label="Works on item" styles={styles} help="The report posted to Home Chat names this item, so the bot can update it.">
         <SettingsSelect label="Item" value={item === null ? "none" : String(item)} options={[{ value: "none", label: "No item" }, ...(choices.data?.items ?? []).filter((row) => isOpen(row.status) || row.number === item).map((row) => ({ value: String(row.number), label: `#${row.number} ${row.title}` }))]} onValueChange={(value) => setItem(value === "none" ? null : Number(value))} />
       </Field> : null}
       {automation ? <WebhookField botId={botId} id={automation.id} styles={styles} /> : null}
-      <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not. Manual runs do not trigger it. The clock schedule is then only a saved fallback; timezone still selects the weekly workspace. Unknown runs block the chain. Weekly-workspace chains require the same timezone and week for all prerequisites.">
+      <Field label="Run after" styles={styles} help="Starts once after every selected automation's scheduled run has ended, success or not." details="manual runs do not trigger it, and an unknown run blocks the chain. While it is set, the clock schedule is only a saved fallback.">
         {choices.isPending ? <Text style={styles.small}>Loading this bot's automations…</Text> : null}
         {choices.error ? <Text accessibilityRole="alert" style={styles.danger}>Could not load automations: {errorText(choices.error)}. Existing selections are kept.</Text> : null}
         <View style={styles.row}>
@@ -161,10 +173,8 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           <Chip label="Skip while active or unknown" on={overlapPolicy === "skip"} styles={styles} onPress={() => setOverlapPolicy("skip")} />
         </View>
       </Field>
-      {runIn === "background" ? <Text style={styles.small}>A fresh agent each run, hidden from the workspace list. Its final report is posted to Home Chat and starts a reply there. Run permissions are available from the bot's Chats tab.</Text> : null}
-      {runIn === "week" ? <Text style={styles.small}>Opens this run as a tab in the workspace for this week's Monday, named after the bot and date. Automations in this mode share that workspace. Uses this schedule's timezone; no report is sent to Home Chat.</Text> : null}
-      {runIn === "home" ? <Text style={styles.small}>Uses the Home Chat's existing model and permissions. Delivery is tracked, not task completion.</Text> : <View style={{ gap: 8 }}>
-        <SettingsSelect label="Run model" value={runtime?.provider ?? ""} options={[{ value: "", label: "Use bot settings" }, ...(providers.data?.providers.filter((row) => row.supported).map((row) => ({ value: row.id, label: row.label })) ?? [])]} onValueChange={(value) => { const provider = providers.data?.providers.find((row) => row.id === value); setRuntime(provider?.defaultModel ? { provider: value, model: provider.defaultModel, modeId: null, thinkingOptionId: null, providerOptions: {} } : null); }} />
+      {runIn === "home" ? null : <View style={{ gap: 8 }}>
+        <SettingsSelect label="Provider" value={runtime?.provider ?? ""} options={[{ value: "", label: "Same as bot" }, ...(providers.data?.providers.filter((row) => row.supported).map((row) => ({ value: row.id, label: row.label })) ?? [])]} onValueChange={(value) => { const provider = providers.data?.providers.find((row) => row.id === value); setRuntime(provider?.defaultModel ? { provider: value, model: provider.defaultModel, modeId: null, thinkingOptionId: null, providerOptions: {} } : null); }} />
         {runtime && selectedProvider ? <>
           <SettingsSelect label="Model" value={runtime.model} options={selectedProvider.models.map((row) => ({ value: row.id, label: row.label }))} onValueChange={(model) => setRuntime({ ...runtime, model, thinkingOptionId: null })} />
           <SettingsSelect label="Permissions" value={runtime.modeId ?? ""} options={[{ value: "", label: "Provider default" }, ...selectedProvider.modes.map((row) => ({ value: row.id, label: row.label }))]} onValueChange={(modeId) => setRuntime({ ...runtime, modeId: modeId || null })} />
@@ -173,6 +183,7 @@ export function AutomationEditor({ botId, automation, styles, onDone }: { botId:
           {controls.error ? <Text style={styles.danger}>Could not load provider controls: {errorText(controls.error)}</Text> : null}
         </> : null}
       </View>}
+      </View> : null}
       {submit.error ? <Text style={styles.danger}>{errorText(submit.error)}</Text> : null}
       {remove.error ? <Text style={styles.danger}>{errorText(remove.error)}</Text> : null}
       <View style={styles.spread}>

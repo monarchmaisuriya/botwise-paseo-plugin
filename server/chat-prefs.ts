@@ -39,15 +39,39 @@ export class ChatPrefs {
     });
   }
 
+  // Moves a name and pin saved on single runs to their automation's row key, so one row has one pin. Kept when the row
+  // already has its own; the run entries are dropped either way.
+  async moveToRow(runIds: readonly string[], key: string): Promise<void> {
+    await this.change((data) => {
+      for (const id of runIds) {
+        const pref = data[id];
+        if (!pref) continue;
+        data[key] = { title: data[key]?.title ?? pref.title, pinnedAt: data[key]?.pinnedAt ?? pref.pinnedAt };
+        delete data[id];
+      }
+    });
+  }
+
   // Drops names and pins for chats no longer listed (archived or deleted).
   forget(live: ReadonlySet<string>): Promise<void> {
     return this.change((data) => { for (const id of Object.keys(data)) if (!live.has(id)) delete data[id]; });
   }
 }
 
+// The key a row's name and pin are kept under: the automation for a row of automation runs, else the chat.
+export function prefKey(chat: Pick<BotChat, "agentId" | "automationId">): string {
+  return chat.automationId ? `automation:${chat.automationId}` : chat.agentId;
+}
+
 // The owner's names and pins on chats. Ordering is selectChats's job.
+// A row of automation runs also shows a pin or name saved on one of its runs before the row existed (newest run first).
 export function applyChatPrefs(chats: readonly BotChat[], prefs: ChatPrefsData): BotChat[] {
-  return chats.map((chat) => ({ ...chat, title: prefs[chat.agentId]?.title ?? chat.title, pinned: Boolean(prefs[chat.agentId]?.pinnedAt), pinnedAt: prefs[chat.agentId]?.pinnedAt ?? null }));
+  return chats.map((chat) => {
+    const keys = [prefKey(chat), ...(chat.automationId ? chat.runIds : [])];
+    const title = keys.map((key) => prefs[key]?.title).find(Boolean);
+    const pinnedAt = keys.map((key) => prefs[key]?.pinnedAt).find(Boolean) ?? null;
+    return { ...chat, title: title ?? chat.title, pinned: Boolean(pinnedAt), pinnedAt };
+  });
 }
 
 // Pinned chats, newest pin first; ties keep a fixed order by chat id.

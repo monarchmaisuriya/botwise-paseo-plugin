@@ -8,6 +8,7 @@ import { MAX_CLOSED_KEPT } from "../shared/items";
 import { ItemStore } from "./items";
 import { BotStore } from "./store";
 import { WorkerStore, workerRevision } from "./workers";
+import { withWorkspaces } from "./test-host";
 
 type Paseo = PluginHandlerContext["paseo"];
 type CreateInput = Parameters<Paseo["agents"]["create"]>[0];
@@ -26,7 +27,7 @@ function native(create = vi.fn(async (input: CreateInput) => ({ id: input.agentI
   const send = vi.fn();
   const ref = vi.fn((_id: string) => ({ refresh, archive, reload, send }));
   const waitForReady = vi.fn(async () => ({ entries: [{ provider: "codex", modes: [{ id: "auto" }, { id: "auto-review" }] }, { provider: "claude", modes: [{ id: "default" }, { id: "auto" }] }] }));
-  return { paseo: { agents: { create, ref }, providers: { waitForReady } } as unknown as Paseo, create, ref, refresh, archive, reload, send };
+  return { paseo: withWorkspaces({ agents: { create, ref }, providers: { waitForReady } }) as unknown as Paseo, create, ref, refresh, archive, reload, send };
 }
 
 function child(input: CreateInput): PluginHookAgent {
@@ -58,7 +59,7 @@ describe("WorkerStore", () => {
       await items.comment(botId, 1, "Creation is outside the queue", "owner");
       return { id: input.agentId! };
     });
-    const result = await workers.start({ agents: { create }, providers: native().paseo.providers } as unknown as Paseo, agent, spec);
+    const result = await workers.start(withWorkspaces({ agents: { create }, providers: native().paseo.providers }) as unknown as Paseo, agent, spec);
     expect(result.phase).toBe("linked");
     expect(await items.get(botId, 1)).toMatchObject({ status: "working", links: [{ kind: "worker", ref: result.agentId, title: "Fix tap" }], workers: [{ id: result.id, phase: "linked" }] });
     expect(create).toHaveBeenCalledTimes(1);

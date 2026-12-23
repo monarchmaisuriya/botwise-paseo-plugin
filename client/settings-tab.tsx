@@ -260,7 +260,7 @@ export function SettingsTab({ bot, styles, openScreen, page = "settings", conver
   const background = bot.provider.startsWith("claude");
 
   const sections: Record<SettingsSectionId, { title: string; summary: string; body: ReactNode }> = {
-    skills: { title: "Skills", summary: "Reusable workflows the bot reads when they fit", body: <SkillsTab botId={bot.id} styles={styles} /> },
+    skills: { title: "Skills", summary: "Instructions the bot reads when they fit", body: <SkillsTab botId={bot.id} styles={styles} /> },
     connectors: { title: "Connectors", summary: "Reach this bot from Slack, GitHub or Jira", body: <ConnectorsTab bot={bot} conversations={conversations} styles={styles} navigation={navigation} active={styles.compact ? opened.has("connectors") : selected === "connectors"} /> },
     notifications: { title: "Notifications", summary: "Approvals, completed work and failures", body: (
       <SettingsCard>

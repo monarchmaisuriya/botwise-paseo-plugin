@@ -217,12 +217,14 @@ export function Badge({ label, styles, tone }: { label: string; styles: Styles; 
   );
 }
 
-export function Field({ label, children, styles, error, help }: { label: string; children: ReactNode; styles: Styles; error?: string | null; help?: string }) {
+// help is one sentence; details, when given, is the rest, shown under it.
+export function Field({ label, children, styles, error, help, details }: { label: string; children: ReactNode; styles: Styles; error?: string | null; help?: string; details?: string }) {
   return (
     <View style={{ gap: 6 }}>
       <Text style={styles.label}>{label}</Text>
       {children}
       {help ? <Text style={styles.small}>{help}</Text> : null}
+      {details ? <Text style={styles.small}>Details: {details}</Text> : null}
       {error ? <Text style={styles.danger}>{error}</Text> : null}
     </View>
   );

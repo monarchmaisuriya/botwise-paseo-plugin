@@ -30,40 +30,88 @@ export function attentionFromConversations(byBot: ReadonlyMap<string, readonly C
   return [...waiting, ...rest].map(({ newest: _newest, ...bot }) => bot);
 }
 
-// The open bot chats (not archived) of turned-on bots. Paseo reports every agent that is not loaded in memory as
-// "closed", so that status does not mean the chat is finished. For the sidebar's Bot chats section, for the sidebar's Bot chats section: every chat that
-// needs the owner, newest first, then the newest others up to `limit` in all. `total` counts every open chat.
-export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS, options: { sort: "attention" | "recent" } = { sort: "attention" }): { chats: BotChat[]; total: number } {
+// The open bot chats (not archived) of turned-on bots, for the sidebar's Bot chats section. Paseo reports every agent
+// that is not loaded in memory as "closed", so that status does not mean the chat is finished. Rows: every one that
+// needs the owner, newest first, then the newest others up to `limit` in all; tab runs of one automation share a row.
+// `total` counts every open chat, each run included.
+export function recentChats(byBot: ReadonlyMap<string, readonly Conversation[]>, bots: readonly BotFields[], limit = MAX_SIDEBAR_CHATS, options: { sort: "attention" | "recent" } = { sort: "attention" }, automationNames: ReadonlyMap<string, string> = new Map()): { chats: BotChat[]; total: number } {
   const byId = new Map(bots.filter((bot) => bot.enabled).map((bot) => [bot.id, bot]));
   const chats: BotChat[] = [];
   for (const [botId, conversations] of byBot) {
     const bot = byId.get(botId);
     if (!bot) continue;
+    const groups = new Map<string, Conversation[]>();
     for (const conversation of conversations) {
       if (conversation.archived) continue;
-      chats.push({
-        agentId: conversation.agentId,
-        botId,
-        botName: bot.name,
-        avatar: bot.avatar ?? { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR },
-        title: conversation.title,
-        status: conversation.status,
-        needsYou: conversation.needsYou,
-        requiresAttention: conversation.requiresAttention,
-        attentionReason: conversation.attentionReason,
-        updatedAt: conversation.updatedAt,
-        source: conversation.source,
-        workspaceId: conversation.workspaceId,
-        provider: conversation.provider,
-        model: conversation.model,
-        pending: conversation.requests.length,
-        waitingOn: conversation.waitingOn,
-        pinned: false,
-        pinnedAt: null,
-      });
+      // Tab runs of one automation share a row; a background run has no tab to open, so it keeps its own.
+      if (conversation.automationId && !conversation.background) {
+        const group = groups.get(conversation.automationId);
+        if (group) { group.push(conversation); continue; }
+        groups.set(conversation.automationId, [conversation]);
+      }
+      chats.push(toChat(botId, bot, conversation));
+    }
+    for (const [automationId, runs] of groups) {
+      // The row stands where its first-listed run was pushed; the runs are ordered here, since callers' order is not.
+      const index = chats.findIndex((chat) => chat.agentId === runs[0].agentId);
+      const newest = [...runs].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      chats[index] = automationRow(toChat(botId, bot, newest[0]), automationId, newest, automationNames.get(automationId));
     }
   }
-  return selectChats(chats, options, limit);
+  const open = [...byBot].filter(([botId]) => byId.has(botId)).reduce((sum, [, conversations]) => sum + conversations.filter((conversation) => !conversation.archived).length, 0);
+  return { ...selectChats(chats, options, limit), total: open };
+}
+
+// The row for every tab run of one automation (runs sorted newest first). It shows the newest run that needs the
+// owner, else the newest run; the row's workspace is the newest run's.
+function automationRow(newest: BotChat, automationId: string, runs: readonly Conversation[], name: string | undefined): BotChat {
+  const shown = runs.find((run) => ["needs_input", "failed", "attention"].includes(chatStatus(run))) ?? runs[0];
+  const olderWorkspaces = new Map<string, { workspaceId: string; title: string | null; agentId: string }>();
+  for (const run of runs) if (run.workspaceId && run.workspaceId !== runs[0].workspaceId && !olderWorkspaces.has(run.workspaceId)) olderWorkspaces.set(run.workspaceId, { workspaceId: run.workspaceId, title: null, agentId: run.agentId });
+  return {
+    ...newest,
+    agentId: shown.agentId,
+    title: name ?? shown.title,
+    status: shown.status,
+    needsYou: shown.needsYou,
+    requiresAttention: shown.requiresAttention,
+    attentionReason: shown.attentionReason,
+    workspaceId: runs[0].workspaceId,
+    pending: shown.requests.length,
+    waitingOn: shown.waitingOn,
+    updatedAt: runs[0].updatedAt,
+    automationId,
+    runs: runs.length,
+    runIds: runs.map((run) => run.agentId),
+    olderWorkspaces: [...olderWorkspaces.values()],
+  };
+}
+
+function toChat(botId: string, bot: BotFields, conversation: Conversation): BotChat {
+  return {
+    agentId: conversation.agentId,
+    botId,
+    botName: bot.name,
+    avatar: bot.avatar ?? { mascot: DEFAULT_MASCOT, color: DEFAULT_AVATAR_COLOR },
+    title: conversation.title,
+    status: conversation.status,
+    needsYou: conversation.needsYou,
+    requiresAttention: conversation.requiresAttention,
+    attentionReason: conversation.attentionReason,
+    updatedAt: conversation.updatedAt,
+    source: conversation.source,
+    workspaceId: conversation.workspaceId,
+    provider: conversation.provider,
+    model: conversation.model,
+    pending: conversation.requests.length,
+    waitingOn: conversation.waitingOn,
+    pinned: false,
+    pinnedAt: null,
+    automationId: null,
+    runs: 1,
+    runIds: [],
+    olderWorkspaces: [],
+  };
 }
 
 export function selectChats(chats: readonly BotChat[], options: { sort: "attention" | "recent" }, limit = MAX_SIDEBAR_CHATS): { chats: BotChat[]; total: number } {

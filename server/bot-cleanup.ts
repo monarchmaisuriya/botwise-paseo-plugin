@@ -92,8 +92,9 @@ async function archive(paseo: Paseo, botIds: string[], stopOnFailure: boolean): 
   for (const workspace of workspaces) {
     const members = agents.filter((agent) => agent.workspaceId === workspace.id);
     const metadata = workspace.metadata?.botwise;
-    const ownedWeek = metadata !== null && typeof metadata === "object" && !Array.isArray(metadata) && typeof metadata.botId === "string" && ids.has(metadata.botId) && typeof metadata.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(metadata.week);
-    if (!ownedWeek && !members.some((agent) => ids.has(boundBotId(agent.metadata) ?? ""))) continue;
+    // A workspace Botwise created for the bot: a weekly one (before 2.29.0), an automation's, its chats', or a worker's.
+    const ownedByBot = metadata !== null && typeof metadata === "object" && !Array.isArray(metadata) && typeof metadata.botId === "string" && ids.has(metadata.botId) && ((typeof metadata.week === "string" && /^\d{4}-\d{2}-\d{2}$/.test(metadata.week)) || typeof metadata.automation === "string" || metadata.chats === true || typeof metadata.worker === "string");
+    if (!ownedByBot && !members.some((agent) => ids.has(boundBotId(agent.metadata) ?? ""))) continue;
     if (workspace.workspaceKind !== "directory" || members.some((agent) => !ids.has(boundBotId(agent.metadata) ?? ""))) {
       result.leftOpen.push({ id: workspace.id, kind: workspace.workspaceKind }); continue;
     }
@@ -101,7 +102,7 @@ async function archive(paseo: Paseo, botIds: string[], stopOnFailure: boolean): 
       closingWorkspaces.add(workspace.id);
       const current = (await allAgents(paseo)).filter((agent) => agent.workspaceId === workspace.id);
       const terminals = await paseo.terminals.list({ workspaceId: workspace.id });
-      if (workspaceAdmissions.has(workspace.id) || (!ownedWeek && !current.length) || current.some((agent) => !ids.has(boundBotId(agent.metadata) ?? "") || (!agent.archivedAt && unsafe.has(agent.id))) || terminals.entries.length || current.some((agent) => !agent.archivedAt)) {
+      if (workspaceAdmissions.has(workspace.id) || (!ownedByBot && !current.length) || current.some((agent) => !ids.has(boundBotId(agent.metadata) ?? "") || (!agent.archivedAt && unsafe.has(agent.id))) || terminals.entries.length || current.some((agent) => !agent.archivedAt)) {
         result.leftOpen.push({ id: workspace.id, kind: workspace.workspaceKind }); continue;
       }
       const archived = await paseo.workspaces.archive(workspace.id);

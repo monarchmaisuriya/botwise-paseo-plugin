@@ -13,7 +13,7 @@ it("saves owner dependencies through the registered RPC and returns named depend
   try {
     const bots = new BotStore(root), automations = new AutomationStore(bots);
     const bot = await bots.save({ name: "Fixture", purpose: "Check", provider: "claude", model: "test", modeId: null, enabled: true });
-    const input = { name: "Tech", prompt: "Read", schedule: { kind: "weekly" as const, time: "09:00", day: 1, cron: "", timezone: "Asia/Kolkata" }, runIn: "week" as const, active: true };
+    const input = { name: "Tech", prompt: "Read", schedule: { kind: "weekly" as const, time: "09:00", day: 1, cron: "", timezone: "Asia/Kolkata" }, runIn: "workspace" as const, active: true };
     const tech = await automations.create(bot.id, input);
     const handlers = new Map<string, Function>();
     registerHomeRpcs({ handle: (contract: { name: string }, handler: Function) => handlers.set(contract.name, handler) } as never, { getStores: async () => ({ bots, automations, items: new ItemStore(bots) }), connect: () => {} } as never);

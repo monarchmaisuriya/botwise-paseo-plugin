@@ -9,6 +9,7 @@ import { Connectors } from "./manager";
 import { deliveryFor, drainInbox, framePrompt, mayAsk, pickBot, route } from "./router";
 import { asksPrivately, neutralizeSlack, slackManifest, slackToAction, slackToEvent, SlackSocket } from "./slack";
 import { Vault } from "./vault";
+import { withWorkspaces } from "../test-host";
 
 const input = { name: "Scout", purpose: "Triage", provider: "claude", model: "opus", modeId: null, cwd: "/tmp", enabled: true };
 let root: string;
@@ -193,7 +194,7 @@ describe("routing", () => {
     await bots.patch(scout.id, { connectors: { slack: { on: true, handle: "scout", channels: [] } }, whoCanAsk: ["slack:U2"] });
     const create = vi.fn(async (options: { agentId: string }) => ({ id: options.agentId }));
     const deliver = vi.fn(async () => undefined);
-    const paseo = { agents: { create, ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send: deliver }) } };
+    const paseo = withWorkspaces({ agents: { create, ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send: deliver }) } });
     const deps = { bots, vault, paseo: () => paseo as never, log: () => undefined };
     expect((await route(deps, event())).outcome).toBe("started");
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ config: { provider: "claude/opus", modeId: "default" }, metadata: { botwise: { botId: scout.id, source: "env", thread: "slack:T1:C1:100.1" } } }));
@@ -222,7 +223,7 @@ describe("review fixes", () => {
     const scout = await bots.save(input);
     await bots.patch(scout.id, { connectors: { slack: { on: true, handle: "scout", channels: [] } } });
     const create = vi.fn(async (options: { agentId: string }) => ({ id: options.agentId }));
-    const paseo = { agents: { create, ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send: async () => undefined }) } };
+    const paseo = withWorkspaces({ agents: { create, ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send: async () => undefined }) } });
     const deps = { bots, vault, paseo: () => paseo as never, log: () => undefined };
     const results = await Promise.all([route(deps, event()), route(deps, event({ text: "and more" }))]);
     expect(results.map((r) => r.outcome)).toEqual(["started", "continued"]);
@@ -233,7 +234,7 @@ describe("review fixes", () => {
     const bot = await bots.save({ ...input, name: "Cody", provider: "codex", model: "gpt-5" } as never);
     await bots.patch(bot.id, { connectors: { slack: { on: true, handle: "cody", channels: [] } } });
     const create = vi.fn();
-    const deps = { bots, vault, paseo: () => ({ agents: { create } }) as never, log: () => undefined };
+    const deps = { bots, vault, paseo: () => withWorkspaces({ agents: { create } }) as never, log: () => undefined };
     const result = await route(deps, event({ handle: "cody", thread: "slack:T1:C1:6.6" }));
     expect(result.outcome).toBe("failed");
     expect(create).not.toHaveBeenCalled();
@@ -338,7 +339,7 @@ describe("credentials", () => {
       await vault.updateState((state) => { state.threads[thread] = { botId: beta.id, agentId: "beta-agent", account: "slack:T1:U1", confirmed: true }; });
       return { id: options.agentId };
     });
-    await route({ bots, vault, paseo: () => ({ agents: { create } }) as never, log: () => undefined }, { kind: "slack", account: "slack:T1:U1", eventId: "receipt-owner", thread, where: "channel", url: null, senderId: "U1", senderName: "Owner", fromOwner: true, text: "hello", handle: "alpha", scope: "C1" });
+    await route({ bots, vault, paseo: () => withWorkspaces({ agents: { create } }) as never, log: () => undefined }, { kind: "slack", account: "slack:T1:U1", eventId: "receipt-owner", thread, where: "channel", url: null, senderId: "U1", senderName: "Owner", fromOwner: true, text: "hello", handle: "alpha", scope: "C1" });
     expect((await vault.state()).threads[thread]).toMatchObject({ botId: beta.id, agentId: "beta-agent" });
     expect((await vault.state()).inbox[0].phase).toBe("unknown");
   });
@@ -353,7 +354,7 @@ describe("credentials", () => {
     await vault.updateState((state) => { (kind === "slack" ? state.slackSeen : state.seenComments)[legacy] = new Date().toISOString(); });
     const event = { kind, thread, where: "place", url: null, senderId: "U1", senderName: "Owner", fromOwner: true, text: "hello", handle: "scout", scope };
     const create = vi.fn();
-    await route({ bots, vault, paseo: () => ({ agents: { create } }) as never, log: () => undefined }, { ...event, eventId: `${account}:${suffix}`, account });
+    await route({ bots, vault, paseo: () => withWorkspaces({ agents: { create } }) as never, log: () => undefined }, { ...event, eventId: `${account}:${suffix}`, account });
     expect((await vault.state()).inbox).toEqual([]);
     expect(create).not.toHaveBeenCalled();
     const switchedAccount = `${account}-other`;
@@ -397,7 +398,7 @@ describe("credentials", () => {
     await route(offline, { ...event, eventId: "beta-pending", senderId: "OTHER", fromOwner: false, handle: "beta", text: "beta hello" });
     const send = vi.fn();
     const create = vi.fn(async (options: { agentId: string }) => ({ id: options.agentId }));
-    await drainInbox({ bots, vault, paseo: () => ({ agents: { create, ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send }) } }) as never, log: () => undefined });
+    await drainInbox({ bots, vault, paseo: () => withWorkspaces({ agents: { create, ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send }) } }) as never, log: () => undefined });
     expect(send).not.toHaveBeenCalled();
     expect((await vault.state()).threads[event.thread].botId).toBe(alpha.id);
     expect((await vault.state()).inbox.find((entry) => entry.eventId === "beta-pending")?.phase).toBe("rejected");
@@ -465,12 +466,12 @@ describe("credentials", () => {
     const accepted = await vault.acceptInbox({ eventId: "slack:T1:U1:deferred", account: "slack:T1:U1", kind: "slack", thread: event.thread, botId: bot.id, event });
     await bots.patch(bot.id, { whoCanAsk: [] });
     const create = vi.fn();
-    await drainInbox({ bots, vault, paseo: () => ({ agents: { create } }) as never, log: () => undefined });
+    await drainInbox({ bots, vault, paseo: () => withWorkspaces({ agents: { create } }) as never, log: () => undefined });
     expect((await vault.state()).inbox.find((entry) => entry.id === accepted.entry!.id)?.phase).toBe("rejected");
     expect(create).not.toHaveBeenCalled();
     await vault.acceptInbox({ eventId: "slack:T1:U1:old-account", account: "slack:T1:U1", kind: "slack", thread: event.thread, botId: bot.id, event: { ...event, senderId: "U1", fromOwner: true } });
     await vault.setCredentials("slack", { appToken: "dummy", botToken: "dummy", teamId: "T2", botUserId: "UBOT", botName: "dummy", ownerId: "U9" });
-    await drainInbox({ bots, vault, paseo: () => ({ agents: { create } }) as never, log: () => undefined });
+    await drainInbox({ bots, vault, paseo: () => withWorkspaces({ agents: { create } }) as never, log: () => undefined });
     expect((await vault.state()).inbox[0].phase).toBe("rejected");
     expect(create).not.toHaveBeenCalled();
   });
@@ -520,7 +521,7 @@ describe("credentials", () => {
     await bots.patch(bot.id, { connectors: { slack: { on: true, handle: "scout", channels: ["C1"] } } });
     await vault.setCredentials("slack", { appToken: "dummy", botToken: "dummy", teamId: "T1", botUserId: "UBOT", botName: "dummy", ownerId: "U1" });
     const create = vi.fn(async (_options: { agentId: string; clientMessageId: string }) => { throw new Error("response lost"); });
-    const deps = { bots, vault, paseo: () => ({ agents: { create } }) as never, log: () => undefined };
+    const deps = { bots, vault, paseo: () => withWorkspaces({ agents: { create } }) as never, log: () => undefined };
     await route(deps, { kind: "slack", thread: "slack:T1:C1:unknown", where: "channel", url: null, senderId: "U1", senderName: "Owner", fromOwner: true, text: "hello", handle: "scout", scope: "C1", eventId: "slack:T1:U1:E1", account: "slack:T1:U1" });
     expect((await vault.state()).inbox[0]).toMatchObject({ phase: "unknown" });
     expect(create.mock.calls[0][0]).toMatchObject({ agentId: (await vault.state()).inbox[0].desiredAgentId, clientMessageId: (await vault.state()).inbox[0].messageId });
@@ -624,7 +625,7 @@ describe("private or public answers", () => {
     const scout = await bots.save(input);
     await bots.patch(scout.id, { connectors: { slack: { on: true, handle: "scout", channels: [] } }, whoCanAsk: ["slack:U2"] });
     const prompts: string[] = [];
-    const paseo = { agents: { create: vi.fn(async (options: { agentId: string; prompt: string }) => { prompts.push(options.prompt); return { id: options.agentId }; }), ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send: async (prompt: string) => void prompts.push(prompt) }) } };
+    const paseo = withWorkspaces({ agents: { create: vi.fn(async (options: { agentId: string; prompt: string }) => { prompts.push(options.prompt); return { id: options.agentId }; }), ref: (id: string) => ({ refresh: async () => ({ agent: { id, archivedAt: null } }), send: async (prompt: string) => void prompts.push(prompt) }) } });
     const deps = { bots, vault, paseo: () => paseo as never, log: () => undefined };
     await vault.updateState((state) => void delete state.threads["slack:T1:C1:100.1"]);
     const base = { account: "slack:T1:U1", kind: "slack" as const, thread: "slack:T1:C1:100.1", where: "#eng", url: null, senderName: "x", handle: "scout", scope: "C1" };

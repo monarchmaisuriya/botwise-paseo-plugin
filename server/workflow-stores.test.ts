@@ -11,6 +11,7 @@ import { AutomationStore } from "./automations";
 import { runtimeConfig } from "./providers";
 import { workflowTools } from "./workflow-tools";
 import { ItemStore } from "./items";
+import { withWorkspaces } from "./test-host";
 
 let root: string;
 let bots: BotStore;
@@ -89,7 +90,7 @@ it("retains full runtime settings for new agents and rejects Home overrides", as
   const config = runtimeConfig({ ...bot, thinkingOptionId: "deep", providerOptions: { fast: false } });
   expect(config).toEqual({ provider: "claude/test", thinkingOptionId: "deep", options: { fast: false } });
   const automations = new AutomationStore(bots);
-  expect(() => automations.create(botId, { name: "Bad", prompt: "x", schedule: { kind: "daily", time: "09:00", day: 1, cron: "", timezone: "Invalid/Zone" }, runIn: "new", active: false })).toThrow("timezone");
+  expect(() => automations.create(botId, { name: "Bad", prompt: "x", schedule: { kind: "daily", time: "09:00", day: 1, cron: "", timezone: "Invalid/Zone" }, runIn: "workspace", active: false })).toThrow("timezone");
   expect(() => automations.create(botId, { name: "Bad", prompt: "x", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "home", active: false, runtime: { provider: "claude", model: "test", modeId: null, thinkingOptionId: null, providerOptions: {} } })).toThrow("Home Chat");
 });
 
@@ -119,13 +120,13 @@ it("retains a delegation result that completes before agent creation returns", a
   const target = await bots.save({ name: "Writer", purpose: "Write", provider: "claude", model: "test", modeId: null, enabled: true });
   const parent = { id: "parent", provider: "claude", cwd: root, workspaceId: null, parentAgentId: null, title: null, background: false, metadata: { botwise: { botId, source: "app" } } };
   const delivered: string[] = [];
-  const paseo = { agents: {
+  const paseo = withWorkspaces({ agents: {
     ref: () => ({ timeline: { refetch: async () => ({ entries: [{ turnId: "first", item: { type: "assistant_message", text: "Reviewed successfully" } }] }) }, send: async (text: string) => { delivered.push(text); } }),
     create: async (input: { agentId: string; metadata: Record<string, unknown> }) => {
       await tasks.finish(paseo as never, { ...parent, id: input.agentId, metadata: input.metadata } as never, { kind: "completed" }, "first");
       return { id: input.agentId };
     },
-  } };
+  } });
   const result = await tasks.start(paseo as never, parent, { target: target.id, task: "Review this", title: "Review" });
   expect(result.state).toBe("completed");
   expect(result.delivery).toBe("delivered");
@@ -134,7 +135,7 @@ it("retains a delegation result that completes before agent creation returns", a
 
 it("does not regress a terminal automation outcome and marks interrupted tracking unknown", async () => {
   const automations = new AutomationStore(bots);
-  const automation = await automations.create(botId, { name: "Review", prompt: "Review", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "new", active: false });
+  const automation = await automations.create(botId, { name: "Review", prompt: "Review", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "workspace", active: false });
   await automations.record(botId, automation.id, { at: "one", status: "running", agentId: null, note: null, outcome: "running" });
   await automations.finish(botId, automation.id, "one", { status: "succeeded", outcome: "succeeded", agentId: "child" });
   await automations.finish(botId, automation.id, "one", { status: "running", outcome: "running", agentId: "child" });
@@ -188,7 +189,7 @@ it("invalidates a Skill preview when enabled state changes and materializes rest
 
 it("rejects an approved automation snapshot after a concurrent owner change", async () => {
   const automations = new AutomationStore(bots);
-  const original = await automations.create(botId, { name: "Review", prompt: "Old", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "new", active: false });
+  const original = await automations.create(botId, { name: "Review", prompt: "Old", schedule: { kind: "daily", time: "09:00", day: 1, cron: "" }, runIn: "workspace", active: false });
   await automations.update(botId, original.id, { prompt: "Owner edited" });
   await expect(automations.reviewed(botId, original.id, JSON.stringify(original), "delete")).rejects.toThrow("changed since");
   expect((await automations.list(botId))[0].prompt).toBe("Owner edited");

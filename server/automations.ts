@@ -4,7 +4,6 @@ import { z } from "zod";
 import { type Automation, type AutomationRun, automationSchema, MAX_AUTOMATIONS, MAX_RUNS_KEPT, MAX_SUGGESTIONS, type Schedule, type Suggestion, suggestionSchema } from "../shared/items";
 import { parseCron, scheduleToCron } from "./cron";
 import { type BotStore, readJson } from "./store";
-import { mondayOf } from "./week-workspace";
 
 export const MAX_ACTIVE_RUNS = 20;
 export function dispatchFingerprint(automation: Pick<Automation, "runIn" | "schedule" | "runtime" | "prompt" | "name" | "folder">): string {
@@ -39,12 +38,9 @@ export function afterDue(automation: Automation, rows: Automation[]): Date | nul
   const base = Date.parse(automation.lastSlot ?? automation.createdAt);
   if (!Number.isFinite(base)) return null;
   let newest = base;
-  let week: string | undefined;
-  const timezone = automation.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   for (const id of automation.after) {
     const prerequisite = rows.find((row) => row.id === id);
     if (!prerequisite?.active || prerequisite.runIn === "home") return null;
-    if (automation.runIn === "week" && (prerequisite.runIn !== "week" || (prerequisite.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone) !== timezone)) return null;
     let latest: AutomationRun | undefined;
     let slot = -Infinity;
     for (const run of prerequisite.runs) {
@@ -54,14 +50,15 @@ export function afterDue(automation: Automation, rows: Automation[]): Date | nul
       if (time > slot) { latest = run; slot = time; }
     }
     if (!latest || latest.phase !== "ended" || slot <= base) return null;
-    if (automation.runIn === "week") {
-      const prerequisiteWeek = mondayOf(new Date(slot), timezone);
-      if (week !== undefined && week !== prerequisiteWeek) return null;
-      week = prerequisiteWeek;
-    }
     newest = Math.max(newest, slot);
   }
   return new Date(newest);
+}
+
+// A preview snapshot read through today's schema, so one saved before a schema change (an old run setting) still
+// matches the unchanged row. A snapshot that does not parse is compared as saved, and so does not match.
+function sameShape(snapshot: string): string {
+  try { return JSON.stringify(automationSchema.parse(JSON.parse(snapshot))); } catch { return snapshot; }
 }
 
 // A bot's automations (automations.json) and its look-around suggestions (suggestions.json).
@@ -101,10 +98,12 @@ export class AutomationStore {
   private change<T>(botId: string, apply: (automations: Automation[]) => T): Promise<T> {
     return this.bots.serialize(async () => {
       const automations = await this.list(botId);
+      const before = automations.map((automation) => automation.id);
       const result = apply(automations);
       for (const automation of automations) automation.runs = retainRuns(automation.runs);
       const next = z.array(automationSchema).parse(automations);
       await this.bots.writeAtomic(this.path(botId, "automations"), `${JSON.stringify(next, null, 2)}\n`);
+      for (const gone of before.filter((id) => !automations.some((automation) => automation.id === id))) await this.bots.forgetAutomationWorkspaceLocked(botId, gone);
       return result;
     });
   }
@@ -141,7 +140,7 @@ export class AutomationStore {
     return this.change(botId, (rows) => {
       const index = rows.findIndex((row) => row.id === id);
       const row = rows[index];
-      if (!row || JSON.stringify(row) !== expected) throw new Error("Automation changed since the preview. Propose again.");
+      if (!row || JSON.stringify(row) !== sameShape(expected)) throw new Error("Automation changed since the preview. Propose again.");
       if (action === "delete") {
         this.assertNotReferenced(rows, id);
         if (row.runs.some(protectedRun)) throw new Error("Automation has protected runs. Inspect and acknowledge unknown tracking before deleting.");
@@ -214,18 +213,6 @@ export class AutomationStore {
     if (automation.runIn === "home") this.assertNotReferenced(rows, automation.id);
     const graph = new Map(rows.map((row) => [row.id, row]));
     graph.set(automation.id, automation);
-    for (const dependent of graph.values()) {
-      if (dependent.runIn !== "week") continue;
-      for (const id of dependent.after ?? []) {
-        if (dependent.id !== automation.id && id !== automation.id) continue;
-        const prerequisite = graph.get(id);
-        if (!prerequisite || prerequisite.runIn === "home") continue;
-        if (prerequisite.runIn !== "week") throw new Error(`Run after: ${dependent.name} needs ${prerequisite.name} to run in a weekly workspace.`);
-        const timezone = dependent.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-        const prerequisiteTimezone = prerequisite.schedule.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
-        if (timezone !== prerequisiteTimezone) throw new Error(`Run after: ${dependent.name} and ${prerequisite.name} must use the same timezone for their weekly workspace.`);
-      }
-    }
     const checked = new Set<string>();
     const visit = (id: string, path: string[]): void => {
       const row = graph.get(id);

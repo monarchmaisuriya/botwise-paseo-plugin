@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.29.0] - 2026-12-22
+
+- **One workspace per automation, a new tab per run**: "Runs in" now has three choices: Home Chat, **Its own workspace**, and In the background. Its own workspace replaces both "A new chat each time" and "This week's workspace": each automation gets one hidden workspace named after the bot and the automation, and every run opens there as a new tab, kept until you close it. Saved automations using either old choice switch to it automatically.
+- **No task text in runs**: a run's first message is a short label such as `Weekly Build Update · Dec 28, 09:00`. The task goes into the chat's hidden instructions, and a later question in an old run's tab does not redo it. Home Chat automations still show their task. A webhook body stays visible, labelled as data.
+- **One sidebar row per automation**: the Bots sidebar shows each automation's runs as one row, titled with its name, showing the run that needs you first. Its menu opens the workspace and lists the workspaces of older runs, including the dated weekly ones. Pin and rename apply to the whole row.
+- **Botwise chats stay out of Paseo's workspace list**: chats started in Botwise, from Slack or GitHub threads, and delegated tasks open as tabs in a hidden "<bot> · Chats" workspace; each code worker opens in its own hidden worktree workspace. Reach them from the Bots sidebar. Approved Slack workspace requests stay visible, as before.
+- **Run after** no longer requires the same week or timezone for every automation in a chain.
+- **Simpler automation editor**: Name, What it does, When, Timezone and Runs in come first; Folder, Works on item, Webhook, Run after, Overlapping runs and the run's model sit under **More options**, which opens by itself when any of them is set. Labels: **Resume** (was Turn on), **Model** and **Permissions** in bot settings, **Same as bot** for an automation's model, and Skills are "Instructions the bot reads when they fit".
+- **Downgrading below 2.29.0**: older versions cannot read `"workspace"`. Before downgrading, run the command in README ("Before downgrading below 2.29.0") for each bot; it rewrites `"workspace"` to `"week"` in `automations.json` and `proposals.json`, keeping a `.pre-rollback` copy.
+
 ## [2.28.2] - 2026-12-21
 
 - **Working is blue everywhere**: the Working, Starting and Waiting words and the working count in the Bots header now use the same blue as their spinner, instead of the theme's accent (green in some themes, where it read as a finished result). On light themes the text uses a darker blue so it stays readable.

@@ -17,7 +17,7 @@ const ITEM_RULES = [
 const WORK_RULES = [
   "- Unless your instructions say otherwise, hand code work to a worker instead of doing it yourself: bot_worker_start with the item, a short title, a new branch name and a full spec in prompt (what to change, how to verify, and that it owns the pull request it opens until it is ready to merge). Its changes stay in its own git worktree, out of your owner's checkout.",
   "- Report first, then act. Ask your owner before anything you cannot undo: pushing to a shared branch, merging, posting outside this chat, sending mail, deleting.",
-  "- For anything later or recurring, use an automation, never your own scheduler or a sleep: bot_automation_create, and only when your owner asked for it here. It is created paused; tell your owner in plain words when it will run, where its results go, and that they turn it on with Turn on in your Home.",
+  "- For anything later or recurring, use an automation, never your own scheduler or a sleep: bot_automation_create, and only when your owner asked for it here. It is created paused; tell your owner in plain words when it will run, where its results go, and that they turn it on with Resume in your Home.",
 ];
 
 const MEMORY_RULES = [

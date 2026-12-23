@@ -4,13 +4,13 @@ import { archiveChatRpc, attentionSubscription, chatsSubscription, BOT_METADATA_
 import { type Automation, isOpen } from "../shared/items";
 import type { ItemStore } from "./items";
 import { AttentionFeed, attentionFromConversations, recentChats, selectChats } from "./attention";
-import { collectConversations } from "./conversations";
+import { automationOf, collectConversations } from "./conversations";
 import { boundBotId } from "./hooks";
 import { rememberRequest, respondToRequest } from "./permissions";
 import { ApprovalRules } from "./approvals";
 import { approvalRulesRpc, chatItemRpc, chatPrefsRpc, mcpServersRpc, rememberApprovalRpc } from "../shared/bots";
 import { BotMcpServers, importable, safeTarget } from "./mcp-servers";
-import { applyChatPrefs, ChatPrefs } from "./chat-prefs";
+import { applyChatPrefs, ChatPrefs, prefKey } from "./chat-prefs";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import { providerOptions, runtimeConfig } from "./providers";
@@ -22,6 +22,7 @@ import { memoryContextRpc, acknowledgeResultRpc } from "../shared/bots";
 import { memoriseStatus } from "./memorise-status";
 import { deleteBot } from "./bot-cleanup";
 import { LiveConversations } from "./live-conversations";
+import { botChatsWorkspace } from "./placement";
 
 type PaseoApi = PluginHandlerContext["paseo"];
 
@@ -108,12 +109,25 @@ export function createAttentionFeed(server: PluginServerContext, getStores: () =
   const chatsFeed = new AttentionFeed<{ chats: BotChat[]; total: number }>(async () => {
     const snapshot = await read();
     if (!snapshot) return undefined;
-    const all = recentChats(snapshot.byBot, snapshot.bots, MAX_SCANNED_AGENTS);
+    // Automation names title their rows; a bot whose automations cannot be read shows its runs' own titles.
+    const automationNames = new Map((await Promise.all(snapshot.bots.map((bot) => snapshot.stores.automations?.read(bot.id).catch(() => []) ?? []))).flat().map((automation) => [automation.id, automation.name]));
+    const all = recentChats(snapshot.byBot, snapshot.bots, MAX_SCANNED_AGENTS, undefined, automationNames);
     // Names and pins only change how chats show; a store without them, or a file that cannot be read, lists the chats as they are.
     const root = (snapshot.stores.bots as Partial<BotStore>).root;
     const prefs = root ? await new ChatPrefs(snapshot.stores.bots, join(root, "chats.json")).read().catch((error: unknown) => { console.log(`botwise: chat names and pins not read: ${error instanceof Error ? error.message : String(error)}`); return {}; }) : {};
-    return { ...all, chats: applyChatPrefs(all.chats, prefs) };
+    return { ...all, chats: await nameOlderWorkspaces(applyChatPrefs(all.chats, prefs)) };
   });
+  // Older workspaces of automation rows are named as Paseo shows them, looked up once per feed.
+  const workspaceTitles = new Map<string, string | null>();
+  const nameOlderWorkspaces = async (chats: BotChat[]): Promise<BotChat[]> => {
+    const ids = [...new Set(chats.flatMap((chat) => chat.olderWorkspaces.map((older) => older.workspaceId)))].filter((id) => !workspaceTitles.has(id));
+    await Promise.all(ids.map(async (id) => {
+      // A lookup that fails is remembered as untitled, so it is not repeated on every refresh; the row shows the id.
+      const workspace = await paseo?.workspaces.ref(id).refresh().catch(() => null);
+      workspaceTitles.set(id, workspace ? workspace.title ?? workspace.name ?? null : null);
+    }));
+    return chats.map((chat) => chat.olderWorkspaces.length ? { ...chat, olderWorkspaces: chat.olderWorkspaces.map((older) => ({ ...older, title: workspaceTitles.get(older.workspaceId) ?? older.title })) } : chat);
+  };
   const refresh = () => {
     if (feed.size > 0) void feed.refresh();
     if (chatsFeed.size > 0) void chatsFeed.refresh();
@@ -250,13 +264,14 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
   handle(startChatRpc, async ({ botId, prompt }, { paseo }) => {
     const bot = await (await getStore()).get(botId);
     if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start a chat.`);
-    const agent = await paseo.agents.create({
+    const workspaceId = await botChatsWorkspace(paseo, await getStore(), bot);
+    const agent = await paseo.workspaces.ref(workspaceId).agents.create({
       config: runtimeConfig(bot),
-      cwd: bot.cwd,
+      background: false,
       metadata: { [BOT_METADATA_KEY]: { botId: bot.id } },
       ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
     });
-    return { agentId: agent.id, workspaceId: agent.workspaceId };
+    return { agentId: agent.id, workspaceId };
   });
 
   handle(archiveChatRpc, async ({ agentId }, { paseo }) => {
@@ -283,13 +298,23 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
     return { botId, botName: (await bots.get(botId)).name, item: await items.get(botId, item) };
   });
 
-  handle(chatPrefsRpc, async ({ agentId, title, pinned }, { paseo }) => {
+  handle(chatPrefsRpc, async ({ agentId, title, pinned, runIds }, { paseo }) => {
     const found = await paseo.agents.ref(agentId).refresh();
     if (!found || !boundBotId(found.agent.metadata)) throw new Error("This chat does not belong to a bot.");
     const store = await getStore();
     const prefs = new ChatPrefs(store, join(store.root, "chats.json"));
-    if (title !== undefined) await prefs.rename(agentId, title);
-    if (pinned !== undefined) await prefs.pin(agentId, pinned);
+    // A tab run's row stands for its automation, so the name and pin are kept for the automation (see recentChats).
+    const automationId = found.agent.background === true ? null : automationOf(found.agent.metadata);
+    const key = prefKey({ agentId, automationId });
+    if (automationId) {
+      // Only runs of this same automation move; any other id is ignored.
+      const own = (await prefs.read());
+      const candidates = [agentId, ...(runIds ?? [])].filter((id) => own[id]);
+      const runs = (await Promise.all(candidates.map(async (id) => { const run = await paseo.agents.ref(id).refresh().catch(() => null); return run && run.agent.background !== true && automationOf(run.agent.metadata) === automationId && boundBotId(run.agent.metadata) === boundBotId(found.agent.metadata) ? id : null; }))).filter((id): id is string => id !== null);
+      if (runs.length) await prefs.moveToRow(runs, key);
+    }
+    if (title !== undefined) await prefs.rename(key, title);
+    if (pinned !== undefined) await prefs.pin(key, pinned);
     void services.afterAnswer(paseo);
     return { ok: true as const };
   });

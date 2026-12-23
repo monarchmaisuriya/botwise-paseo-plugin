@@ -12,7 +12,7 @@ import { BotStore } from "./store";
 let root: string, botId: string, cwd: string;
 let bots: BotStore, automations: AutomationStore;
 let save: Function;
-const input = { name: "Report", prompt: "Read the project", schedule: { kind: "daily" as const, time: "09:00", day: 1, cron: "", timezone: "UTC" }, runIn: "new" as const, active: true };
+const input = { name: "Report", prompt: "Read the project", schedule: { kind: "daily" as const, time: "09:00", day: 1, cron: "", timezone: "UTC" }, runIn: "workspace" as const, active: true };
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "botwise-folder-rpc-"));
