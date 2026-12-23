@@ -175,14 +175,14 @@ function ManifestUpdate({ styles, onDone }: { styles: Styles; onDone(): void }) 
   );
 }
 
-// Botwise 2.27.0 and older cannot read workspace requests; this removes them before going back to such a version.
+// Botwise 0.27.0 and older cannot read workspace requests; this removes them before going back to such a version.
 function PrepareDowngrade({ styles }: { styles: Styles }) {
   const prepare = useRpc(prepareDowngradeRpc);
   const run = useMutation({ mutationFn: () => prepare({}) });
   return (
     <View style={{ gap: 6 }}>
       <Text style={styles.groupTitle}>Going back to an older Botwise</Text>
-      <Text style={styles.small}>Before installing Botwise 2.27.0 or older, remove workspace requests from Changes to review for every bot: older versions cannot read them. Workspaces already started are not touched.</Text>
+      <Text style={styles.small}>Before installing Botwise 0.27.0 or older, remove workspace requests from Changes to review for every bot: older versions cannot read them. Workspaces already started are not touched.</Text>
       <View style={styles.row}>
         <Button kind="quiet" size="small" label={run.isPending ? "Removing…" : "Prepare to downgrade"} tooltip="Remove every bot's workspace requests" disabled={run.isPending} styles={styles} onPress={() => run.mutate()} />
         {run.data ? <Text style={styles.small}>{run.data.removed === 0 ? "No workspace requests to remove." : `Removed ${run.data.removed} workspace request${run.data.removed === 1 ? "" : "s"}.`}</Text> : null}

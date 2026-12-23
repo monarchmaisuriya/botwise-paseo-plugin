@@ -160,7 +160,7 @@ export const automationSchema = z.object({
   prompt: z.string().min(1).max(MAX_ITEM_TEXT_CHARS),
   schedule: scheduleSchema,
   // "home" sends the task to Home Chat; "workspace" opens a new tab in the automation's own hidden workspace;
-  // "background" starts a hidden run that posts its report to Home Chat. Rows saved before 2.29.0 hold "new" or
+  // "background" starts a hidden run that posts its report to Home Chat. Rows saved before 0.29.0 hold "new" or
   // "week", which both became "workspace"; they are read as that and written back as that on the next save.
   runIn: z.preprocess((value) => (value === "new" || value === "week" ? "workspace" : value), z.enum(RUN_IN)),
   active: z.boolean(),
