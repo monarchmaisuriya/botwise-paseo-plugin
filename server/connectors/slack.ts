@@ -3,11 +3,11 @@ import type { InboundEvent } from "./router";
 // Slack through Socket Mode: Botwise opens an outbound WebSocket to Slack, so no public URL is needed
 // (https://docs.slack.dev/apis/events-api/using-socket-mode). The owner creates the app from this manifest.
 // im:write lets Botwise open a direct message, for private answers and approval buttons.
-export const SLACK_SCOPES = ["app_mentions:read", "chat:write", "im:history", "im:write", "channels:history", "groups:history", "users:read"];
+export const SLACK_SCOPES = ["app_mentions:read", "chat:write", "im:history", "im:write", "channels:history", "groups:history", "users:read", "reactions:read", "files:read"];
 // Raised whenever the manifest changes, so Botwise can ask the owner to update an app made from an older one.
-export const SLACK_MANIFEST_VERSION = 2;
+export const SLACK_MANIFEST_VERSION = 3;
 // Event names as the manifest takes them (https://docs.slack.dev/reference/app-manifest).
-export const SLACK_EVENTS = ["app_mention", "message.im", "message.channels", "message.groups"];
+export const SLACK_EVENTS = ["app_mention", "message.im", "message.channels", "message.groups", "reaction_added", "app_home_opened"];
 
 export function slackManifest(name = "Botwise"): string {
   return [
@@ -16,6 +16,7 @@ export function slackManifest(name = "Botwise"): string {
     "  description: Your Paseo bots, from Botwise",
     "features:",
     "  app_home:",
+    "    home_tab_enabled: true",
     "    messages_tab_enabled: true",
     "    messages_tab_read_only_enabled: false",
     "  bot_user:",
@@ -41,8 +42,8 @@ export function slackManifest(name = "Botwise"): string {
 
 type Fetch = typeof fetch;
 
-async function call<T>(fetcher: Fetch, token: string, method: string, body: Record<string, unknown> = {}): Promise<T & { ok: boolean; error?: string }> {
-  const response = await fetcher(`https://slack.com/api/${method}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(body) });
+export async function call<T>(fetcher: Fetch, token: string, method: string, body: Record<string, unknown> = {}): Promise<T & { ok: boolean; error?: string }> {
+  const response = await fetcher(`https://slack.com/api/${method}`, { method: "POST", signal: AbortSignal.timeout(15_000), redirect: "error", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(body) });
   if (response.status === 429) throw new Error(`Slack is rate limiting ${method}; try again in ${response.headers.get("retry-after") ?? "a minute"}s.`);
   const json = (await response.json()) as T & { ok: boolean; error?: string };
   if (!json.ok) throw new Error(`Slack ${method} failed: ${json.error ?? "unknown_error"}`);
@@ -126,7 +127,7 @@ export function slackToEvent(
   ctx: { botUserId: string; ownerId: string; userName(id: string): string; knownThread(key: string): boolean },
 ): InboundEvent | null {
   const event = payload.event;
-  if (!event || !event.user || !event.channel || !event.ts) return null;
+  if (!event || (event.type !== "message" && event.type !== "app_mention") || !event.user || !event.channel || !event.ts) return null;
   if (event.subtype || event.bot_id || event.user === ctx.botUserId) return null;
   const isDm = event.channel_type === "im";
   const threadTs = event.thread_ts ?? event.ts;

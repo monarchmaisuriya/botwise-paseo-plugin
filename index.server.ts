@@ -306,6 +306,10 @@ export default function contribute(server: PluginServerContext) {
     services.connect(paseo);
     if (boundBotId(agent.metadata)) void attention.refresh(paseo);
   };
+  function progress(botId: string, id: string, signalId: string, status: string) {
+    void getStores().then(({ connectors }) => connectors.progress(botId, id, signalId, status)).catch(() => log("botwise: Slack progress delivery failed. Check the connector."));
+  }
+
   // Hooks run for every agent on the daemon. They check the binding before touching the data folder, so a
   // problem with bot data can only affect bot agents.
   const removers = [
@@ -336,6 +340,7 @@ export default function contribute(server: PluginServerContext) {
       refreshFor(agent, paseo);
       if (isPipelineAgent(agent.metadata)) { await (await getPipelineRuntime()).permission(agent, request); return; }
       const bound = binding(agent.metadata);
+      if (bound && bound.source !== "look" && bound.source !== "tidy") progress(bound.botId, agent.id, request.id, "waiting for approval");
       const runMetadata = agent.metadata[BOT_METADATA_KEY];
       if (bound && runMetadata && typeof runMetadata === "object" && !Array.isArray(runMetadata)) {
         const automationId = Reflect.get(runMetadata, "automation");
@@ -363,6 +368,7 @@ export default function contribute(server: PluginServerContext) {
       refreshFor(agent, paseo);
       if (isPipelineAgent(agent.metadata)) { await (await getPipelineRuntime()).beginTurn(agent, turnId); return; }
       const bound = binding(agent.metadata);
+      if (bound && bound.source !== "look" && bound.source !== "tidy") progress(bound.botId, agent.id, turnId ?? randomUUID(), "started");
       const metadata = agent.metadata[BOT_METADATA_KEY];
       if (bound && metadata && typeof metadata === "object" && !Array.isArray(metadata)) {
         const id = Reflect.get(metadata, "automation");
@@ -374,6 +380,7 @@ export default function contribute(server: PluginServerContext) {
       refreshFor(agent, paseo);
       if (isPipelineAgent(agent.metadata)) { await (await getPipelineRuntime()).completeTurn(agent, turnId, outcome); return; }
       const bound = binding(agent.metadata);
+      if (bound && bound.source !== "look" && bound.source !== "tidy") progress(bound.botId, agent.id, turnId ?? randomUUID(), outcome.kind);
       if (!bound || bound.source === "look" || bound.source === "tidy") return;
       const bots = await getStore();
       await new WorkerStore(bots, (await getStores()).items, {

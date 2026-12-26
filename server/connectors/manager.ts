@@ -1,11 +1,12 @@
 import { execCommand, type PluginHandlerContext } from "@getpaseo/plugin/server";
 import type { Bot } from "../../shared/bots";
-import type { ConnectInput, ConnectionStatus, ConnectorKind } from "../../shared/connectors";
+import { CONNECTOR_NAMES, type ConnectInput, type ConnectionStatus, type ConnectorKind } from "../../shared/connectors";
 import type { BotStore } from "../store";
 import { type GithubComment, githubReply, githubRequest, githubToEvent } from "./github";
 import { type JiraAuth, type JiraComment, jiraReply, jiraRequest, jiraToEvent } from "./jira";
 import { drainInbox, type InboundEvent, route } from "./router";
 import { BUTTON_TEXT_MAX, buttonBlocks, neutralizeSlack, SLACK_MANIFEST_VERSION, type SlackAction, SlackSocket, slackDm, slackUpdate, slackIdentity, slackReply, slackToAction, slackToEvent } from "./slack";
+import { SlackOperations } from "./slack-operations";
 import { accountIdentity, type Ask, type Credentials, hint, Vault } from "./vault";
 
 type PaseoApi = PluginHandlerContext["paseo"];
@@ -21,6 +22,7 @@ type Live = { state: ConnectionStatus["state"]; error: string | null; lastEventA
 export class Connectors {
   private live: Record<ConnectorKind, Live> = { slack: { state: "off", error: null, lastEventAt: null }, github: { state: "off", error: null, lastEventAt: null }, jira: { state: "off", error: null, lastEventAt: null } };
   private slack: SlackSocket | null = null;
+  private operations: SlackOperations | null = null;
   private slackUsers = new Map<string, string>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private polling = false;
@@ -78,9 +80,9 @@ export class Connectors {
     if (this.stopped) return;
     await this.deps.vault.recoverInbox();
     if (this.stopped) return;
-    const credentials = await this.deps.vault.credentials();
+    const credentials = await this.deps.vault.credentialsForStartup();
     if (this.stopped) return;
-    if (credentials.slack && !this.slack) this.startSlack(credentials.slack);
+    if (credentials.slack && !this.slack) this.startSlack(credentials.slack, credentials.generations?.slack);
     if (credentials.github) this.live.github.state = "live";
     if (credentials.jira) this.live.jira.state = "live";
     await drainInbox(this.routeDeps());
@@ -92,6 +94,7 @@ export class Connectors {
     this.stopped = true;
     this.slack?.stop();
     this.slack = null;
+    this.operations = null;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
   }
@@ -107,10 +110,16 @@ export class Connectors {
 
   // --- Slack ------------------------------------------------------------------------------------------------------
 
-  private startSlack(config: NonNullable<Credentials["slack"]>): void {
+  private startSlack(config: NonNullable<Credentials["slack"]>, generation?: string): void {
     if (this.stopped) return;
     const open = this.deps.openSocket ?? ((url: string) => new WebSocket(url) as never);
-    this.slack = new SlackSocket({
+    if (!generation) throw new Error("Slack connection ID missing. Reconnect Slack.");
+    const operations: SlackOperations = new SlackOperations({
+      config, generation, bots: this.deps.bots, vault: this.deps.vault, host: () => this.paseoApi,
+      current: () => this.operations === operations, fetcher: this.fetcher, githubToken: (auth) => this.githubToken(auth),
+    });
+    this.operations = operations;
+    const socket: SlackSocket = new SlackSocket({
       appToken: config.appToken,
       fetcher: this.fetcher,
       open,
@@ -119,10 +128,11 @@ export class Connectors {
         // "error" is only reported when the socket gives up; drops it retries show as "connecting".
         if (state === "error" && error) this.deps.notify("Slack connector stopped", error);
       },
-      onEvent: (_envelope, payload) => this.background(() => this.onSlackPayload(config, payload), "slack"),
-      onAction: (_envelope, payload) => this.background(() => this.onSlackAction(config, payload)),
+      onEvent: (_envelope, payload) => socket === this.slack && this.background(() => this.onSlackPayload(config, payload), "slack"),
+      onAction: (_envelope, payload) => socket === this.slack && this.background(() => this.onSlackAction(config, payload)),
     });
-    this.slack.start();
+    this.slack = socket;
+    socket.start();
   }
 
   private async slackName(botToken: string, id: string): Promise<string> {
@@ -136,6 +146,7 @@ export class Connectors {
   }
 
   async onSlackPayload(config: NonNullable<Credentials["slack"]>, payload: Record<string, unknown>): Promise<void> {
+    if (await this.operations?.receive(payload)) return;
     // Filter first, so channel chatter costs no file write and no user lookup.
     const state = await this.deps.vault.state();
     const userId = ((payload.event as { user?: string } | undefined)?.user) ?? "";
@@ -160,6 +171,7 @@ export class Connectors {
       this.deps.log(`botwise: slack action from another team ignored`);
       return;
     }
+    if (action.value === "home:refresh" || action.value.startsWith("operation:")) return this.operations?.action(action);
     if (!this.deps.onAction) return;
     await this.deps.onAction({ ...action, fromOwner: action.userId === config.ownerId }, this.paseoApi);
   }
@@ -183,6 +195,10 @@ export class Connectors {
     throw new Error("The GitHub CLI has no login here. Run gh auth login, or connect with a token.");
   }
 
+  async progress(botId: string, agentId: string, signalId: string, status: string) {
+    await this.operations?.progress(botId, agentId, signalId, status);
+  }
+
   async poll(now = Date.now()): Promise<void> {
     if (this.polling || !this.paseoApi) return;
     this.polling = true;
@@ -190,6 +206,7 @@ export class Connectors {
       await drainInbox(this.routeDeps());
       const [credentials, bots] = await Promise.all([this.deps.vault.credentials(), this.deps.bots.list()]);
       const on = (kind: "github" | "jira") => bots.filter((bot) => bot.enabled && bot.connectors[kind]?.on);
+      await this.operations?.tick(now).catch((error: unknown) => this.fail("slack", error));
       if (credentials.github && on("github").length) await this.pollGithub(credentials.github, on("github"), now).then(() => (this.live.github = { ...this.live.github, state: "live", error: null }), (error: unknown) => this.fail("github", error));
       if (credentials.jira && on("jira").length) await this.pollJira(credentials.jira, on("jira"), now).then(() => (this.live.jira = { ...this.live.jira, state: "live", error: null }), (error: unknown) => this.fail("jira", error));
     } finally {
@@ -202,7 +219,7 @@ export class Connectors {
     const was = this.live[kind].error;
     this.live[kind] = { ...this.live[kind], state: "error", error: message };
     this.deps.log(`botwise: ${kind} poll failed: ${message}`);
-    if (was !== message && /refused|login/.test(message)) this.deps.notify(`${kind === "github" ? "GitHub" : "Jira"} connector needs attention`, message);
+    if (was !== message && /refused|login/.test(message)) this.deps.notify(`${CONNECTOR_NAMES[kind]} connector needs attention`, message);
   }
 
   // Each repo is polled on its own, so one repo without access does not stop the rest. Pages are followed (up to 5
@@ -368,9 +385,11 @@ export class Connectors {
       await this.deps.vault.setCredentials("slack", { appToken: input.appToken, botToken: input.botToken, teamId: who.teamId, botUserId: who.botUserId, botName: who.botName, ownerId: input.ownerId });
       this.slack?.stop();
       this.slack = null;
+      this.operations = null;
       // An app made now was made from this version's manifest.
       await this.deps.vault.updateState((state) => void (state.slackManifestVersion = SLACK_MANIFEST_VERSION));
-      this.startSlack((await this.deps.vault.credentials()).slack!);
+      const connected = await this.deps.vault.credentials();
+      this.startSlack(connected.slack!, connected.generations?.slack);
     } else if (input.kind === "github") {
       const config = { mode: input.mode, ...(input.mode === "token" ? { token: input.token } : {}), login: "" };
       const token = await this.githubToken(config as never);
@@ -392,9 +411,11 @@ export class Connectors {
     if (kind === "slack") {
       this.slack?.stop();
       this.slack = null;
+      this.operations = null;
     }
     await this.deps.vault.setCredentials(kind, undefined);
     await this.deps.vault.updateState((state) => {
+      if (kind === "slack") state.subscriptions = [];
       for (const entry of state.inbox) if (entry.kind === kind && ["pending", "creating", "sending"].includes(entry.phase)) {
         entry.phase = entry.phase === "pending" ? "rejected" : "unknown";
         entry.note = entry.phase === "rejected" ? "Disconnected before dispatch. No host call was made." : "Disconnected during host handoff. The effect may exist; no automatic replay.";

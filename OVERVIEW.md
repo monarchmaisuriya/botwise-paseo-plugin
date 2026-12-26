@@ -104,7 +104,7 @@ Botwise connects to Slack, GitHub and Jira itself, from this computer; nothing e
 - **GitHub**: uses your GitHub CLI login (or a classic token with `repo`). In the repositories you list, comment with a line starting `/<handle>`. Checked every minute.
 - **Jira Cloud**: your site, Atlassian email and API token. In the projects you list, comment with a line starting `/<handle>`. Checked every minute.
 
-Each thread or issue gets one chat; the bot answers there with `bot_reply`, signed with its name, after you approve the reply in Needs you. Connectors need a Claude Code bot: Codex in Paseo has no mode that asks before acting. Only you and the people in **Who can ask** (written `slack:U0123`, `github:login`, `jira:<account ID>`) can start or steer a chat; anyone else's message is listed under Recent messages and never reaches the bot. Replies cannot ping `@channel`, `@here` or GitHub users. Slack messages sent while Paseo is not running are missed; GitHub and Jira catch up on the last 24 hours. Tokens are kept in a file only you can read and are never shown again.
+Each thread or issue gets one chat; the bot answers there with `bot_reply`, signed with its name, after you approve the reply in Needs you. Conversational connector chats need a Claude Code bot: Codex in Paseo has no mode that asks before acting. Only you and the people in **Who can ask** (written `slack:U0123`, `github:login`, `jira:<account ID>`) can start or steer a chat; anyone else's message is listed under Recent messages and never reaches the bot. Replies cannot ping `@channel`, `@here` or GitHub users. Slack messages sent while Paseo is not running are missed; GitHub and Jira catch up on the last 24 hours. Tokens are kept in a file only you can read and are never shown again.
 
 In Slack, a bot can also:
 
@@ -114,6 +114,39 @@ In Slack, a bot can also:
 - **Offer your waiting permission requests** as Allow and Deny buttons, in a direct message to you only.
 
 Buttons pressed by anyone but you change nothing. After updating to 0.28.0, update your Slack app from the new manifest once (it adds the `im:write` scope and turns on buttons), then press **I updated it** in Connectors. Before going back to 0.27.0 or older, press **Prepare to downgrade** in Connectors: it removes workspace requests, which older versions cannot read.
+
+### Owner commands in Slack
+
+Use the current manifest from Settings → Connectors → Slack. App Home and pushpins need the Home tab, `app_home_opened`, `reaction_added` and `reactions:read`. Uploads require `files:read`. Update App Manifest, reinstall to approve changed scopes and click **I updated it**.
+
+Enable Slack and **Allow owner commands** for the bot locally. This setting defaults to off. Verify the connected owner’s Slack member ID first. Anyone using that Slack account can request work on this computer. Use a distinct handle of up to 40 letters, digits or hyphens. Only the connected owner can send commands, in a direct message to the app. Ordinary conversations still use the existing Claude chat path. No Hub is required.
+
+Example commands use the handle `reporter`. Send `!reporter help` to see the syntax. The Home tab lists agents, waiting approvals and open items. Press Refresh for a new snapshot. It shows up to 20 bots and eight agents and tasks per bot. Slack retains messages and published views, so keep sensitive material out of titles.
+
+| Owner DM | Result |
+|---|---|
+| `!reporter agents` | Lists up to 25 agents belonging to this bot. Copy the full ID. |
+| `!reporter follow ID` | Posts turn changes and permission requests in that DM thread. While work runs, samples the latest tool name and status about once a minute. No tool arguments or output. Use `unfollow ID` to stop. Limit 20 per bot. |
+| `!reporter notify on` | Sends private completion and failure notices for the bot’s turns, excluding memory upkeep and look-around runs. Use `notify off` to stop. |
+| `!reporter report standup 04:00` | Sends a daily summary at 04:00 UTC. Use `pending` for open tasks or `weekly` for a Monday build summary. Replace the time with `now` to preview or `off` to cancel. |
+| `!reporter start claude Investigate failing tests` | Shows the exact launch for confirmation. Starts in a new git worktree from the bot folder. Substitute `codex` or `opencode`. |
+| `!reporter stop ID` | Interrupts the active turn and reopens the session. It cannot undo completed changes. |
+| `!reporter resume ID` | Asks an idle agent to continue. |
+| `!reporter redirect ID Check the parser first` | Interrupts the current turn and sends a replacement task. |
+| `!reporter pr show owner/repo#42` | Shows additions, deletions and up to eight changed files. Requires a connected GitHub account and an enabled repository on this bot. |
+| `!reporter pr ci owner/repo#42` | Reads up to eight checks and eight commit statuses for the current head. Run again to refresh. |
+| `!reporter pr review owner/repo#42 login` | Requests a review from that GitHub user after confirmation. |
+| `!reporter monitor C123ABC on` | Watches this channel for possible incidents, action items and unanswered questions. Invite the app first. Use `off` to stop and clear outstanding questions. |
+
+**Permissions and uploads.** Agent control and reviewer requests require a single-use confirmation within five minutes. Only this bot’s Slack workspace agents in supported modes accept control. Claude uses default permissions, Codex uses auto and can edit files and run commands, and OpenCode uses plan mode with auto-accept disabled. The host must offer the mode and model. A worktree separates edits but does not isolate credentials or network access.
+
+Attach up to three Slack uploads to a start or redirect DM. Supported screenshots are PNG and JPEG up to 2 MiB each. UTF-8 plain text, logs, Markdown, CSV and JSON are limited to 64 KiB each. PDFs and external links are unsupported. After confirmation the provider receives the files. Redact secrets first.
+
+**Channel signals.** One bot can monitor a given channel. The bot’s channel restrictions still apply. React with `:pushpin:` as the owner to create a planned item from a message. Its title includes up to 200 characters and the item links back to Slack. Removing a reaction does not delete the item. Incident, outage, severity labels, TODO, action item and follow-up keywords trigger private alerts. These rules can miss or misclassify messages. A top-level question ending in a question mark triggers a reminder after 30 minutes without an observed human thread reply. Keep up to 100 recent questions and send up to eight reminders per poll.
+
+**Reports and recovery.** Reports use item numbers and counts. The weekly summary includes retained automation outcomes from the last seven days. To report a build verdict, name an automation with the word “build” and end its result with a standalone `Build: passed` or `Build: failed` line. Without a matching result the verdict is unknown.
+
+Keep Paseo running. Scheduled slots have a five-minute delivery window. The connector records each attempt before sending. A failed or interrupted send may be missed. Check the connector and actual target before repeating a command. Restarting expires confirmation buttons. Disconnecting Slack clears subscriptions. Disabling owner commands suspends them. Drain work and back up Botwise before downgrading, because older writers can drop these settings.
 
 ## Setup and limits
 

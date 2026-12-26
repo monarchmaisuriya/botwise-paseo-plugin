@@ -12,7 +12,7 @@ export const CONNECTOR_NAMES: Record<ConnectorKind, string> = { slack: "Slack", 
 // What a bot listens to on each connector. Off by default.
 export const botConnectorsSchema = z.object({
   // privateChannels: channels where every answer goes to the person who asked, by direct message.
-  slack: z.object({ on: z.boolean(), handle: z.string().max(40), channels: z.array(z.string().max(40)).max(50), privateChannels: z.array(z.string().max(40)).max(50).optional() }).optional(),
+  slack: z.object({ on: z.boolean(), ownerCommands: z.boolean().optional(), handle: z.string().max(40), channels: z.array(z.string().max(40)).max(50), privateChannels: z.array(z.string().max(40)).max(50).optional() }).optional(),
   // Up to 10 repos ("owner/name"); a comment line starting with /<handle> asks the bot.
   github: z.object({ on: z.boolean(), handle: z.string().max(40), repos: z.array(z.string().regex(/^[\w.-]+\/[\w.-]+$/)).max(10) }).optional(),
   // Project keys; a comment line starting with /<handle> asks the bot.
