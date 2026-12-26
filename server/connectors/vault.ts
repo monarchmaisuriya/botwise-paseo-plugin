@@ -19,8 +19,20 @@ export type Ask = z.infer<typeof askSchema>;
 export const ASKS_PER_THREAD = 200;
 const ASK_DAYS = 30;
 
+const slackSubscription = z.object({
+  generation: z.string(),
+  botId: z.string(),
+  notify: z.boolean().default(false),
+  channels: z.array(z.string()).max(50).default([]),
+  questions: z.array(z.object({ channel: z.string(), ts: z.string(), due: z.number() })).max(100).default([]),
+  reports: z.array(z.object({ kind: z.enum(["standup", "weekly", "pending"]), time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/), last: z.string().optional() })).max(3).default([]),
+  follows: z.array(z.object({ id: z.string(), channel: z.string(), ts: z.string(), last: z.string().optional() })).max(20).default([]),
+});
+export type Subscription = z.infer<typeof slackSubscription>;
+
 const stateSchema = z.object({
   // Recent dedup identities; protected inbox identities survive normal pruning.
+  subscriptions: z.array(slackSubscription).default([]),
   slackSeen: z.record(z.string(), z.string()).default({}),
   githubSince: z.string().nullable().default(null),
   // Per GitHub thread / Jira issue: the newest comment already handled.
@@ -74,14 +86,40 @@ export class Vault {
     return this.read("credentials.json", credentialsSchema, {});
   }
 
+  // Older installations can have a Slack login without a connection ID.
+  credentialsForStartup(): Promise<Credentials> {
+    return this.run(async () => {
+      const current = await this.credentials();
+      if (current.slack && !current.generations?.slack) {
+        current.generations = { ...current.generations, slack: randomUUID() };
+        await this.write("credentials.json", current, 0o600);
+      }
+      return current;
+    });
+  }
+
   setCredentials<K extends ConnectorKind>(kind: K, value: Credentials[K] | undefined): Promise<void> {
     return this.run(async () => {
       const current = await this.credentials();
       const before = accountIdentity(current, kind);
       if (value === undefined) delete current[kind];
       else current[kind] = value;
-      if (before !== accountIdentity(current, kind)) current.generations = { ...current.generations, [kind]: randomUUID() };
+      if (before !== accountIdentity(current, kind) || !current.generations?.[kind]) current.generations = { ...current.generations, [kind]: randomUUID() };
       await this.write("credentials.json", current, 0o600);
+    });
+  }
+
+  async updateSubscription<T>(generation: string, botId: string, apply: (settings: Subscription, subscriptions: Subscription[]) => T): Promise<T> {
+    return this.updateState(async (state) => {
+      const credentials = await this.credentials();
+      if (!credentials.slack || credentials.generations?.slack !== generation) throw new Error("Slack connection changed.");
+      state.subscriptions = state.subscriptions.filter((row) => row.generation === generation);
+      let settings = state.subscriptions.find((row) => row.botId === botId);
+      if (!settings) {
+        settings = slackSubscription.parse({ generation, botId });
+        state.subscriptions.push(settings);
+      }
+      return apply(settings, state.subscriptions);
     });
   }
 

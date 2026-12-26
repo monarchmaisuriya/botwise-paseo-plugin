@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.30.0] - 2026-12-26
+
+- **Slack App Home** shows agents, tasks and waiting approvals. Follow a chat in a private thread, receive completion and failure notices or schedule standups, weekly build reports and pending task summaries.
+- **Remote work** starts Claude, Codex or OpenCode in a separate worktree. Confirm launches, stops, resumes and redirects in a direct message. Attach PNG or JPEG screenshots and UTF-8 documents to launch or redirect requests. Codex auto mode can edit files and run commands.
+- **Pull requests** show changes and CI results for configured GitHub repositories. Confirm a reviewer request before Botwise sends it.
+- **Selected channels** support incident and action alerts, unanswered question reminders and owner pushpin reactions that create tasks.
+- **Setup** uses Slack Socket Mode without Paseo Hub. Apply the updated manifest and reinstall the Slack app for Home, reactions and files. Verify your member ID, then enable **Allow owner commands** under the bot’s Slack connector. This setting defaults to off. Send `!reporter help` using your bot’s handle.
+- **Downgrade** only after draining active work and backing up Botwise data. Earlier versions can drop Slack settings and subscriptions.
+
 ## [0.29.0] - 2026-12-22
 
 - **One workspace per automation, a new tab per run**: "Runs in" now has three choices: Home Chat, **Its own workspace**, and In the background. Its own workspace replaces both "A new chat each time" and "This week's workspace": each automation gets one hidden workspace named after the bot and the automation, and every run opens there as a new tab, kept until you close it. Saved automations using either old choice switch to it automatically.

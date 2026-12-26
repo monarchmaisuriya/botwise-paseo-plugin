@@ -130,14 +130,17 @@ function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; sty
   const [handleText, setHandleText] = useState(handle);
   const [placesText, setPlacesText] = useState(placesOf(current).join(", "));
   const [privateText, setPrivateText] = useState((current && "privateChannels" in current ? current.privateChannels ?? [] : []).join(", "));
-  const write = (on: boolean) => {
+  const write = (on: boolean, ownerCommands = bot.connectors.slack?.ownerCommands === true) => {
     const places = splitList(placesText);
-    const next = kind === "slack" ? { on, handle: handleText.trim() || defaultHandle, channels: places, privateChannels: splitList(privateText) } : kind === "github" ? { on, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
+    const next = kind === "slack" ? { on, ownerCommands, handle: handleText.trim() || defaultHandle, channels: places, privateChannels: splitList(privateText) } : kind === "github" ? { on, ownerCommands, handle: handleText.trim() || defaultHandle, repos: places } : { on, handle: handleText.trim() || defaultHandle, projects: places.map((key) => key.toUpperCase()) };
     save.mutate({ connectors: { ...bot.connectors, [kind]: next } });
   };
   return (
     <View style={{ gap: 10, marginTop: 8 }}>
       <SettingsSwitch label={`${bot.name} answers on ${CONNECTOR_NAMES[kind]}`} hint={howToAsk(kind, handle)} value={Boolean(current?.on)} onValueChange={(value) => write(value)} />
+      {kind === "slack" && current?.on ? (
+        <SettingsSwitch label="Allow owner commands" hint={`Send !${handle} help in a direct message. The connected owner can see tasks in Slack Home, subscribe to reports, monitor selected channels and confirm agent or review requests.`} value={bot.connectors.slack?.ownerCommands === true} onValueChange={(value) => write(true, value)} />
+      ) : null}
       <Field label="Handle" styles={styles} help="The name people use to ask this bot.">
         <TextInput accessibilityLabel="Handle" style={styles.input} value={handleText} onChangeText={setHandleText} autoCapitalize="none" autoCorrect={false} maxLength={40} />
       </Field>
@@ -165,7 +168,7 @@ function ManifestUpdate({ styles, onDone }: { styles: Styles; onDone(): void }) 
   const confirm = useMutation({ mutationFn: () => updated({}), onSuccess: onDone });
   return (
     <View style={{ gap: 8, marginTop: 8 }}>
-      <Text style={styles.body}>Update your Slack app from the new manifest. Private answers and Approve buttons need it. In Slack, open your app, then App Manifest, paste the manifest, save, and reinstall if asked.</Text>
+      <Text style={styles.body}>Update Slack for App Home, reactions and file uploads. In your Slack app, open App Manifest, paste the new manifest, save and reinstall the app.</Text>
       <View style={styles.row}>
         <Button kind="secondary" size="small" icon="Copy" label="Copy manifest" tooltip="Copy the new app manifest" styles={styles} onPress={() => void manifest({}).then((data) => copyText(data.yaml)).then(() => toast.show("Manifest copied", { variant: "success" }), (error: unknown) => toast.show(`Couldn't copy: ${errorText(error)}`, { variant: "error" }))} />
         <Button kind="quiet" size="small" label={confirm.isPending ? "Saving…" : "I updated it"} tooltip="Hide this until the manifest changes again" disabled={confirm.isPending} styles={styles} onPress={() => confirm.mutate()} />
@@ -260,7 +263,7 @@ export function ConnectorsTab({ bot, conversations, styles, navigation, active =
       <View style={{ gap: 6 }}>
         <Text style={styles.groupTitle}>What Botwise enforces for these chats</Text>
         <Text style={styles.body}>Only you, and people in {bot.name}'s Who can ask (Settings), can start or steer a chat. Messages from anyone else never reach the bot. Each Slack thread, GitHub issue or Jira issue gets one chat.</Text>
-        <Text style={styles.body}>These chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Botwise's reply tool posts only to the place the message came from, or by direct message to the person who asked when the message says private or dm, or the channel answers privately.</Text>
+        <Text style={styles.body}>Conversational chats read memory but cannot change it, start workers or create automations. They run in a mode where every command, file change and reply waits for your approval in Needs you, so they need a Claude Code bot. Owner commands work separately. Botwise's reply tool posts only to the place the message came from, or by direct message to the person who asked when the message says private or dm, or the channel answers privately.</Text>
         <Text style={styles.body}>From Slack, {bot.name} can list your projects, its workspaces and what needs you. Only you can ask it to start a workspace or answer permission requests: those come to you by direct message with buttons, and only your clicks count. A workspace starts only after you approve it, here in Changes to review or in Slack.</Text>
         <Text style={styles.small}>Durable acceptance begins only when a message is committed to the local inbox. Slack transport acknowledgement happens earlier and does not mean local acceptance. GitHub and Jira use a 24-hour lookback with bounded pages and comment windows, not guaranteed eventual retrieval. Messages may be lost before local acceptance. A paused bot rejects messages.</Text>
         <Text style={styles.small}>Limits: 20 unresolved messages per thread, 200 overall, plus 200 terminal records. Terminal bodies expire after 48 hours; unresolved bodies remain owner-only until acknowledged. Host acceptance does not confirm completed work or an external reply.</Text>
