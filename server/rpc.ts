@@ -1,3 +1,6 @@
+import { randomUUID } from "node:crypto";
+import { reserveLibraryChat } from "./shared-resources";
+import { requireOwner } from "./crew";
 import { stat } from "node:fs/promises";
 import type { PluginHandlerContext, PluginServerContext } from "@getpaseo/plugin/server";
 import { archiveChatRpc, attentionSubscription, chatsSubscription, BOT_METADATA_KEY, type BotAttention, type BotChat, botsOnlyRpc, type BotInput, fileHistoryRpc, fileVersionRpc, getBotRpc, listBotsRpc, listProvidersRpc, MAX_SCANNED_AGENTS, removeBotRpc, respondPermissionRpc, saveBotRpc, saveFileRpc, startChatRpc, type Bot } from "../shared/bots";
@@ -262,16 +265,22 @@ export function registerRpcs(server: PluginServerContext, services: Services): v
 
   handle(listProvidersRpc, async (_input, { paseo }) => ({ providers: await readyProviders(paseo) }));
 
-  handle(startChatRpc, async ({ botId, prompt }, { paseo }) => {
+  handle(startChatRpc, async ({ botId, prompt, library }, context) => {
+    const { paseo } = context;
+    if (library) requireOwner(context);
     const bot = await (await getStore()).get(botId);
     if (!bot.enabled) throw new Error(`${bot.name} is paused. Resume it to start a chat.`);
     const workspaceId = await botChatsWorkspace(paseo, await getStore(), bot);
+    const agentId = library ? randomUUID() : undefined;
+    if (agentId) await reserveLibraryChat(await getStore(), botId, agentId);
     const agent = await paseo.workspaces.ref(workspaceId).agents.create({
+      ...(agentId ? {agentId} : {}),
       config: runtimeConfig(bot),
       background: false,
       metadata: { [BOT_METADATA_KEY]: { botId: bot.id } },
       ...(prompt?.trim() ? { prompt: prompt.trim() } : {}),
     });
+    if (agentId && agent.id !== agentId) throw new Error("Could not verify the library chat identity.");
     return { agentId: agent.id, workspaceId };
   });
 

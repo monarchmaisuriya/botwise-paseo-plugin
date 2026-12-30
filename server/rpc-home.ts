@@ -168,7 +168,10 @@ export function registerHomeRpcs(server: PluginServerContext, services: Services
     };
   });
 
-  handle(patchBotRpc, async ({ botId, patch }) => ({ bot: await (await services.getStores()).bots.patch(botId, patch) }));
+  handle(patchBotRpc, async ({ botId, patch, expectedUpdatedAt },context) => {
+    if (patch.connectors && (!ownerContext(context) || !expectedUpdatedAt)) throw new Error("Reload connector settings in an owner session before saving.");
+    return { bot: await (await services.getStores()).bots.patch(botId, patch, new Date(), expectedUpdatedAt) };
+  });
 
   handle(itemShowRpc, async ({ botId, item }) => ({ item: await (await services.getStores()).items.get(botId, item) }));
 

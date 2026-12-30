@@ -286,7 +286,7 @@ export type BotPatch = z.infer<typeof botPatchSchema>;
 
 export const patchBotRpc = defineRpc({
   name: "botwise.patch",
-  input: z.object({ botId: botIdSchema, patch: botPatchSchema }),
+  input: z.object({ botId: botIdSchema, patch: botPatchSchema, expectedUpdatedAt: z.string().optional() }),
   output: z.object({ bot: botSchema }),
 });
 
@@ -304,7 +304,7 @@ export const removeBotRpc = defineRpc({
 
 export const startChatRpc = defineRpc({
   name: "botwise.chat.start",
-  input: z.object({ botId: botIdSchema, prompt: z.string().optional() }),
+  input: z.object({ botId: botIdSchema, prompt: z.string().optional(), library: z.boolean().optional() }),
   output: z.object({ agentId: z.string(), workspaceId: z.string().nullable() }),
 });
 

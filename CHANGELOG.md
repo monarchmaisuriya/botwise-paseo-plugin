@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.35.0] - 2026-12-30
+
+- Send `/learn` after completed work to propose a reviewed Skill. Attach a specialist in an interactive bot chat. Delegation now requires a separate foreground bot chat and is one hop only.
+- Save a Claude team, ask a question, and review its discussion and combined result. Team rounds use read-only workflows.
+- Manage native app access and share Skill and MCP snapshots with chosen bots. Start a new chat in Apps or Library to use them. Reload older connector editors before saving.
+- Record a microphone on desktop or web, download WAV, and review local English transcripts and checklists. Transcription needs a Mac host with Swift and installed speech assets.
+- Before downgrade: drain work, close library sessions, back up Botwise and isolate team runs (request keys starting with `team:` in `pipelines/runs`) from older versions that do not filter them.
+
 ## [0.34.0] - 2026-12-30
 
 - **Reload Paseo before editing Today.** Older settings requests are rejected to prevent stale preferences from restoring access. All new options start off.

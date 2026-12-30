@@ -127,7 +127,10 @@ it("retains a delegation result that completes before agent creation returns", a
       return { id: input.agentId };
     },
   } });
-  const result = await tasks.start(paseo as never, parent, { target: target.id, task: "Review this", title: "Review" });
+  const { specialistItems } = await import("./crew");
+  const attached = specialistItems(await bots.list(), "Writer").items[0];
+  expect(attached.text).toContain(target.id);
+  const result = await tasks.start(paseo as never, parent, { target: attached.id, task: "Review this", title: "Review" });
   expect(result.state).toBe("completed");
   expect(result.delivery).toBe("delivered");
   expect(delivered).toEqual(["[Botwise delegated task: Review]\nReviewed successfully"]);
@@ -222,4 +225,25 @@ it("treats Memorise status as unavailable, available or unknown without writing 
   await writeFile(join(interop, "status.json"), "not json");
   expect((await memoriseStatus(bots.root, 1_000_000)).status).toBe("unknown");
   expect(await bots.get(botId)).toEqual(before);
+});
+
+it("requires approval before a learned Skill becomes reusable and leaves rejected text out", async () => {
+  const { decideProposal } = await import("./workflow-rpc");
+  const stores = { bots, automations: new AutomationStore(bots), items: new ItemStore(bots) };
+  const tools = workflowTools(stores);
+  const context = { agent: { id: "owner-chat", metadata: { botwise: { botId, source: "app" } } } } as never;
+  const propose = tools.find(t => t.name === "bot_propose_skill")!;
+  const services = { getStores: async () => stores } as never;
+  const proposals = new ProposalStore(bots);
+  const skill = { action:"save",id:"release-check",text:"Check the release notes",revision:"" };
+  await propose.execute({ change:skill } as never,context);
+  const first = (await proposals.list(botId))[0];
+  expect(await new SkillStore(bots).list(botId)).toEqual([]);
+  await decideProposal(services,{} as never,botId,first.id,"reject");
+  expect(await new SkillStore(bots).list(botId)).toEqual([]);
+  await propose.execute({ change:skill } as never,context);
+  const next = (await proposals.list(botId)).find(row => row.id !== first.id)!;
+  await decideProposal(services,{} as never,botId,next.id,"approve");
+  const read = tools.find(t => t.name === "bot_read_skill")!;
+  expect(await read.execute({ id:skill.id } as never,context)).toMatchObject({ text:expect.stringContaining(skill.text) });
 });

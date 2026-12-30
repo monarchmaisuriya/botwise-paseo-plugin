@@ -54,3 +54,6 @@ it("counts uncertain delivery once per automation and excludes acknowledged atte
   ] }])).toBe(1);
   expect(uncertainAutomationCount([])).toBe(0);
 });
+it("opens the shared library link in Knowledge tools", () => {
+  expect(botNavigation("knowledge","skills-tools").section).toBe("skills-tools");
+});

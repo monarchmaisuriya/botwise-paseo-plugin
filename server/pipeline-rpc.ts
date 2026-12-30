@@ -95,12 +95,14 @@ export async function startPipeline(runtime: PipelineRuntime, paseo: Paseo, defi
   return run;
 }
 
+const privateRun = (key: string) => key.startsWith("watch:") || key.startsWith("team:");
+
 export function registerPipelineRpcs(server: PluginServerContext, services: Services, getRuntime: () => Promise<PipelineRuntime>): void {
   const handle = withConnection(server, services.connect);
   handle(pipelineListRpc, async (_, context) => {
     const runtime = await getRuntime();
     await runtime.initialize();
-    return { definitions: await runtime.store.listDefinitions(), runs: (await runtime.store.listRuns()).filter(run => !run.requestKey.startsWith("watch:") || ownerContext(context)), failures: await runtime.store.listStartFailures(), schedulingBlocked: await runtime.store.schedulingBlocked() };
+    return { definitions: await runtime.store.listDefinitions(), runs: (await runtime.store.listRuns()).filter(run => !privateRun(run.requestKey) || ownerContext(context)), failures: await runtime.store.listStartFailures(), schedulingBlocked: await runtime.store.schedulingBlocked() };
   });
   handle(pipelineSaveRpc, async ({ definition: raw, expectedRevision }, { paseo }) => {
     const runtime = await getRuntime();
@@ -110,13 +112,13 @@ export function registerPipelineRpcs(server: PluginServerContext, services: Serv
     return { definition: await runtime.store.saveDefinition(definition, fresh ? null : expectedRevision ?? raw.revision) };
   });
   handle(pipelineStartRpc, async ({ definitionId, expectedDefinitionRevision, inputs, requestKey }, { paseo }) => {
-    if (requestKey.startsWith("watch:")) throw new Error("Reserved check identity.");
+    if (privateRun(requestKey)) throw new Error("Reserved check identity.");
     return { run: await startPipeline(await getRuntime(), paseo, definitionId, inputs, requestKey, expectedDefinitionRevision) };
   });
   handle(pipelineActionRpc, async (input, context) => {
     const runtime = await getRuntime();
     await runtime.initialize();
-    if (!ownerContext(context) && (await runtime.store.getRun(input.runId)).requestKey.startsWith("watch:")) throw new Error("Specialist actions require a verified owner.");
+    if (!ownerContext(context) && privateRun((await runtime.store.getRun(input.runId)).requestKey)) throw new Error("Specialist actions require a verified owner.");
     const run = input.action === "cancel" ? await runtime.cancel(input.runId, input.expectedRevision) : await runtime.store.mutateRun(input.runId, input.expectedRevision, (current) => applyPipelineAction(current, input));
     runtime.wake();
     return { run };

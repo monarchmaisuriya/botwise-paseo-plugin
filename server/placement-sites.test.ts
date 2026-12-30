@@ -50,6 +50,34 @@ it("starts a chat from Botwise as a tab in the bot's hidden chats workspace", as
   expect(result.workspaceId).toBe("ws-1");
 });
 
+it("reserves a library chat only for a direct owner, never a guest",async () => {
+  const bot = await scout();
+  const h = host();
+  const handlers = new Map<string, Function>();
+  registerRpcs({ handle: (contract: { name: string }, handler: Function) => { handlers.set(contract.name, handler); return () => {}; } } as never, { getStore: async () => bots, getStores: async () => ({ bots }), connect: () => {} } as never);
+  const call = (id:string) => handlers.get(startChatRpc.name)!({ botId:bot.id,library:true },{paseo:h.paseo,account:{id,service:false},origin:{sessionId:"test",transport:"direct"}});
+  await expect(call("guest")).rejects.toThrow(/owner/);
+  expect(h.tabs).toHaveLength(0);
+  const { agentId } = await call("owner");
+  const { libraryChat } = await import("./shared-resources");
+  expect(await libraryChat(bots,bot.id,agentId,h.tabs[0].input.metadata)).toBe(true);
+});
+
+it("does not let a stale connector editor restore access revoked in Apps", async () => {
+  const { registerHomeRpcs } = await import("./rpc-home");
+  const { patchBotRpc } = await import("../shared/bots");
+  const bot = await scout();
+  const handlers = new Map<string, Function>();
+  registerHomeRpcs({ handle: (contract: { name: string }, handler: Function) => { handlers.set(contract.name, handler); return () => {}; } } as never, { getStores: async () => ({ bots }), connect: () => {} } as never);
+  const ctx = {paseo:host().paseo,account:{id:"owner",service:false},origin:{sessionId:"test",transport:"direct"}};
+  const save = (expectedUpdatedAt?:string) => handlers.get(patchBotRpc.name)!({botId:bot.id,patch:{connectors:bot.connectors},expectedUpdatedAt},ctx);
+  const { Library } = await import("./library");
+  await new Library(bots).native(bot.id,"slack",false,bot.updatedAt);
+  await expect(save()).rejects.toThrow(/Reload/);
+  await expect(save(bot.updatedAt)).rejects.toThrow(/changed/);
+  expect((await bots.get(bot.id)).connectors.slack?.on).toBe(false);
+});
+
 it("starts a Slack thread as a tab in the bot's hidden chats workspace", async () => {
   const bot = await scout();
   await bots.patch(bot.id, { connectors: { slack: { on: true, handle: "scout", channels: [] } } });

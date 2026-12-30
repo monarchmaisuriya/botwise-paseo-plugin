@@ -149,7 +149,7 @@ function ConnectForm({ kind, styles, onDone }: { kind: ConnectorKind; styles: St
 function BotSettings({ bot, kind, styles }: { bot: Bot; kind: ConnectorKind; styles: Styles }) {
   const patchBot = useRpc(patchBotRpc);
   const queryClient = useQueryClient();
-  const save = useMutation({ mutationFn: (patch: BotPatch) => patchBot({ botId: bot.id, patch }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
+  const save = useMutation({ mutationFn: (patch: BotPatch) => patchBot({ botId: bot.id, patch, expectedUpdatedAt: bot.updatedAt }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bots"] }) });
   const current = bot.connectors[kind];
   const defaultHandle = defaultHandleFor(bot.name);
   const handle = current?.handle || defaultHandle;
@@ -288,12 +288,12 @@ function ConnectorCard({ bot, status, styles, onChange }: { bot: Bot; status: Co
       {status.kind === "slack" ? (
         <>
           <Text style={styles.small}>Manage the shared app in Paseo Settings → Plugins → Botwise → Slack.</Text>
-          {open ? <BotSettings bot={bot} kind="slack" styles={styles} /> : null}
+          {open ? <BotSettings key={bot.updatedAt} bot={bot} kind="slack" styles={styles} /> : null}
         </>
       ) : open ? (
         status.connected ? (
           <>
-            <BotSettings bot={bot} kind={status.kind} styles={styles} />
+            <BotSettings key={bot.updatedAt} bot={bot} kind={status.kind} styles={styles} />
             <View style={[styles.row, { marginTop: 8 }]}>
               <Button kind="quiet" size="small" label={off.isPending ? "Disconnecting…" : `Disconnect ${name}`} hint="Removes the token from this computer for every bot" disabled={off.isPending} styles={styles} onPress={() => off.mutate()} />
             </View>

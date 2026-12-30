@@ -1,3 +1,4 @@
+import { ownerStarted } from "./approvals";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import type { PluginHandlerContext, PluginHookAgent } from "@getpaseo/plugin/server";
@@ -38,6 +39,8 @@ export class DelegationStore {
   }
   async start(paseo: Paseo, agent: PluginHookAgent, input: { target: string; task: string; title: string }): Promise<Delegation> {
     const sourceBotId = appBot(agent);
+    const origin = agent.metadata[BOT_METADATA_KEY];
+    if (agent.background || !ownerStarted({source:"app"}, agent.metadata) || (origin && typeof origin === "object" && "home" in origin)) throw new Error("Delegate from a separate owner chat, not Home or an automated session.");
     const source = await this.bots.get(sourceBotId);
     if (!source.enabled) throw new Error("This bot is paused.");
     const candidates = (await this.bots.list()).filter((bot) => bot.id === input.target || bot.name.toLowerCase() === input.target.toLowerCase());

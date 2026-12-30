@@ -86,6 +86,7 @@ export function BotsScreen({ theme, layout, navigation, openScreen }: PluginScre
         </View>
         {summaries.length > 0 ? (
           <View style={styles.row}>
+            <Button label="Teams & library" styles={styles} onPress={() => openScreen({ screenId: "crew" })} />
             <Button kind="secondary" icon="LayoutTemplate" label="Templates" styles={styles} onPress={() => openScreen({ screenId: "templates" })} />
             <Button kind="primary" icon="Plus" label="New bot" styles={styles} onPress={() => openScreen({ screenId: "new-bot" })} />
           </View>

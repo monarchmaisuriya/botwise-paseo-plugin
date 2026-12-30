@@ -1,3 +1,5 @@
+import { CrewScreen } from "./client/crew";
+import { learnRpc, specialistSource } from "./shared/crew";
 import type { PluginClientContext, PluginScreenProps } from "@getpaseo/plugin/client";
 import { BotsAttention } from "./client/attention-block";
 import { BotChatsSection, OpenChatScreen } from "./client/bot-chats";
@@ -15,6 +17,7 @@ import { QUESTION_CARD, questionCardOf, questionCardSchema } from "./shared/chat
 export default function contribute(client: PluginClientContext) {
   const openScreen = (input: { screenId: string; params?: Record<string, string> }) => client.openScreen(input);
   const removers = [
+    client.addScreen({ id: "crew", title: "Teams & library", Component: (props: PluginScreenProps) => <CrewScreen {...props} go={openScreen} /> }),
     client.addScreen({ id: "bots", title: "Botwise", Component: (props: PluginScreenProps) => <OperationsScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "bot", title: "Bot", Component: (props: PluginScreenProps) => <BotScreen {...props} openScreen={openScreen} /> }),
     client.addScreen({ id: "new-bot", title: "New bot", Component: (props: PluginScreenProps) => <NewBotScreen {...props} openScreen={openScreen} /> }),
@@ -72,6 +75,11 @@ export default function contribute(client: PluginClientContext) {
     }),
   ];
   // Apps older than these contribution points lack the methods; Botwise works without them.
+  if (client.addAttachmentSource) removers.push(client.addAttachmentSource(specialistSource));
+  if (client.addSlashCommand) removers.push(client.addSlashCommand({
+    name: "learn", description: "Propose a private Skill from completed bot work", argumentHint: "[focus]", context: "agent",
+    async onSubmit({ agent, args, rpc }) { await rpc(learnRpc, { agentId: agent.id, focus: args }); },
+  }));
   if (typeof client.addComposerItem === "function") removers.push(client.addComposerItem({ id: "bot", Component: ComposerBotPicker }));
   if (typeof client.addWorkspaceRowBadgeItem === "function") removers.push(client.addWorkspaceRowBadgeItem({ id: "bot", title: "Bot", icon: "Bot", Component: WorkspaceBotBadge }));
   if (client.addChatFooterItem) removers.push(client.addChatFooterItem({ id: "bot", Component: BotChatFooter }));

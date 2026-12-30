@@ -1,3 +1,8 @@
+import { registerMeetings } from "./server/meetings";
+import { registerLibrary } from "./server/library";
+import { registerTeams } from "./server/teams";
+import { learnRpc, specialistsRpc } from "./shared/crew";
+import { learnFromChat, requireOwner, specialistItems } from "./server/crew";
 import { ChatModels } from "./server/chat-model";
 import { chatModelRpc } from "./shared/chat-model";
 import { classifyMessage, writeDraft } from "./server/drafts";
@@ -359,6 +364,14 @@ export default function contribute(server: PluginServerContext) {
     const port = await webhookListener(bots).start();
     return { url: `http://127.0.0.1:${port}${found.path}` };
   });
+  const meetings = registerMeetings(server, getStore);
+  registerLibrary(server, getStores);
+  registerTeams(server, getPipelineRuntime, background);
+  server.handle(learnRpc, async ({ agentId, focus }, context) => learnFromChat(await getStore(), context.paseo, context, agentId, focus));
+  server.handle(specialistsRpc, async ({ query }, context) => {
+    requireOwner(context);
+    return specialistItems(await (await getStore()).list(), query);
+  });
   server.handle(chatModelRpc, async (input,context)=>{
     if (!ownerContext(context)) throw new Error("Use a verified owner session to change models.");
     const models=new ChatModels(await getStore());
@@ -417,7 +430,7 @@ export default function contribute(server: PluginServerContext) {
       const tools = await toolsFor(source, connectorThread(request.metadata) !== null);
       const capabilities = request.capabilities as typeof request.capabilities | undefined;
       if (capabilities) toolPolicy.record(request.provider, await allToolNames(), capabilities.disabledTools);
-      return instructOnOpen(await getStore(), request, log, () => tools as never, async (botId, boundSource, metadata) => mcpServersFor(new BotMcpServers(await getStore()), botId, { source: boundSource }, metadata));
+      return instructOnOpen(await getStore(), request, log, () => tools as never, async (botId, boundSource, metadata) => mcpServersFor(new BotMcpServers(await getStore()), botId, { source: boundSource }, metadata, request.agentId));
     }),
     server.addHook("agent.permission.before", async ({ agent, request }, { paseo }) => {
       refreshFor(agent, paseo);
@@ -526,6 +539,6 @@ export default function contribute(server: PluginServerContext) {
     void listener?.stop();
     attention.dispose();
     for (const remove of removers) remove();
-    return stopPluginServices(pipelineRuntime, stores);
+    return Promise.all([meetings.stop(), stopPluginServices(pipelineRuntime, stores)]).then(() => undefined);
   };
 }

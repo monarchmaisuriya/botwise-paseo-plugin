@@ -286,10 +286,12 @@ export class BotStore {
   }
 
   // One or more settings, applied to the bot as it is now (no lost update from a stale screen).
-  patch(id: string, patch: BotPatch, now = new Date()): Promise<Bot> {
+  patch(id: string, patch: BotPatch, now = new Date(), expectedUpdatedAt?: string): Promise<Bot> {
     return this.serialize(async () => {
       const existing = await this.get(id);
-      const bot = botSchema.parse({ ...existing, ...botPatchSchema.parse(patch), updatedAt: now.toISOString() });
+      if (expectedUpdatedAt !== undefined && existing.updatedAt !== expectedUpdatedAt) throw new Error("Bot settings changed. Reload before granting access.");
+      const updatedAt = expectedUpdatedAt === undefined ? now.toISOString() : new Date(Math.max(now.getTime(), (Date.parse(existing.updatedAt) || 0) + 1)).toISOString();
+      const bot = botSchema.parse({ ...existing, ...botPatchSchema.parse(patch), updatedAt });
       const slack = bot.connectors.slack;
       if (slack?.on && (!existing.connectors.slack?.on || slack.handle !== existing.connectors.slack.handle)) {
         if (!/^[a-z0-9][a-z0-9-]{0,39}$/i.test(slack.handle)) throw new Error("Start the Slack handle with a letter or digit. Use only letters, digits and hyphens.");

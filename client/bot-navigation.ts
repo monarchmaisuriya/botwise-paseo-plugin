@@ -12,7 +12,7 @@ export const BOT_TABS = [
 
 export type BotTab = (typeof BOT_TABS)[number]["id"];
 // A section of Knowledge or Settings a link can open directly, and the tab it lives on.
-const SECTIONS = { skills: "knowledge", tidy: "knowledge", connectors: "settings", look: "settings" } as const;
+const SECTIONS = { "skills-tools": "knowledge", skills: "knowledge", tidy: "knowledge", connectors: "settings", look: "settings" } as const;
 export type BotSection = keyof typeof SECTIONS;
 
 // Older routes: skills was its own tab, connectors too.

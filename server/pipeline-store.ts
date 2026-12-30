@@ -135,6 +135,24 @@ export class PipelineStore {
     });
   }
 
+  startDiscussion(definition: PipelineDefinition, snapshots: PipelineBotSnapshot[], question: string, previous: string | null) {
+    return this.bots.serialize(async () => {
+      const runs = await this.listRuns();
+      const history = runs.filter(run => run.definition.id === definition.id && run.requestKey.startsWith("team:"));
+      if ((history[0]?.id ?? null) !== previous) throw new Error("Discussion changed. Review the latest reply first.");
+      if (history.some(run => !["succeeded", "failed", "canceled"].includes(run.state) || run.attempts.some(a => a.terminationUnconfirmed))) throw new Error("Resolve the active discussion in Runs first.");
+      if (runs.length >= MAX_PIPELINE_RUNS) throw new Error("Workflow history is full.");
+      for (const snapshot of snapshots) {
+        const current = await this.bots.get(snapshot.botId);
+        if (!current.enabled || current.model !== snapshot.model || current.provider !== snapshot.provider) throw new Error("Team member changed. Review the roster.");
+      }
+      const discussion = history.slice(0, 2).reverse().flatMap(run => [String(run.inputs.question), ...run.instances.map(row => `${row.stepId}: ${row.result ?? row.state}`.slice(0, 2000))]);
+      const run = createRun(definition, snapshots, { question, ...(discussion.length ? { discussion } : {}) }, `team:${definition.id}:${previous ?? "first"}`);
+      await this.write("runs", run.id, run);
+      return run;
+    });
+  }
+
   // The run record itself owns the request key: no separate index can commit without its reservation.
   start(id: string, inputs: PipelineInputs, key: string, snapshots: PipelineBotSnapshot[] | Record<string, PipelineBotSnapshot>, baseRef: string | null = null, expectedRevision?: number): Promise<{ run: PipelineRun; created: boolean }> {
     pipelineIdSchema.parse(id);

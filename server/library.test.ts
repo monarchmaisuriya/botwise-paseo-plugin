@@ -1,0 +1,66 @@
+import { randomUUID } from "node:crypto";
+import { reserveLibraryChat } from "./shared-resources";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { BotStore } from "./store";
+import { Library } from "./library";
+import { BotMcpServers, mcpServersFor } from "./mcp-servers";
+import { SkillStore } from "./skills";
+import type { Bot } from "../shared/bots";
+let bots: BotStore, a: Bot, b: Bot, library: Library;
+beforeEach(async () => {
+  bots = new BotStore(await mkdtemp(join(tmpdir(), "bw-library-")));
+  const create = (name: string) => bots.save({ name, purpose: "Test", provider: "claude", model: "test", modeId: null, enabled: true });
+  a = await create("Reporter"); b = await create("Design"); library = new Library(bots);
+});
+afterEach(async () => { await rm(bots.root,{ recursive:true, force:true }); });
+it("keeps the shared account secret and applies access only to owner opens", async () => {
+  const mcp = new BotMcpServers(bots);
+  await mcp.save(a.id,"calendar",{ type:"http",url:"https://calendar.invalid",headers:{Authorization:"fixture-private"} });
+  const publish = await library.publish(a.id,"mcp","calendar","Work calendar",(await library.inventory(a.id))[0].revision);
+  expect(JSON.stringify(publish)).not.toContain("fixture-private");
+  const agentId = randomUUID();
+  await reserveLibraryChat(bots,b.id,agentId);
+  const open = (source: string, extra = {}) => mcpServersFor(new BotMcpServers(new BotStore(bots.root)),b.id,{source},{botwise:{botId:b.id,source,...extra}},agentId);
+  expect(await open("app")).toEqual({});
+  await library.grant(publish.id,b.id,true,0);
+  expect(await open("app")).toHaveProperty("calendar");
+  expect(await open("app",{delegationId:"task"})).toEqual({});
+  expect(await open("app",{automation:"job"})).toEqual({});
+  expect(await open("app",{home:true})).toEqual({});
+  expect(await open("worker")).toEqual({});
+  expect(await open("env")).toEqual({});
+  await library.grant(publish.id,b.id,false,1);
+  await expect(library.grant(publish.id,b.id,true,0)).rejects.toThrow(/changed/);
+  expect(await open("app")).toEqual({});
+});
+it("does not turn a shared Skill into a private edit or override a disabled private Skill", async () => {
+  const skills = new SkillStore(bots);
+  const [source] = await skills.change(a.id,{action:"save",id:"release",text:"Check the notes",revision:""});
+  const entry = await library.publish(a.id,"skill",source.id,"Release",source.revision);
+  await library.grant(entry.id,b.id,true,0);
+  expect(await skills.list(b.id)).toEqual([]);
+  expect((await skills.available(b.id,true))[0].text).toBe("Check the notes");
+  expect(await skills.available(b.id,false)).toEqual([]);
+  const [local] = await skills.change(b.id,{action:"save",id:"release",text:"Private",revision:""});
+  await skills.change(b.id,{action:"toggle",id:local.id,revision:local.revision,enabled:false});
+  expect(await skills.available(b.id,true)).toEqual([]);
+});
+it("changes only the selected native app and rejects stale grants", async () => {
+  await library.native(a.id,"slack",false,a.updatedAt);
+  expect((await bots.get(a.id)).connectors.slack?.on).toBe(false);
+  expect((await bots.get(b.id)).connectors.slack?.on).toBe(true);
+  await expect(library.native(a.id,"slack",true,a.updatedAt)).rejects.toThrow(/changed/);
+  await library.native(a.id,"slack",true,(await bots.get(a.id)).updatedAt);
+  expect((await bots.get(a.id)).connectors.slack?.on).toBe(true);
+});
+it("keeps shared apps out of Home, unregistered and automated chats", async () => {
+  const servers = new BotMcpServers(bots);
+  await servers.save(a.id,"calendar",{type:"http",url:"https://example.invalid"});
+  const row = await library.publish(a.id,"mcp","calendar","Calendar",(await library.inventory(a.id))[0].revision);
+  await library.grant(row.id,b.id,true,0);
+  expect(await mcpServersFor(servers,b.id,{source:"app"},{botwise:{botId:b.id,home:true}})).toEqual({});
+  expect(await mcpServersFor(servers,b.id,{source:"app"},{botwise:{botId:b.id}})).toEqual({});
+});

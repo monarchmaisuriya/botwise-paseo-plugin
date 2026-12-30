@@ -1,3 +1,4 @@
+import { sharedResources } from "./shared-resources";
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
@@ -54,6 +55,17 @@ export class SkillStore {
       list.push({ id: entry.name, text, revision: revisionOf(JSON.stringify({ text, enabled, previous })), enabled, canRestore: previous !== null });
     }
     return list.sort((a, b) => a.id.localeCompare(b.id));
+  }
+
+  async available(botId: string, includeShared: boolean): Promise<BotSkill[]> {
+    const local = await this.list(botId);
+    const enabled = local.filter(row => row.enabled);
+    if (!includeShared) return enabled;
+    for (const row of await sharedResources(this.bots)) {
+      if (row.kind !== "skill" || !row.grants.includes(botId) || local.some(skill => skill.id === row.name)) continue;
+      enabled.push({ id: row.name, text: row.text, revision: row.id, enabled: true, canRestore: false });
+    }
+    return enabled;
   }
 
   async restoreText(botId: string, id: string): Promise<string> {
